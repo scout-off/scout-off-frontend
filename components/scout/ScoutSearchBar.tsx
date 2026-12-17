@@ -2,6 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getPlayer } from '@/lib/contract';
 import EmptyState from '@/components/ui/EmptyState';
+import {
+  NoPlayersIllustration,
+  WalletNotFoundIllustration,
+} from '@/components/ui/EmptyStateIllustrations';
 import type { Player } from '@/types';
 
 function isStellarKey(v: string) {
@@ -104,6 +108,7 @@ export default function ScoutSearchBar({
               <EmptyState
                 title="No players found"
                 description="No player is registered with that wallet address."
+                illustration={<WalletNotFoundIllustration />}
               />
             )}
             {!searchLoading &&
@@ -143,6 +148,7 @@ export default function ScoutSearchBar({
           <EmptyState
             title="No players found"
             description={`No players match "${nameQuery}".`}
+            illustration={<NoPlayersIllustration />}
           />
         )}
       </div>
