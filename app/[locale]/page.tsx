@@ -13,6 +13,7 @@ import {
 import RedirectReasonBanner from '@/components/ui/RedirectReasonBanner';
 import ReturnToRedirect from '@/components/ui/ReturnToRedirect';
 import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
+import { GITHUB_URL, DISCORD_URL, README_URL } from '@/lib/projectLinks';
 
 // ── Feature card data ─────────────────────────────────────────────────────────
 const features = [
@@ -161,7 +162,7 @@ export default async function HomePage(props: {
             aria-label="Footer navigation"
           >
             <a
-              href="https://github.com/jhayniffy/scout-off"
+              href={GITHUB_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-gray-400 hover:text-white text-sm transition"
@@ -169,7 +170,7 @@ export default async function HomePage(props: {
               GitHub
             </a>
             <a
-              href="https://discord.gg/stellar"
+              href={DISCORD_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-gray-400 hover:text-white text-sm transition"
@@ -178,7 +179,7 @@ export default async function HomePage(props: {
               Stellar Discord
             </a>
             <a
-              href="/README.md"
+              href={README_URL}
               className="flex items-center gap-1.5 text-gray-400 hover:text-white text-sm transition"
             >
               <BookOpen size={15} />
@@ -210,7 +211,7 @@ export default async function HomePage(props: {
             >
               {t('terms')}
             </Link>
-            <CookieSettingsLink label={t('cookie_settings')} />
+            <CookieSettingsLink />
           </nav>
         </div>
       </footer>
