@@ -42,9 +42,18 @@ export default function ConfigStatus() {
     return <p className="text-sm text-gray-400">{t('unauthorized')}</p>;
   }
 
+  const turnstileMismatched = (config ?? []).some(
+    (c) => c.turnstile?.mismatched
+  );
+
   return (
     <section className="bg-brand-card border border-gray-800 rounded-xl p-6 flex flex-col gap-4">
       <h2 className="text-lg font-semibold text-white">{t('title')}</h2>
+      {turnstileMismatched && (
+        <p role="alert" className="text-sm text-red-400">
+          {t('turnstile_mismatched_warning')}
+        </p>
+      )}
       <DataTable
         caption="Runtime configuration variables"
         captionHidden
