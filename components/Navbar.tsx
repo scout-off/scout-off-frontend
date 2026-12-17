@@ -13,6 +13,8 @@ import { getCurrencyLabel } from '@/lib/currencies';
 import NotificationBell from './NotificationBell';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from '@/lib/locales';
 import SessionMismatchWarning from './SessionMismatchWarning';
+import QRScannerModal from './ui/QRScannerModal';
+import { isQrScanningSupported } from '@/lib/qrProfileLink';
 
 const NAV_LINKS = [
   { href: '/scout', labelKey: 'nav.scout_dashboard' as const },
@@ -35,6 +37,14 @@ export default function Navbar() {
   const [localeOpen, setLocaleOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  // Camera + BarcodeDetector availability is only known in the browser, so
+  // resolve it after mount to keep SSR output stable.
+  const [canScanQr, setCanScanQr] = useState(false);
+
+  useEffect(() => {
+    setCanScanQr(isQrScanningSupported());
+  }, []);
 
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -241,6 +251,33 @@ export default function Navbar() {
 
             <NotificationBell />
 
+            {canScanQr && (
+              <button
+                type="button"
+                onClick={() => setScanOpen(true)}
+                aria-label={t('common.scan_qr')}
+                title={t('common.scan_qr')}
+                className="hidden sm:inline-flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded px-1"
+              >
+                <svg
+                  aria-hidden="true"
+                  focusable="false"
+                  className="w-5 h-5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 3h3v3h-3v-3zm3-3h3v3h-3v-3z"
+                  />
+                </svg>
+                <span className="hidden lg:inline">{t('common.scan_qr')}</span>
+              </button>
+            )}
+
             {/* XLM balance — hidden below md */}
             {isAuthenticated && (
               <span className="hidden md:inline text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
@@ -345,6 +382,19 @@ export default function Navbar() {
               </span>
             </Link>
 
+            {canScanQr && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMenu();
+                  setScanOpen(true);
+                }}
+                className="text-left hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded py-2 px-1"
+              >
+                {t('common.scan_qr')}
+              </button>
+            )}
+
             {/* Locale switcher in mobile menu */}
             <div className="border-t border-gray-200 dark:border-gray-800 mt-1 pt-3 flex flex-col gap-0.5">
               <p className="text-xs text-gray-500 dark:text-gray-400 px-1 mb-1">
@@ -405,6 +455,10 @@ export default function Navbar() {
           </div>
         )}
       </nav>
+
+      {canScanQr && (
+        <QRScannerModal isOpen={scanOpen} onClose={() => setScanOpen(false)} />
+      )}
     </>
   );
 }
