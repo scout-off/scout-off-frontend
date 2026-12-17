@@ -1,4 +1,4 @@
-import { collectStrings } from '../../scripts/check-hardcoded-strings';
+import { collectStrings, findMojibake } from '../../scripts/check-hardcoded-strings';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -77,5 +77,47 @@ export function Gallery() { return <Image src="/a.png" placeholder="blur" alt=""
       expect.arrayContaining(['Hello', 'Close', 'Welcome back'])
     );
     expect(results).toHaveLength(3);
+  });
+});
+
+describe('findMojibake', () => {
+  it('flags the common mojibake markers', () => {
+    const file = writeFixture(
+      'Player.tsx',
+      `export function Player() { return <p>Loading\u0393\u00c7\u00aa</p>; }
+`
+    );
+    const hits = findMojibake(file);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].marker).toBe('\u0393\u00c7');
+  });
+
+  it('flags CP1252 mojibake markers in JSON messages', () => {
+    const file = writeFixture(
+      'en.json',
+      `{ "loading": "Loading\u00e2\u20ac\u00a6" }
+`
+    );
+    const hits = findMojibake(file);
+    expect(hits.map((h) => h.marker)).toContain('\u00e2\u20ac');
+  });
+
+  it('flags double-encoded accented characters', () => {
+    const file = writeFixture(
+      'fr.json',
+      `{ "greeting": "Caf\u00c3\u00a9" }
+`
+    );
+    const hits = findMojibake(file);
+    expect(hits.map((h) => h.marker)).toContain('\u00c3\u00a9');
+  });
+
+  it('returns no hits for clean UTF-8 content', () => {
+    const file = writeFixture(
+      'Clean.tsx',
+      `export function Clean() { return <p>Loading\u2026</p>; }
+`
+    );
+    expect(findMojibake(file)).toEqual([]);
   });
 });
