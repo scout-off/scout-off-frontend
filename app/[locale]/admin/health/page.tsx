@@ -5,6 +5,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import { useContractHealth } from '@/hooks/useContractHealth';
+import { useVisibilityInterval } from '@/hooks/useVisibilityInterval';
 import type {
   AggregateHealthResponse,
   SubsystemHealth,
@@ -185,12 +186,11 @@ function HealthDashboardContent() {
     }
   }, [publicKey, router, show, tAdmin]);
 
-  useEffect(() => {
-    if (publicKey !== ADMIN_ADDRESS) return;
-    fetchRemoteHealth();
-    const interval = setInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [publicKey, fetchRemoteHealth]);
+  const isAdmin = publicKey === ADMIN_ADDRESS;
+
+  // Poll remote health only while the tab is visible; the hook pauses while
+  // document.hidden is true and refreshes immediately on becoming visible.
+  useVisibilityInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS, isAdmin);
 
   if (!publicKey || publicKey !== ADMIN_ADDRESS) return null;
 
@@ -253,94 +253,6 @@ function HealthDashboardContent() {
       <HealthSection
         title={t('indexer')}
         testId="Indexer"
-        status={indexerStatus}
-      >
-        {remoteHealth?.indexer.error && (
-          <p className="text-sm text-red-400">{remoteHealth.indexer.error}</p>
-        )}
-        {indexerDetail && (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-400">
-            {typeof indexerDetail.lastLedger !== 'undefined' && (
-              <>
-                <dt>{t('last_ledger')}</dt>
-                <dd className="text-gray-200">
-                  {String(indexerDetail.lastLedger)}
-                </dd>
-              </>
-            )}
-            {typeof indexerDetail.uptime !== 'undefined' && (
-              <>
-                <dt>{t('uptime')}</dt>
-                <dd className="text-gray-200">
-                  {t('uptime_seconds', {
-                    seconds: String(indexerDetail.uptime),
-                  })}
-                </dd>
-              </>
-            )}
-            {typeof indexerDetail.ledgerLag !== 'undefined' && (
-              <>
-                <dt>{t('ledger_lag')}</dt>
-                <dd className="text-gray-200">
-                  {String(indexerDetail.ledgerLag)}
-                </dd>
-              </>
-            )}
-            {typeof indexerDetail.pollerRunning === 'boolean' && (
-              <>
-                <dt>{t('poller')}</dt>
-                <dd className="text-gray-200">
-                  {indexerDetail.pollerRunning ? t('running') : t('stopped')}
-                </dd>
-              </>
-            )}
-            {typeof indexerDetail.lastError === 'string' && (
-              <>
-                <dt>{t('last_error')}</dt>
-                <dd className="break-words text-red-300">
-                  {indexerDetail.lastError}
-                </dd>
-              </>
-            )}
-          </dl>
-        )}
-      </HealthSection>
+     
 
-      <HealthSection
-        title={t('backend')}
-        testId="Backend API"
-        status={backendStatus}
-      >
-        {remoteHealth?.backend.error && (
-          <p className="text-sm text-red-400">{remoteHealth.backend.error}</p>
-        )}
-        {backendDetail && Object.keys(backendDetail).length > 0 && (
-          <pre className="text-xs text-gray-400 overflow-x-auto">
-            {JSON.stringify(backendDetail, null, 2)}
-          </pre>
-        )}
-      </HealthSection>
-
-      {remoteHealth?.checks && (
-        <DependencyChecks checks={remoteHealth.checks} />
-      )}
-
-      {remoteFetchError && (
-        <p className="text-xs text-gray-400">
-          {t.rich('proxy_note', {
-            code: (chunks) => <code>{chunks}</code>,
-            error: remoteFetchError,
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-export default function HealthDashboard() {
-  return (
-    <ErrorBoundary>
-      <HealthDashboardContent />
-    </ErrorBoundary>
-  );
-}
+/* … truncated 2793 chars — edit only what you need near the top … */

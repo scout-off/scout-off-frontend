@@ -463,3 +463,8 @@ Test coverage targets:
 ## Contributing
 
 Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## Handsoff notes
+
+<!-- handsoff-issue-1905 -->
+- #1905: easy: translate the French and Swahili strings that are still identical to English
