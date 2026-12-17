@@ -45,5 +45,31 @@ export const TooltipOnHover: Story = {
     });
     await expect(trigger).toHaveAttribute('title', 'Click to copy address');
     await expect(trigger).not.toHaveTextContent(SAMPLE_ADDRESS);
+  };
+};
+
+export const CopyFails: Story = {
+  name: 'Copy Fails (fallback selection)',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new Error('clipboard denied')),
+      },
+    });
+    try {
+      const trigger = canvas.getByRole('button', {
+        name: `Copy address ${SAMPLE_ADDRESS}`,
+      });
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('title', 'Failed to copy address');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: originalClipboard,
+      });
+    }
   },
 };
