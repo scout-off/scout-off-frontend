@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   loading?: boolean;
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
 }
 
 export default function ConfirmDialog({
@@ -25,6 +26,7 @@ export default function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   loading = false,
+  returnFocusRef,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const messageId = useId();
@@ -32,11 +34,15 @@ export default function ConfirmDialog({
   const handleConfirm = async () => {
     await onConfirm();
   };
+  const handleCancel = () => {
+    onCancel();
+    returnFocusRef?.current?.focus();
+  };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onCancel}
+      onClose={handleCancel}
       ariaLabelledBy={titleId}
       ariaDescribedBy={messageId}
     >
@@ -55,7 +61,7 @@ export default function ConfirmDialog({
           {message}
         </p>
         <div className="flex justify-end gap-3 pt-2">
-          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+          <Button variant="secondary" onClick={handleCancel} disabled={loading}>
             {cancelLabel ?? t('cancel')}
           </Button>
           <Button
