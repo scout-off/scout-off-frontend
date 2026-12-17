@@ -22,6 +22,7 @@ import {
   deleteSession,
   cleanupExpiredSessions,
 } from '@/lib/bulkImportStore';
+import { clientLogger } from '@/lib/clientLogger';
 import type { PlayerVitals } from '@/types';
 import {
   bulkImportReducer,
@@ -64,7 +65,9 @@ export function useBulkImport() {
 
   // On mount, clean up expired sessions
   useEffect(() => {
-    cleanupExpiredSessions().catch(console.error);
+    cleanupExpiredSessions().catch((err) => {
+      clientLogger.error('Failed to clean up expired bulk import sessions', err);
+    });
   }, []);
 
   const setRow = (rowNumber: number, submission: RowSubmission) =>

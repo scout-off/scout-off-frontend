@@ -196,6 +196,136 @@ export async function checkContract(): Promise<CheckResult> {
     : { status: 'ok', detail };
 }
 
+// ── Backend readiness (/ready) ───────────────────────────────────────────────
+
+export const READINESS_TIMEOUT_MS = 500;
+
+export interface ReadinessCheck {
+  ok: boolean;
+  latencyMs: number;
+  detail?: Record<string, unknown>;
+  error?: string;
+}
+
+export interface BackendReadiness {
+  status: 'ok' | 'degraded' | 'down';
+  checks: {
+    db: ReadinessCheck;
+    redis: ReadinessCheck;
+    migrations: ReadinessCheck & { version?: string | number | null };
+  };
+}
+
+function withReadinessTimeout<T>(
+  fn: () => Promise<T>,
+  timeoutMs: number = READINESS_TIMEOUT_MS,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    fn(),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Readiness check timed out')),
+        timeoutMs,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function timedReadinessCheck(
+  fn: () => Promise<Omit<ReadinessCheck, 'latencyMs'>>,
+): Promise<ReadinessCheck> {
+  const started = Date.now();
+  try {
+    const result = await withReadinessTimeout(fn);
+    return {
+      ...result,
+      ...(result.error ? { error: redactSecrets(result.error) } : {}),
+      latencyMs: Date.now() - started,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: redactSecrets(err instanceof Error ? err.message : 'Check failed'),
+      latencyMs: Date.now() - started,
+    };
+  }
+}
+
+/**
+ * Aggregates the backend readiness checks exposed by the Express `/ready`
+ * endpoint so admins can see whether the backend is ready to serve traffic.
+ */
+export async function checkBackendReadiness(): Promise<BackendReadiness> {
+  const baseUrl = process.env.BACKEND_URL ?? process.env.NEXT_PUBLIC_BACKEND_URL;
+  if (!baseUrl) {
+    const unavailable: ReadinessCheck = {
+      ok: false,
+      latencyMs: 0,
+      error: 'Backend URL not configured',
+    };
+    return {
+      status: 'down',
+      checks: {
+        db: unavailable,
+        redis: unavailable,
+        migrations: { ...unavailable, version: null },
+      },
+    };
+  }
+
+  const started = Date.now();
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/ready`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(READINESS_TIMEOUT_MS),
+    });
+    const body = (await res.json().catch(() => null)) as
+      | Partial<BackendReadiness>
+      | null;
+    const checks = body?.checks;
+    if (!checks) {
+      const latencyMs = Date.now() - started;
+      const unavailable: ReadinessCheck = {
+        ok: false,
+        latencyMs,
+        error: `Backend /ready returned HTTP ${res.status}`,
+      };
+      return {
+        status: 'down',
+        checks: {
+          db: unavailable,
+          redis: unavailable,
+          migrations: { ...unavailable, version: null },
+        },
+      };
+    }
+    return {
+      status: body?.status ?? (res.ok ? 'ok' : 'down'),
+      checks: {
+        db: checks.db ?? { ok: false, latencyMs: 0 },
+        redis: checks.redis ?? { ok: false, latencyMs: 0 },
+        migrations: checks.migrations ?? { ok: false, latencyMs: 0, version: null },
+      },
+    };
+  } catch (err) {
+    const latencyMs = Date.now() - started;
+    const unavailable: ReadinessCheck = {
+      ok: false,
+      latencyMs,
+      error: redactSecrets(err instanceof Error ? err.message : 'Check failed'),
+    };
+    return {
+      status: 'down',
+      checks: {
+        db: unavailable,
+        redis: unavailable,
+        migrations: { ...unavailable, version: null },
+      },
+    };
+  }
+}
+
 export const DEPENDENCY_HINTS: Record<string, string> = {
   redis:
     'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN; rate limiting and chunked uploads fall back to per-instance memory without them.',
