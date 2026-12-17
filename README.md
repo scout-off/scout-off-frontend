@@ -382,7 +382,7 @@ npm run test
 # Frontend tests in watch mode
 npm run test:watch
 
-# Frontend tests with coverage
+# Frontend tests with coverage (enforces the Jest thresholds in jest.config.js)
 npm run test:coverage
 
 # Type checking
@@ -395,6 +395,8 @@ node scripts/validate-env.js
 # Smart contract tests (in scout-off-contracts repo)
 cd ../scout-off-contracts && cargo test
 ```
+
+Coverage is gated in CI: `jest.config.js` fails the run below 70% branches / 80% functions / 80% lines / 80% statements, and [`codecov.yml`](codecov.yml) fails the Codecov `project` and `patch` checks when a PR drops below that baseline. See [CONTRIBUTING.md](CONTRIBUTING.md#coverage-thresholds-codecov).
 
 Test coverage targets:
 

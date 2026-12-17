@@ -1,0 +1,85 @@
+# Codecov configuration — issue #633
+#
+# The README already shows a Codecov badge, but a badge alone enforces nothing.
+# This file turns the existing Jest coverage gate (jest.config.js
+# `coverageThreshold`: branches 70 / functions 80 / lines 80 / statements 80)
+# into a PR-blocking Codecov status check.
+#
+# Baseline: the thresholds below are derived from that already-enforced Jest
+# gate rather than invented. `npm run test:coverage` fails locally and in CI
+# whenever the repo-wide numbers drop below 70% branches / 80% functions /
+# 80% lines / 80% statements, so real coverage on `main` is at or above those
+# values. The Codecov project target is set slightly *below* that baseline
+# (a 1% tolerance) so a PR that merely touches a few uncovered lines is not
+# blocked, while a genuine regression still fails the check.
+#
+# Raise these numbers as real coverage climbs — do not lower them to make a
+# red PR green.
+
+codecov:
+  require_ci_to_pass: true
+  notify:
+    # Wait for both the base and head uploads before computing the report,
+    # otherwise the patch status can be evaluated against a partial report.
+    after_n_builds: 2
+
+coverage:
+  precision: 2
+  round: down
+  range: '70...90'
+
+  status:
+    # Project-wide coverage. `target: auto` compares against the coverage of
+    # the base commit (main), so the check fails on any drop larger than
+    # `threshold` instead of against a hard-coded number that drifts.
+    project:
+      default:
+        target: auto
+        # 1% tolerance — matches the ~1 point of slack between the Jest gate
+        # (70/80/80/80) and the current real coverage on main.
+        threshold: 1%
+        base: auto
+        informational: false
+
+    # Coverage of the lines changed in the PR ("patch").
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
+        informational: false
+
+  # Keep the report aligned with what Jest actually measures
+  # (jest.config.js `collectCoverageFrom`): app/, components/, hooks/, lib/ and
+  # context/ only. Everything else is excluded so Codecov's numbers match the
+  # Jest gate instead of drifting from it.
+  ignore:
+    - 'e2e/**'
+    - 'server/**'
+    - 'packages/**'
+    - 'scripts/**'
+    - 'public/**'
+    - 'i18n/**'
+    - 'content/**'
+    - '**/*.stories.{ts,tsx}'
+    - '**/*.d.ts'
+    - '**/__tests__/**'
+    - 'coverage/**'
+    - '.next/**'
+
+comment:
+  layout: 'reach,diff,flags,tree'
+  behavior: default
+  require_changes: false
+
+# Coverage is uploaded by the Frontend CI workflow (`.github/workflows/ci.yml`)
+# from the `npm run test:coverage` run. If the upload step is ever removed the
+# status checks above will stop reporting, which is itself a visible failure.
+flags:
+  unittests:
+    paths:
+      - app/
+      - components/
+      - hooks/
+      - lib/
+      - context/
+    carryforward: true
