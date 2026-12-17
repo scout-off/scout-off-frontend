@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/Toast';
 import Spinner from '@/components/ui/Spinner';
 import Turnstile from '@/components/ui/Turnstile';
 import { downloadCsv } from '@/lib/download';
+import { clientLogger } from '@/lib/clientLogger';
 
 const COPIED_RESET_MS = 2000;
 const PAGE_SIZE = 5;
@@ -28,8 +29,8 @@ const PAGE_SIZE = 5;
 // will reject every submission — surface that misconfiguration loudly in
 // non-production instead of leaving the widget silently absent.
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-const TURNSTILE_MISCONFIGURED =
-  !TURNSTILE_SITE_KEY && process.env.NODE_ENV !== 'production';
+const TURNSTILE_MISCONFIGURED = !TURNSTILE_SITE_KEY;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function copyToClipboard(text: string): Promise<boolean> {
   if (!navigator.clipboard) return false;
@@ -59,6 +60,16 @@ export default function ReferralPanel({ scoutId }: { scoutId?: string } = {}) {
   const [turnstileKey, setTurnstileKey] = useState(0);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const misconfigLogged = useRef(false);
+
+  useEffect(() => {
+    if (TURNSTILE_MISCONFIGURED && !misconfigLogged.current) {
+      misconfigLogged.current = true;
+      clientLogger.warn(
+        'NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set, so the bot-protection challenge cannot render. If TURNSTILE_SECRET_KEY is set on the server, every submission will be rejected — set both or neither.',
+      );
+    }
+  }, []);
 
   useEffect(
     () => () => {
@@ -187,13 +198,19 @@ export default function ReferralPanel({ scoutId }: { scoutId?: string } = {}) {
         />
       )}
 
-      {TURNSTILE_MISCONFIGURED && (
-        <p role="alert" className="text-sm text-yellow-400">
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set, so the bot-protection
-          challenge cannot render. If TURNSTILE_SECRET_KEY is set on the server,
-          every submission below will be rejected — set both or neither.
-        </p>
-      )}
+      {TURNSTILE_MISCONFIGURED &&
+        (IS_PRODUCTION ? (
+          <p role="alert" className="text-sm text-yellow-400">
+            {t('unavailable')}
+          </p>
+        ) : (
+          <p role="alert" className="text-sm text-yellow-400">
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set, so the bot-protection
+            challenge cannot render. If TURNSTILE_SECRET_KEY is set on the
+            server, every submission below will be rejected — set both or
+            neither.
+          </p>
+        ))}
 
       {generateError && (
         <p role="alert" className="text-sm text-red-400">
@@ -207,6 +224,7 @@ export default function ReferralPanel({ scoutId }: { scoutId?: string } = {}) {
           disabled={
             generating ||
             !publicKey ||
+            TURNSTILE_MISCONFIGURED ||
             (!!TURNSTILE_SITE_KEY && !turnstileToken)
           }
           className="self-start px-4 py-2 rounded-lg bg-brand-green text-black font-medium transition hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 text-sm"
@@ -219,60 +237,5 @@ export default function ReferralPanel({ scoutId }: { scoutId?: string } = {}) {
           onClick={handleExportCsv}
           disabled={codesLoading || codes.length === 0 || !effectivePublicKey}
           className="self-start px-4 py-2 rounded-lg border border-gray-700 bg-gray-900 text-sm font-medium text-gray-200 transition hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {t('exportCsv')}
-        </button>
-      </div>
 
-      {codesLoading && codes.length === 0 ? (
-        <p className="text-sm text-gray-400">{t('loadingCodes')}</p>
-      ) : codes.length === 0 ? (
-        <p className="text-sm text-gray-400">{t('emptyCodes')}</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {codes.slice(0, visibleCount).map((ref, i) => {
-            const inviteUrl = `${baseUrl}/scout/subscribe?ref=${ref.code}`;
-            return (
-              <div
-                key={ref.code}
-                className="flex items-center gap-2 rounded-lg border border-gray-700 bg-gray-900 px-3 py-2"
-              >
-                <code className="flex-1 text-sm text-gray-200 truncate">
-                  {inviteUrl}
-                </code>
-                <button
-                  onClick={() => handleCopy(i, inviteUrl)}
-                  aria-label={t('copyLabel', { code: ref.code })}
-                  className="shrink-0 rounded px-2 py-1 text-xs font-medium transition bg-gray-700 text-gray-300 hover:bg-gray-600"
-                >
-                  {copiedIndex === i ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      {t('copied')}
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      {t('copy')}
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-
-          {codes.length > visibleCount && (
-            <button
-              onClick={handleShowMore}
-              className="self-start text-sm text-brand-green hover:underline"
-            >
-              {t('showMore', { count: codes.length - visibleCount })}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export type { ReferralStats, ReferralCode };
+/* … truncated 1962 chars — edit only what you need near the top … */
