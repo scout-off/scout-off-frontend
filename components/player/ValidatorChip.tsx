@@ -20,7 +20,8 @@ import { useTranslations } from 'next-intl';
 import Tooltip from '@/components/ui/Tooltip';
 import Badge from '@/components/ui/Badge';
 import { checkIsValidator } from '@/lib/contract';
-import { fetchValidatorMilestoneCount, fetchAcademyForWallet } from '@/lib/api';
+import { fetchValidatorMilestoneCount } from '@/lib/api/validatorsApi';
+import { fetchAcademyForWallet } from '@/lib/api/academiesApi';
 
 /** Small institution glyph for the academy-affiliation marker — decorative,
  * the accessible name comes from the enclosing Badge's aria-label. */

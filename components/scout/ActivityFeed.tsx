@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
-import api from '@/lib/api';
+import { backendClient as api } from '@/lib/api/playersApi';
 import {
   useContractEvents,
   type FeedEvent as LiveFeedEvent,

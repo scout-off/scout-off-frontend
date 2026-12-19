@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { fetchFraudFlagsStatus } from '@/lib/api';
+import { fetchFraudFlagsStatus } from '@/lib/api/fraudApi';
 import { formatNumber, formatRelativeTime } from '@/lib/localeFormat';
 import type { Locale } from '@/lib/locales';
 
