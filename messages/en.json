@@ -1082,6 +1082,12 @@
     "decline": "Decline",
     "privacy_link": "Privacy Policy"
   },
+  "og": {
+    "site_tagline": "Decentralized Football Scouting on Stellar",
+    "player_alt": "ScoutOff Player Profile",
+    "player_fallback_subtitle": "Verified Player Profiles",
+    "player_progress_level": "Progress Level {level}"
+  },
   "meta": {
     "title": "ScoutOff — Decentralized Football Scouting",
     "description": "Tamper-proof player profiles, verifiable milestones, and direct scout-to-player connections — powered by Stellar Soroban smart contracts.",

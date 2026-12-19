@@ -1082,6 +1082,12 @@
     "decline": "Refuser",
     "privacy_link": "Politique de confidentialité"
   },
+  "og": {
+    "site_tagline": "Recrutement footballistique décentralisé sur Stellar",
+    "player_alt": "Profil de joueur ScoutOff",
+    "player_fallback_subtitle": "Profils de joueurs vérifiés",
+    "player_progress_level": "Niveau de progression {level}"
+  },
   "meta": {
     "title": "ScoutOff — Recrutement footballistique décentralisé",
     "description": "Profils de joueurs infalsifiables, étapes vérifiables et connexions directes entre recruteurs et joueurs — propulsé par les contrats intelligents Stellar Soroban.",
