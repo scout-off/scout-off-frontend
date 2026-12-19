@@ -1,0 +1,11 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "ScoutOff Frontend API",
+  "entryPoints": ["lib", "hooks"],
+  "entryPointStrategy": "expand",
+  "tsconfig": "tsconfig.json",
+  "out": "docs/api",
+  "excludePrivate": true,
+  "excludeExternals": true,
+  "skipErrorChecking": true
+}

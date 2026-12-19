@@ -16,6 +16,7 @@
 - [Architecture](#architecture)
 - [Smart contract functions](#smart-contract-functions)
 - [Progress model](#progress-model)
+- [API Reference](https://scout-off.github.io/scout-off-frontend/)
 - [Security](#security)
 - [Testing & validation](#testing--validation)
 - [Roadmap](#roadmap)
@@ -26,6 +27,16 @@
 ## Documentation
 
 Guides, operator notes, and archived implementation reports live under [`docs/`](docs/README.md), indexed by audience (contributor, operator, product). Local development setup is in [docs/development/](docs/development/README.md).
+
+### API reference
+
+The TypeDoc reference for `lib/` and `hooks/` is published at [https://scout-off.github.io/scout-off-frontend/](https://scout-off.github.io/scout-off-frontend/) by `.github/workflows/docs.yml` on pushes to `main` (and via manual dispatch). Repo admins must set Settings → Pages → Source to **GitHub Actions** once for deploys to succeed.
+
+Generate it locally into `docs/api/` (gitignored):
+
+```bash
+npm run docs:api
+```
 
 ### Architecture decisions
 

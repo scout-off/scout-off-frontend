@@ -131,3 +131,5 @@ integration-test-results/
 .stryker-tmp/
 reports/
 
+# TypeDoc generated API reference (published by .github/workflows/docs.yml)
+docs/api/
