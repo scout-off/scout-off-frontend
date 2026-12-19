@@ -42,13 +42,19 @@ export class SearchRateLimitedError extends Error {
 export const fetchPlayerProfile = (playerId: string) =>
   api.get(`/players/${playerId}`).then((r) => r.data);
 
-// Routed through app/api/players/search/route.ts (same-origin), not the
-// external backend directly — that route applies per-IP rate limiting on
-// top of the client-side debouncing in ScoutDashboardContent.
-export const searchPlayersByName = async (name: string): Promise<Player[]> => {
-  const res = await fetchWithRetry(
-    `/api/players/search?name=${encodeURIComponent(name)}`,
-  );
+// Routed through app/api/players/search/route.ts (same-origin), which applies
+// per-IP rate limiting and proxies to the indexer's ranked `GET /players?q=`.
+export const searchPlayersByName = async (
+  name: string,
+  filters?: { region?: string; position?: string; minLevel?: number },
+): Promise<Player[]> => {
+  const params = new URLSearchParams({ name });
+  if (filters?.region) params.set('region', filters.region);
+  if (filters?.position) params.set('position', filters.position);
+  if (filters?.minLevel !== undefined && filters.minLevel > 0) {
+    params.set('minLevel', String(filters.minLevel));
+  }
+  const res = await fetchWithRetry(`/api/players/search?${params.toString()}`);
   if (res.status === 429) {
     const retryAfterSec = Number(res.headers.get('Retry-After') ?? '0');
     throw new SearchRateLimitedError(retryAfterSec);

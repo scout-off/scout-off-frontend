@@ -15,6 +15,7 @@ import {
   MAX_LIMIT,
   MAX_PLAYERS_LIMIT,
   decodePlayerCursor,
+  decodeRankedSearchCursor,
   type PlayerQueryFilter,
   type PlayerRecord,
   type EventRecord,
@@ -468,6 +469,15 @@ function parsePlayersQuery(searchParams: URLSearchParams):
   | { ok: false; error: string } {
   const filter: PlayerQueryFilter = {};
 
+  const q = searchParams.get('q');
+  if (q !== null) {
+    if (q.length > MAX_FILTER_VALUE_LENGTH) {
+      return { ok: false, error: 'q is too long' };
+    }
+    const trimmed = q.trim();
+    if (trimmed !== '') filter.q = trimmed;
+  }
+
   const region = searchParams.get('region');
   if (region !== null) {
     if (region.length > MAX_FILTER_VALUE_LENGTH) {
@@ -510,7 +520,10 @@ function parsePlayersQuery(searchParams: URLSearchParams):
 
   const cursor = searchParams.get('cursor');
   if (cursor !== null) {
-    if (decodePlayerCursor(cursor) === null) {
+    const validCursor = filter.q
+      ? decodeRankedSearchCursor(cursor) !== null
+      : decodePlayerCursor(cursor) !== null;
+    if (!validCursor) {
       return { ok: false, error: 'cursor is not a valid pagination cursor' };
     }
     filter.cursor = cursor;

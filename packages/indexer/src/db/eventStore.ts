@@ -26,6 +26,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { EventType } from '../metrics/IndexerMetrics';
 import type { DecodedEvent } from '../eventPoller';
+import {
+  MIN_SEARCH_SCORE,
+  normalizeForSearch,
+  scorePlayerName,
+} from './searchRanking';
 
 const DEFAULT_DB_PATH = path.join(__dirname, '..', '..', 'data', 'indexer.db');
 
@@ -109,6 +114,7 @@ CREATE TABLE IF NOT EXISTS players (
   player_id TEXT PRIMARY KEY,
   wallet TEXT,
   name TEXT,
+  name_normalized TEXT,
   age INTEGER,
   position TEXT,
   region TEXT,
@@ -123,6 +129,20 @@ CREATE INDEX IF NOT EXISTS idx_players_cursor ON players(created_ledger DESC, pl
 CREATE INDEX IF NOT EXISTS idx_players_region ON players(region);
 CREATE INDEX IF NOT EXISTS idx_players_position ON players(position);
 CREATE INDEX IF NOT EXISTS idx_players_level ON players(progress_level);
+`;
+
+/**
+ * Supports diacritic-insensitive, ranked server-side name search (issue #1832):
+ * a B-tree index on `name_normalized` for prefix lookups plus an FTS5 trigram
+ * virtual table for fast substring/token candidate retrieval at 10k+ players.
+ */
+const PLAYERS_SEARCH_SCHEMA = `
+CREATE INDEX IF NOT EXISTS idx_players_name_normalized ON players(name_normalized);
+CREATE VIRTUAL TABLE IF NOT EXISTS players_fts USING fts5(
+  player_id UNINDEXED,
+  name_normalized,
+  tokenize = 'trigram'
+);
 `;
 
 export interface EventRecord {
@@ -209,6 +229,8 @@ export const MAX_PLAYERS_LIMIT = 50;
 
 /** Filter + cursor for the materialized players query (GET /players). */
 export interface PlayerQueryFilter {
+  /** Free-text player name query (diacritic-insensitive, ranked exact > prefix > token > fuzzy; issue #1832). */
+  q?: string;
   /** Exact-match region; empty/omitted = all regions. */
   region?: string;
   /** Exact-match position; empty/omitted = all positions. */
@@ -217,7 +239,7 @@ export interface PlayerQueryFilter {
   minLevel?: number;
   /** Only players created strictly after this unix-seconds timestamp — powers the saved-search "new since last viewed" badge. */
   createdAfter?: number;
-  /** Opaque keyset cursor from a previous page's `nextCursor`. */
+  /** Opaque keyset or ranked-search cursor from a previous page's `nextCursor`. */
   cursor?: string;
   /** Page size, capped at MAX_PLAYERS_LIMIT. */
   limit?: number;
@@ -254,6 +276,34 @@ export interface PlayersQueryResult {
  */
 export function encodePlayerCursor(ledger: number, playerId: string): string {
   return Buffer.from(`${ledger}:${playerId}`, 'utf8').toString('base64url');
+}
+
+/** Opaque cursor for ranked search (`q` present) encoding the next result offset. */
+export function encodeRankedSearchCursor(offset: number): string {
+  return Buffer.from(`rank:${offset}`, 'utf8').toString('base64url');
+}
+
+/** Decodes a ranked search cursor; null when malformed or not a ranked cursor. */
+export function decodeRankedSearchCursor(
+  cursor: string,
+): { offset: number } | null {
+  if (
+    typeof cursor !== 'string' ||
+    cursor.length === 0 ||
+    cursor.length > 512
+  ) {
+    return null;
+  }
+  let raw: string;
+  try {
+    raw = Buffer.from(cursor, 'base64url').toString('utf8');
+  } catch {
+    return null;
+  }
+  if (!raw.startsWith('rank:')) return null;
+  const offset = Number(raw.slice('rank:'.length));
+  if (!Number.isInteger(offset) || offset < 0) return null;
+  return { offset };
 }
 
 /** Decodes a cursor produced by encodePlayerCursor; null when malformed. */
@@ -342,6 +392,7 @@ interface PlayerRow {
   player_id: string;
   wallet: string | null;
   name: string | null;
+  name_normalized?: string | null;
   age: number | null;
   position: string | null;
   region: string | null;
@@ -454,6 +505,56 @@ export class EventStore implements IndexerStore {
     this.db.exec(UNIQUE_EVENT_ID_INDEX);
     this.db.exec(VALIDATOR_TIMESTAMP_INDEX);
     this.db.exec(PLAYERS_SCHEMA);
+    this.migratePlayersSearchColumn();
+  }
+
+  /**
+   * Adds `name_normalized` and the FTS5 trigram index to pre-existing DBs and
+   * backfills normalized names for any rows populated before issue #1832.
+   */
+  private migratePlayersSearchColumn(): void {
+    const columns = this.db.prepare('PRAGMA table_info(players)').all() as {
+      name: string;
+    }[];
+    if (!columns.some((c) => c.name === 'name_normalized')) {
+      this.db.exec('ALTER TABLE players ADD COLUMN name_normalized TEXT');
+    }
+    this.db.exec(PLAYERS_SEARCH_SCHEMA);
+
+    const missing = this.db
+      .prepare(
+        `SELECT player_id, name FROM players WHERE name IS NOT NULL AND name_normalized IS NULL`,
+      )
+      .all() as { player_id: string; name: string }[];
+    if (missing.length > 0) {
+      const updateStmt = this.db.prepare(
+        `UPDATE players SET name_normalized = @name_normalized WHERE player_id = @player_id`,
+      );
+      const tx = this.db.transaction(() => {
+        for (const row of missing) {
+          const normalized = normalizeForSearch(row.name);
+          updateStmt.run({
+            player_id: row.player_id,
+            name_normalized: normalized,
+          });
+          this.syncPlayerFts(row.player_id, normalized);
+        }
+      });
+      tx();
+    }
+  }
+
+  private syncPlayerFts(playerId: string, nameNormalized: string | null): void {
+    this.db
+      .prepare(`DELETE FROM players_fts WHERE player_id = @player_id`)
+      .run({ player_id: playerId });
+    if (nameNormalized) {
+      this.db
+        .prepare(
+          `INSERT INTO players_fts (player_id, name_normalized) VALUES (@player_id, @name_normalized)`,
+        )
+        .run({ player_id: playerId, name_normalized: nameNormalized });
+    }
   }
 
   /**
@@ -668,13 +769,16 @@ export class EventStore implements IndexerStore {
     const playerId = fieldAsString(decoded.data, 'player_id');
     if (!playerId) return;
     const vitals = extractVitals(decoded.data);
+    const nameNormalized =
+      vitals.name !== null ? normalizeForSearch(vitals.name) : null;
     this.db
       .prepare(
-        `INSERT INTO players (player_id, wallet, name, age, position, region, nationality, ipfs_hash, progress_level, created_ledger, created_at, updated_ledger)
-         VALUES (@player_id, @wallet, @name, @age, @position, @region, @nationality, @ipfs_hash, 0, @ledger, @timestamp, @ledger)
+        `INSERT INTO players (player_id, wallet, name, name_normalized, age, position, region, nationality, ipfs_hash, progress_level, created_ledger, created_at, updated_ledger)
+         VALUES (@player_id, @wallet, @name, @name_normalized, @age, @position, @region, @nationality, @ipfs_hash, 0, @ledger, @timestamp, @ledger)
          ON CONFLICT(player_id) DO UPDATE SET
            wallet = COALESCE(excluded.wallet, players.wallet),
            name = COALESCE(excluded.name, players.name),
+           name_normalized = COALESCE(excluded.name_normalized, players.name_normalized),
            age = COALESCE(excluded.age, players.age),
            position = COALESCE(excluded.position, players.position),
            region = COALESCE(excluded.region, players.region),
@@ -688,6 +792,7 @@ export class EventStore implements IndexerStore {
         player_id: playerId,
         wallet: fieldAsString(decoded.data, 'wallet'),
         name: vitals.name,
+        name_normalized: nameNormalized,
         age: vitals.age,
         position: vitals.position,
         region: vitals.region,
@@ -696,6 +801,9 @@ export class EventStore implements IndexerStore {
         ledger: decoded.ledger,
         timestamp: decoded.timestamp,
       });
+    if (nameNormalized !== null) {
+      this.syncPlayerFts(playerId, nameNormalized);
+    }
   }
 
   /**
@@ -707,12 +815,15 @@ export class EventStore implements IndexerStore {
     const playerId = fieldAsString(decoded.data, 'player_id');
     if (!playerId) return;
     const vitals = extractVitals(decoded.data);
+    const nameNormalized =
+      vitals.name !== null ? normalizeForSearch(vitals.name) : null;
     this.ensurePlayerSkeleton(playerId, decoded);
     this.db
       .prepare(
         `UPDATE players SET
            ipfs_hash = COALESCE(@ipfs_hash, ipfs_hash),
            name = COALESCE(@name, name),
+           name_normalized = COALESCE(@name_normalized, name_normalized),
            age = COALESCE(@age, age),
            position = COALESCE(@position, position),
            region = COALESCE(@region, region),
@@ -724,12 +835,16 @@ export class EventStore implements IndexerStore {
         player_id: playerId,
         ipfs_hash: fieldAsString(decoded.data, 'ipfs_hash'),
         name: vitals.name,
+        name_normalized: nameNormalized,
         age: vitals.age,
         position: vitals.position,
         region: vitals.region,
         nationality: vitals.nationality,
         ledger: decoded.ledger,
       });
+    if (nameNormalized !== null) {
+      this.syncPlayerFts(playerId, nameNormalized);
+    }
   }
 
   /**
@@ -826,6 +941,17 @@ export class EventStore implements IndexerStore {
       params.createdAfter = filter.createdAfter;
     }
 
+    const qNorm = filter.q ? normalizeForSearch(filter.q) : '';
+    if (qNorm.length > 0) {
+      return this.searchPlayersRanked(
+        qNorm,
+        clauses,
+        params,
+        limit,
+        filter.cursor,
+      );
+    }
+
     const filterWhere =
       clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
 
@@ -866,6 +992,138 @@ export class EventStore implements IndexerStore {
         hasMore && last
           ? encodePlayerCursor(last.created_ledger, last.player_id)
           : null,
+      total,
+    };
+  }
+
+  /**
+   * Server-side diacritic-insensitive, ranked player search (issue #1832).
+   *
+   * Uses the FTS5 trigram index (`players_fts`) and normalized B-tree index
+   * (`idx_players_name_normalized`) for fast candidate retrieval at 10k+
+   * players, falling back to a filtered scan only when needed to catch
+   * single-character typos that miss trigram boundaries. Candidates are
+   * scored with `scorePlayerName` (exact > prefix > token > substring > fuzzy)
+   * and paginated with an opaque ranked cursor.
+   */
+  private searchPlayersRanked(
+    qNorm: string,
+    filterClauses: string[],
+    filterParams: Record<string, unknown>,
+    limit: number,
+    cursor?: string,
+  ): PlayersQueryResult {
+    let offset = 0;
+    if (cursor !== undefined) {
+      const decoded = decodeRankedSearchCursor(cursor);
+      if (!decoded) throw new Error('invalid cursor');
+      offset = decoded.offset;
+    }
+
+    const candidatesById = new Map<string, PlayerRow>();
+    const addRows = (rows: PlayerRow[]) => {
+      for (const row of rows) {
+        if (!candidatesById.has(row.player_id)) {
+          candidatesById.set(row.player_id, row);
+        }
+      }
+    };
+
+    const qualifiedClauses = filterClauses.map((c) => `p.${c}`);
+    const filterSuffix =
+      qualifiedClauses.length > 0
+        ? ` AND ${qualifiedClauses.join(' AND ')}`
+        : '';
+
+    // 1. Fast FTS5 trigram candidate lookup.
+    //    First try the full normalized phrase when >= 3 chars (FTS5 trigram
+    //    indexes spaces too, so "player 42" hits only ~100 rows instead of
+    //    fanning out to every "player" row). If that finds no candidates (e.g.
+    //    reordered words "diallo amara" or a typo in one word "amara dialo"),
+    //    fall back to AND, then OR across >= 3-char tokens.
+    const ftsQuery = (matchExpr: string) =>
+      this.db
+        .prepare(
+          `SELECT p.*
+           FROM players_fts f
+           JOIN players p ON p.player_id = f.player_id
+           WHERE players_fts MATCH @ftsMatch${filterSuffix}`,
+        )
+        .all({ ...filterParams, ftsMatch: matchExpr }) as PlayerRow[];
+
+    if (qNorm.length >= 3) {
+      addRows(ftsQuery(`"${qNorm.replace(/"/g, '""')}"`));
+    }
+
+    const ftsTokens = qNorm
+      .split(' ')
+      .filter((t) => t.length >= 3)
+      .map((t) => `"${t.replace(/"/g, '""')}"`);
+
+    if (candidatesById.size === 0 && ftsTokens.length > 1) {
+      addRows(ftsQuery(ftsTokens.join(' AND ')));
+    }
+    if (candidatesById.size === 0 && ftsTokens.length > 0) {
+      addRows(ftsQuery(ftsTokens.join(' OR ')));
+    }
+
+    // 2. Indexed prefix lookup on name_normalized (handles 1–2 char queries and fast prefix hits).
+    const prefixRows = this.db
+      .prepare(
+        `SELECT p.* FROM players p
+         WHERE p.name_normalized >= @prefixStart
+           AND p.name_normalized < @prefixEnd${filterSuffix}`,
+      )
+      .all({
+        ...filterParams,
+        prefixStart: qNorm,
+        prefixEnd: `${qNorm}\uffff`,
+      }) as PlayerRow[];
+    addRows(prefixRows);
+
+    // 3. Typo-tolerant fallback: if trigram/prefix yielded zero candidates (e.g.
+    //    "samata" -> "samatta" or short 2-char token inside a surname), run a
+    //    filtered scan over players with normalized names so close Levenshtein
+    //    matches are still discovered.
+    if (candidatesById.size === 0) {
+      const allFiltered = this.db
+        .prepare(
+          `SELECT p.* FROM players p
+           WHERE p.name_normalized IS NOT NULL${filterSuffix}`,
+        )
+        .all(filterParams) as PlayerRow[];
+      addRows(allFiltered);
+    }
+
+    const scored: { row: PlayerRow; score: number }[] = [];
+    for (const row of candidatesById.values()) {
+      const normalized =
+        row.name_normalized ?? (row.name ? normalizeForSearch(row.name) : '');
+      const score = scorePlayerName(qNorm, normalized);
+      if (score >= MIN_SEARCH_SCORE) {
+        scored.push({ row, score });
+      }
+    }
+
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.row.created_ledger - a.row.created_ledger ||
+        (b.row.player_id > a.row.player_id
+          ? 1
+          : b.row.player_id < a.row.player_id
+            ? -1
+            : 0),
+    );
+
+    const total = scored.length;
+    const slice = scored.slice(offset, offset + limit);
+    const nextOffset = offset + slice.length;
+
+    return {
+      players: slice.map(({ row }) => rowToPlayerRecord(row)),
+      nextCursor:
+        nextOffset < total ? encodeRankedSearchCursor(nextOffset) : null,
       total,
     };
   }
