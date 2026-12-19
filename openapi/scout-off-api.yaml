@@ -455,6 +455,164 @@ components:
           items:
             $ref: '#/components/schemas/AcademyRollupEntry'
 
+    # Fraud flags & throttles
+    FraudFlagCategory:
+      type: string
+      enum:
+        - referral
+        - pay_to_contact
+
+    FraudFlagSeverity:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+
+    FraudFlag:
+      type: object
+      required: [category, heuristic, severity, wallets, reason]
+      properties:
+        category:
+          $ref: '#/components/schemas/FraudFlagCategory'
+        heuristic:
+          type: string
+        severity:
+          $ref: '#/components/schemas/FraudFlagSeverity'
+        wallets:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+
+    FraudFlagEvaluation:
+      type: object
+      required: [flags, warnings, evaluatedAt, eventsProcessed, durationMs]
+      description: |
+        Result of a fraud-flag evaluation. When the evaluation is rate-limited
+        (GET /admin/fraud-flags within FRAUD_FLAGS_MIN_INTERVAL_MS of the last
+        run) the last cached result is returned with an extra warning appended
+        to `warnings` — the shape is otherwise identical.
+      properties:
+        flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudFlag'
+        warnings:
+          type: array
+          items:
+            type: string
+        evaluatedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        eventsProcessed:
+          type: integer
+        durationMs:
+          type: integer
+
+    FraudFlagDismissRequest:
+      type: object
+      required: [flag]
+      properties:
+        flag:
+          $ref: '#/components/schemas/FraudFlag'
+        note:
+          type: string
+          maxLength: 500
+
+    FraudFlagDismissal:
+      type: object
+      required: [key, dismissedAt, dismissedBy]
+      properties:
+        key:
+          type: string
+          description: Stable content-derived dismissal key.
+        dismissedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        dismissedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+        note:
+          type: string
+          nullable: true
+
+    FraudFlagEvaluationStatus:
+      type: object
+      required:
+        - evaluatedAt
+        - highSeverityCount
+        - trigger
+        - eventsProcessed
+        - durationMs
+        - lastLedger
+      properties:
+        evaluatedAt:
+          type: integer
+          nullable: true
+          description: Unix epoch milliseconds, or null if no run has been persisted.
+        highSeverityCount:
+          type: integer
+        trigger:
+          type: string
+          nullable: true
+          enum: [manual, cron, null]
+        eventsProcessed:
+          type: integer
+        durationMs:
+          type: integer
+        lastLedger:
+          type: integer
+
+    FraudThrottle:
+      type: object
+      required: [id, wallet, placedAt, liftedAt]
+      properties:
+        id:
+          type: integer
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        heuristic:
+          type: string
+        reason:
+          type: string
+        placedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        liftedAt:
+          type: integer
+          nullable: true
+          description: Unix epoch milliseconds, or null while active.
+        liftedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+          nullable: true
+        liftReason:
+          type: string
+          nullable: true
+
+    FraudThrottleListResponse:
+      type: object
+      required: [throttles]
+      properties:
+        throttles:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudThrottle'
+
+    FraudThrottleLiftRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    FraudThrottleStatusResponse:
+      type: object
+      required: [throttled]
+      properties:
+        throttled:
+          type: boolean
+
     # Rates
     XlmRateResponse:
       type: object
