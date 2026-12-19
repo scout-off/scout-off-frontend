@@ -350,6 +350,111 @@ components:
           type: integer
           nullable: true
 
+    # Academies
+    AcademyMember:
+      type: object
+      required: [wallet, academyId, addedAt, addedBy]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        academyId:
+          type: string
+        addedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        addedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    Academy:
+      type: object
+      required: [id, name, ownerWallet, createdAt, members, quorum]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ownerWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        createdAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademyMember'
+        quorum:
+          type: integer
+          nullable: true
+          description: Minimum distinct member endorsements for academy-verified status; null when unset.
+
+    AcademyListResponse:
+      type: array
+      items:
+        $ref: '#/components/schemas/Academy'
+
+    CreateAcademyRequest:
+      type: object
+      required: [name, ownerWallet]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        ownerWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    AddAcademyMemberRequest:
+      type: object
+      required: [wallet]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    SetAcademyQuorumRequest:
+      type: object
+      required: [quorum]
+      properties:
+        quorum:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Positive integer, or null to clear the quorum.
+
+    AcademyRollupEntry:
+      type: object
+      required: [academyId, academyName, memberCount, approvedMilestones]
+      properties:
+        academyId:
+          type: string
+        academyName:
+          type: string
+        memberCount:
+          type: integer
+        approvedMilestones:
+          type: integer
+          nullable: true
+          description: Null when the indexer was unreachable.
+
+    AcademyMilestoneRollup:
+      type: object
+      required: [range, indexerAvailable, academies]
+      properties:
+        range:
+          type: object
+          required: [start, end]
+          properties:
+            start:
+              type: integer
+              description: Unix epoch milliseconds.
+            end:
+              type: integer
+              description: Unix epoch milliseconds.
+        indexerAvailable:
+          type: boolean
+        academies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademyRollupEntry'
+
     # Rates
     XlmRateResponse:
       type: object
@@ -1262,6 +1367,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAuditQueryResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ── Admin academies ──────────────────────────────────────────────────────────
+  /admin/academies:
+    get:
+      operationId: listAcademies
+      summary: List every academy (super-admin only)
+      tags: [admin]
+      responses:
+        '200':
+          description: All academies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      operationId: createAcademy
+      summary: Create an academy
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAcademyRequest'
+      responses:
+        '201':
+          description: Academy created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/mine:
+    get:
+      operationId: listMyAcademies
+      summary: List the academies the connected wallet may manage
+      tags: [admin]
+      responses:
+        '200':
+          description: Academies owned by the caller (empty for a super-admin who owns none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/academies/rollup:
+    get:
+      operationId: getAcademyRollup
+      summary: Academy-scoped milestone-approval rollup
+      tags: [admin]
+      parameters:
+        - name: rangeDays
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['7', '30', '90', '365', 'all']
+            default: '30'
+          description: Days back from now, or "all" for all-time.
+      responses:
+        '200':
+          description: Rollup per academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyMilestoneRollup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/{id}/members:
+    post:
+      operationId: addAcademyMember
+      summary: Add a signer wallet to an academy
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddAcademyMemberRequest'
+      responses:
+        '201':
+          description: Member added; returns the updated academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/{id}/members/{wallet}:
+    delete:
+      operationId: removeAcademyMember
+      summary: Remove a signer wallet from an academy
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wallet
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StellarPublicKey'
+      responses:
+        '200':
+          description: Member removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/academies/{id}/quorum:
+    patch:
+      operationId: setAcademyQuorum
+      summary: Set or clear an academy's milestone-approval quorum
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAcademyQuorumRequest'
+      responses:
+        '200':
+          description: Quorum updated; returns the updated academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
