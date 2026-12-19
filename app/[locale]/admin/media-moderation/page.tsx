@@ -6,6 +6,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import { getMediaProxyUrl } from '@/lib/mediaUrl';
+import IpfsImage from '@/components/ui/IpfsImage';
 import {
   type MediaDenylistEntry,
   type MediaModerationQueueItem,
@@ -32,10 +33,11 @@ function BlurredPreview({ cid }: { cid: string }) {
       {isVideo ? (
         <video src={src} className={mediaClass} controls={revealed} muted />
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src}
+        <IpfsImage
+          cid={cid}
           alt={t('reported_media_alt', { cid })}
+          fill
+          sizes="160px"
           className={mediaClass}
         />
       )}
