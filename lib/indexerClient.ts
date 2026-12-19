@@ -224,4 +224,58 @@ export const fetchApprovalCountsByWallets = (
     .post('/validators/approval-counts', { ...range, wallets })
     .then((r) => r.data);
 
+// ── Server-side analytics aggregation (issue #1821) ───────────────────────────
+
+export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+export interface AnalyticsTimeseriesParams {
+  /** Single event type or comma-separated list (e.g. `'scout_subscribed,player_contacted'`). */
+  type: string;
+  bucket?: AnalyticsBucket;
+  /** Inclusive lower bound (unix seconds, UTC). */
+  from?: number;
+  /** Inclusive upper bound (unix seconds, UTC). */
+  to?: number;
+  /** Optional scout wallet filter. */
+  scout?: string;
+  /** Count each distinct entity once in the bucket of its earliest matching event. */
+  distinct?: 'first_seen';
+}
+
+export interface AnalyticsTimeseriesPoint {
+  /** UTC bucket start: `'YYYY-MM-DD'` for day/week (Monday), `'YYYY-MM'` for month. */
+  bucketStart: string;
+  count: number;
+  sumXlm?: number;
+}
+
+export interface AnalyticsTimeseriesResponse {
+  type: string;
+  bucket: AnalyticsBucket;
+  timezone: 'UTC';
+  series: AnalyticsTimeseriesPoint[];
+}
+
+export interface AnalyticsTotalsResponse {
+  playersTotal: number;
+  scoutsTotal: number;
+  milestonesApprovedTotal: number;
+  milestonesRevokedTotal: number;
+  contactsTotal: number;
+  subscriptionsTotal: number;
+  totalContactFeesXlm: number;
+  totalSubscriptionsXlm: number;
+  totalRevenueXlm: number;
+  eventCounts: Record<string, number>;
+  timezone: 'UTC';
+}
+
+export const fetchAnalyticsTimeseries = (
+  params: AnalyticsTimeseriesParams,
+): Promise<AnalyticsTimeseriesResponse> =>
+  indexerApi.get('/analytics/timeseries', { params }).then((r) => r.data);
+
+export const fetchAnalyticsTotals = (): Promise<AnalyticsTotalsResponse> =>
+  indexerApi.get('/analytics/totals').then((r) => r.data);
+
 export default indexerApi;

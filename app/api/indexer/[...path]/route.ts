@@ -33,6 +33,8 @@ const CACHE_CONTROL = 'public, s-maxage=10, stale-while-revalidate=30';
 
 const GET_ROUTES = [
   /^events$/,
+  /^analytics\/timeseries$/,
+  /^analytics\/totals$/,
   /^health$/,
   /^players$/,
   /^players\/[^/]+\/events$/,

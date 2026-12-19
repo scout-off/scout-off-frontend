@@ -467,6 +467,7 @@
     "roster_retry": "Retry",
     "roster_count_one": "1 player",
     "roster_count_other": "{count} players",
+    "roster_truncated": "Data truncated (showing latest 2,000 events)",
     "chip": {
       "loading": "Checking validator…",
       "active": "Active validator",
@@ -678,7 +679,9 @@
       "total": "Total",
       "xlm_amount": "{amount} XLM",
       "table_caption": "Daily fee revenue (XLM)",
-      "date": "Date"
+      "date": "Date",
+      "utc_buckets_note": "All daily buckets are computed in UTC.",
+      "data_truncated": "Data truncated (showing latest 2,000 events)"
     },
     "analytics": {
       "title": "Platform Analytics",
@@ -692,6 +695,7 @@
       "players_cumulative": "Cumulative Players Registered",
       "scouts_cumulative": "Cumulative Scouts Registered",
       "milestones_per_week": "Milestones Approved Per Week",
+      "utc_buckets_note": "All daily and weekly buckets are computed in UTC.",
       "date": "Date",
       "total": "Total",
       "week_starting": "Week starting",

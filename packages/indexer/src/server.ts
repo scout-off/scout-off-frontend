@@ -15,6 +15,7 @@ import {
   MAX_LIMIT,
   MAX_PLAYERS_LIMIT,
   decodePlayerCursor,
+  type AnalyticsBucket,
   type PlayerQueryFilter,
   type PlayerRecord,
   type EventRecord,
@@ -684,6 +685,164 @@ async function handleApprovalCountsQuery(
   }
 }
 
+const ANALYTICS_CACHE_TTL_MS = 60_000;
+const ANALYTICS_CACHE_MAX_ENTRIES = 256;
+const VALID_ANALYTICS_BUCKETS = new Set<AnalyticsBucket>([
+  'day',
+  'week',
+  'month',
+]);
+
+interface AnalyticsCacheEntry {
+  computedAt: number;
+  payload: unknown;
+}
+
+const analyticsCache = new Map<string, AnalyticsCacheEntry>();
+
+/** Test-only helper to clear the 60s analytics response cache between tests. */
+export function _resetAnalyticsCacheForTests(): void {
+  analyticsCache.clear();
+}
+
+function readAnalyticsCache<T>(key: string): T | null {
+  const entry = analyticsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.computedAt >= ANALYTICS_CACHE_TTL_MS) {
+    analyticsCache.delete(key);
+    return null;
+  }
+  return entry.payload as T;
+}
+
+function writeAnalyticsCache(key: string, payload: unknown): void {
+  if (analyticsCache.size >= ANALYTICS_CACHE_MAX_ENTRIES) {
+    const oldest = analyticsCache.keys().next().value;
+    if (oldest !== undefined) analyticsCache.delete(oldest);
+  }
+  analyticsCache.set(key, { computedAt: Date.now(), payload });
+}
+
+function sendCachedAnalyticsJson(
+  res: http.ServerResponse,
+  payload: unknown,
+): void {
+  res.writeHead(200, {
+    'Content-Type': 'application/json',
+    'Cache-Control': `public, max-age=${Math.floor(ANALYTICS_CACHE_TTL_MS / 1000)}`,
+  });
+  res.end(JSON.stringify(payload));
+}
+
+/**
+ * GET /analytics/timeseries?type=<eventType[,eventType2]>&bucket=day|week|month[&from=][&to=][&scout=][&distinct=first_seen]
+ *
+ * Server-side UTC time-bucketed aggregate endpoint (issue #1821).
+ */
+async function handleAnalyticsTimeseries(
+  url: URL,
+  res: http.ServerResponse,
+): Promise<void> {
+  const rawType = url.searchParams.get('type')?.trim() ?? '';
+  if (!rawType) {
+    return sendJson(res, 400, { error: 'type query parameter is required' });
+  }
+  const types = rawType
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (types.length === 0 || !types.every(isEventType)) {
+    return sendJson(res, 400, { error: `Invalid event type: ${rawType}` });
+  }
+
+  const bucketParam = (url.searchParams.get('bucket') ?? 'day').trim();
+  if (!VALID_ANALYTICS_BUCKETS.has(bucketParam as AnalyticsBucket)) {
+    return sendJson(res, 400, {
+      error: 'bucket must be one of day, week, or month',
+    });
+  }
+  const bucket = bucketParam as AnalyticsBucket;
+
+  const parseOptionalInt = (name: string): number | undefined | 'invalid' => {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw.trim() === '') return undefined;
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 0) return 'invalid';
+    return num;
+  };
+
+  const from = parseOptionalInt('from');
+  const to = parseOptionalInt('to');
+  if (from === 'invalid' || to === 'invalid') {
+    return sendJson(res, 400, {
+      error: 'from and to must be non-negative integer unix-second timestamps',
+    });
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return sendJson(res, 400, { error: 'from must be <= to' });
+  }
+
+  const scoutParam = url.searchParams.get('scout')?.trim() || undefined;
+  const distinctParam = url.searchParams.get('distinct')?.trim() || undefined;
+  if (distinctParam !== undefined && distinctParam !== 'first_seen') {
+    return sendJson(res, 400, { error: 'distinct must be first_seen' });
+  }
+
+  const cacheKey = JSON.stringify({
+    endpoint: 'timeseries',
+    types: [...types].sort(),
+    bucket,
+    from: from ?? null,
+    to: to ?? null,
+    scout: scoutParam ?? null,
+    distinct: distinctParam ?? null,
+  });
+
+  const cached = readAnalyticsCache(cacheKey);
+  if (cached !== null) {
+    return sendCachedAnalyticsJson(res, cached);
+  }
+
+  const series = await getStore().getAnalyticsTimeseries({
+    types,
+    bucket,
+    from,
+    to,
+    scout: scoutParam,
+    distinct: distinctParam as 'first_seen' | undefined,
+  });
+
+  const payload = {
+    type: rawType,
+    bucket,
+    timezone: 'UTC' as const,
+    series,
+  };
+  writeAnalyticsCache(cacheKey, payload);
+  return sendCachedAnalyticsJson(res, payload);
+}
+
+/**
+ * GET /analytics/totals
+ *
+ * Headline KPI totals computed server-side in SQL (issue #1821).
+ */
+async function handleAnalyticsTotals(res: http.ServerResponse): Promise<void> {
+  const cacheKey = 'totals';
+  const cached = readAnalyticsCache(cacheKey);
+  if (cached !== null) {
+    return sendCachedAnalyticsJson(res, cached);
+  }
+
+  const totals = await getStore().getAnalyticsTotals();
+  const payload = {
+    ...totals,
+    timezone: 'UTC' as const,
+  };
+  writeAnalyticsCache(cacheKey, payload);
+  return sendCachedAnalyticsJson(res, payload);
+}
+
 /** Decodes a percent-encoded path segment, returning null if it is malformed. */
 function safeDecode(s: string): string | null {
   try {
@@ -732,6 +891,12 @@ function route(
     }
     if (req.method === 'GET' && url.pathname === '/events') {
       return handleEventsQuery(url, res);
+    }
+    if (req.method === 'GET' && url.pathname === '/analytics/timeseries') {
+      return handleAnalyticsTimeseries(url, res);
+    }
+    if (req.method === 'GET' && url.pathname === '/analytics/totals') {
+      return handleAnalyticsTotals(res);
     }
     if (req.method === 'GET' && url.pathname === '/stream') {
       return handleStream(req, res, url);

@@ -15,6 +15,9 @@
 import type { EventType } from '../metrics/IndexerMetrics';
 import type { DecodedEvent } from '../eventPoller';
 import type {
+  AnalyticsTimeseriesParams,
+  AnalyticsTimeseriesPoint,
+  AnalyticsTotals,
   ApprovalCountsByWallet,
   Checkpoint,
   EventRecord,
@@ -61,6 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_events_type_ledger ON events(event_type, ledger D
 CREATE INDEX IF NOT EXISTS idx_events_validator ON events(validator, ledger DESC);
 CREATE INDEX IF NOT EXISTS idx_events_ledger ON events(ledger DESC);
 CREATE INDEX IF NOT EXISTS idx_events_validator_type_timestamp ON events(validator, event_type, timestamp);
+CREATE INDEX IF NOT EXISTS idx_events_type_timestamp ON events(event_type, timestamp);
 CREATE TABLE IF NOT EXISTS checkpoint (
   id SMALLINT PRIMARY KEY CHECK (id = 1),
   last_ledger BIGINT NOT NULL,
@@ -234,5 +238,183 @@ export class PgEventStore implements IndexerStore {
     const counts: ApprovalCountsByWallet = {};
     for (const row of rows) counts[row.wallet] = Number(row.count);
     return counts;
+  }
+
+  async getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): Promise<AnalyticsTimeseriesPoint[]> {
+    if (params.types.length === 0) return [];
+
+    const bucketExpr = (col: string): string => {
+      switch (params.bucket) {
+        case 'day':
+          return `to_char(to_timestamp(${col}) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+        case 'week':
+          return `to_char(date_trunc('week', to_timestamp(${col}) AT TIME ZONE 'UTC'), 'YYYY-MM-DD')`;
+        case 'month':
+          return `to_char(to_timestamp(${col}) AT TIME ZONE 'UTC', 'YYYY-MM')`;
+      }
+    };
+
+    const sqlParams: unknown[] = [params.types];
+    const addParam = (value: unknown) => {
+      sqlParams.push(value);
+      return `$${sqlParams.length}`;
+    };
+
+    if (params.distinct === 'first_seen') {
+      const allScoutTypes = params.types.every(
+        (t) => t === 'scout_subscribed' || t === 'player_contacted',
+      );
+      const entityCol = allScoutTypes ? 'scout' : 'player_id';
+      const innerWhere = [
+        `event_type = ANY($1::text[])`,
+        `${entityCol} IS NOT NULL`,
+      ];
+      if (params.scout) {
+        innerWhere.push(`scout = ${addParam(params.scout)}`);
+      }
+      const outerWhere: string[] = [];
+      if (params.from !== undefined) {
+        outerWhere.push(`first_ts >= ${addParam(params.from)}`);
+      }
+      if (params.to !== undefined) {
+        outerWhere.push(`first_ts <= ${addParam(params.to)}`);
+      }
+      const outerWhereClause =
+        outerWhere.length > 0 ? `WHERE ${outerWhere.join(' AND ')}` : '';
+
+      const { rows } = await this.pool.query(
+        `WITH first_seen AS (
+           SELECT ${entityCol} AS entity_id, MIN(timestamp) AS first_ts
+           FROM events
+           WHERE ${innerWhere.join(' AND ')}
+           GROUP BY ${entityCol}
+         )
+         SELECT ${bucketExpr('first_ts')} AS "bucketStart", COUNT(*)::int AS count
+         FROM first_seen
+         ${outerWhereClause}
+         GROUP BY "bucketStart"
+         ORDER BY "bucketStart" ASC`,
+        sqlParams,
+      );
+
+      return rows.map((r) => ({
+        bucketStart: String(r.bucketStart ?? r.bucketstart),
+        count: Number(r.count),
+      }));
+    }
+
+    const where = [`event_type = ANY($1::text[])`];
+    if (params.from !== undefined) {
+      where.push(`timestamp >= ${addParam(params.from)}`);
+    }
+    if (params.to !== undefined) {
+      where.push(`timestamp <= ${addParam(params.to)}`);
+    }
+    if (params.scout) {
+      where.push(`scout = ${addParam(params.scout)}`);
+    }
+
+    const includeFeeSum = params.types.every(
+      (t) => t === 'player_contacted' || t === 'scout_subscribed',
+    );
+
+    const numField = (key: string) =>
+      `CASE WHEN (data->>'${key}') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (data->>'${key}')::double precision ELSE NULL END`;
+
+    const feeCaseSql = `CASE event_type
+      WHEN 'player_contacted' THEN COALESCE(
+        ${numField('fee_xlm')},
+        ${numField('amount_xlm')},
+        ${numField('contact_fee_xlm')},
+        ${numField('fee')},
+        ${numField('amount')},
+        1.0
+      )
+      WHEN 'scout_subscribed' THEN COALESCE(
+        ${numField('fee_xlm')},
+        ${numField('amount_xlm')},
+        ${numField('subscription_fee_xlm')},
+        ${numField('fee')},
+        ${numField('amount')},
+        CASE data->>'tier'
+          WHEN 'basic' THEN 5.0
+          WHEN 'pro' THEN 12.0
+          WHEN 'elite' THEN 20.0
+          ELSE 5.0
+        END
+      )
+      ELSE 0.0
+    END`;
+
+    const selectFee = includeFeeSum
+      ? `, ROUND(SUM(${feeCaseSql})::numeric, 7)::double precision AS "sumXlm"`
+      : '';
+
+    const { rows } = await this.pool.query(
+      `SELECT ${bucketExpr('timestamp')} AS "bucketStart", COUNT(*)::int AS count${selectFee}
+       FROM events
+       WHERE ${where.join(' AND ')}
+       GROUP BY "bucketStart"
+       ORDER BY "bucketStart" ASC`,
+      sqlParams,
+    );
+
+    return rows.map((r) => ({
+      bucketStart: String(r.bucketStart ?? r.bucketstart),
+      count: Number(r.count),
+      ...(includeFeeSum ? { sumXlm: Number(r.sumXlm ?? r.sumxlm ?? 0) } : {}),
+    }));
+  }
+
+  async getAnalyticsTotals(): Promise<AnalyticsTotals> {
+    const [{ rows: countRows }, { rows: distinctRows }, contacts, subs] =
+      await Promise.all([
+        this.pool.query(
+          `SELECT event_type, COUNT(*)::int AS count FROM events GROUP BY event_type`,
+        ),
+        this.pool.query(
+          `SELECT
+             COUNT(DISTINCT CASE WHEN event_type = 'player_registered' THEN player_id END)::int AS players_total,
+             COUNT(DISTINCT CASE WHEN event_type IN ('scout_subscribed', 'player_contacted') THEN scout END)::int AS scouts_total
+           FROM events`,
+        ),
+        this.getAnalyticsTimeseries({
+          types: ['player_contacted'],
+          bucket: 'month',
+        }),
+        this.getAnalyticsTimeseries({
+          types: ['scout_subscribed'],
+          bucket: 'month',
+        }),
+      ]);
+
+    const eventCounts: Record<string, number> = {};
+    for (const r of countRows) {
+      eventCounts[String(r.event_type)] = Number(r.count);
+    }
+
+    const totalContactFeesXlm = Number(
+      contacts.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+    const totalSubscriptionsXlm = Number(
+      subs.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+
+    return {
+      playersTotal: Number(distinctRows[0]?.players_total ?? 0),
+      scoutsTotal: Number(distinctRows[0]?.scouts_total ?? 0),
+      milestonesApprovedTotal: eventCounts['milestone_approved'] ?? 0,
+      milestonesRevokedTotal: eventCounts['milestone_revoked'] ?? 0,
+      contactsTotal: eventCounts['player_contacted'] ?? 0,
+      subscriptionsTotal: eventCounts['scout_subscribed'] ?? 0,
+      totalContactFeesXlm,
+      totalSubscriptionsXlm,
+      totalRevenueXlm: Number(
+        (totalContactFeesXlm + totalSubscriptionsXlm).toFixed(7),
+      ),
+      eventCounts,
+    };
   }
 }

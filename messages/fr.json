@@ -461,6 +461,7 @@
     "roster_retry": "Réessayer",
     "roster_count_one": "1 joueur",
     "roster_count_other": "{count} joueurs",
+    "roster_truncated": "Données tronquées (2 000 derniers événements affichés)",
     "chip": {
       "loading": "Vérification du validateur…",
       "active": "Validateur actif",
@@ -672,7 +673,9 @@
       "total": "Total",
       "xlm_amount": "{amount} XLM",
       "table_caption": "Revenus quotidiens des frais (XLM)",
-      "date": "Date"
+      "date": "Date",
+      "utc_buckets_note": "Tous les intervalles quotidiens sont calculés en UTC.",
+      "data_truncated": "Données tronquées (2 000 derniers événements affichés)"
     },
     "analytics": {
       "title": "Analyses de la plateforme",
@@ -686,6 +689,7 @@
       "players_cumulative": "Joueurs inscrits (cumul)",
       "scouts_cumulative": "Recruteurs inscrits (cumul)",
       "milestones_per_week": "Étapes approuvées par semaine",
+      "utc_buckets_note": "Tous les intervalles quotidiens et hebdomadaires sont calculés en UTC.",
       "date": "Date",
       "total": "Total",
       "week_starting": "Semaine du",
