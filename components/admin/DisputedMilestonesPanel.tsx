@@ -11,6 +11,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
 import DisputeEvidenceForm from '@/components/player/DisputeEvidenceForm';
+import IpfsImage from '@/components/ui/IpfsImage';
+import { getMediaProxyUrl } from '@/lib/mediaUrl';
 import type {
   MilestoneDispute,
   DisputeEvent,
@@ -96,17 +98,16 @@ function EvidenceThumbnail({
   mimeType: string;
 }) {
   const t = useTranslations('admin.disputes');
-  const gateway =
-    process.env.NEXT_PUBLIC_IPFS_GATEWAY ?? 'https://gateway.pinata.cloud/ipfs';
-  const url = `${gateway}/${cid}`;
+  const url = getMediaProxyUrl(cid);
 
   if (mimeType.startsWith('image/')) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
+        <IpfsImage
+          cid={cid}
           alt={t('evidence_alt')}
+          width={160}
+          height={160}
           className="mt-2 max-h-40 rounded-lg border border-gray-700 object-cover"
         />
       </a>
