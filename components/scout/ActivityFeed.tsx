@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
-import api from '@/lib/api';
+import { fetchEvents, type IndexedEvent } from '@/lib/indexerClient';
 import {
   useContractEvents,
   type FeedEvent as LiveFeedEvent,
@@ -80,9 +80,25 @@ interface ActivityFeedProps {
   scoutId?: string;
 }
 
+/** Map an indexer event onto the feed's display shape. */
+function toFeedEvent(ev: IndexedEvent): FeedEvent {
+  const data = (ev.data ?? {}) as Record<string, any>;
+  return {
+    id: String(ev.id),
+    type: ev.type as EventType,
+    createdAt: ev.timestamp,
+    payload: {
+      ...data,
+      scoutId: data.scoutId ?? ev.scout ?? undefined,
+      playerId: data.playerId ?? ev.playerId ?? undefined,
+    },
+  };
+}
+
 export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
   const [events, setEvents] = useState<FeedEvent[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const intervalRef = useRef<number | null>(null);
   const seenRef = useRef<Set<string>>(new Set());
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
@@ -116,36 +132,32 @@ export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveEvents]);
 
-  async function fetchEvents() {
+  async function loadEvents() {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: '20' });
-      if (scoutId) {
-        params.set('scoutId', scoutId);
-      }
-
-      const resp = await api.get(`/events?${params.toString()}`);
-      const data = Array.isArray(resp.data) ? resp.data : [];
+      const page = await fetchEvents({ limit: 20 });
+      const data = Array.isArray(page?.events) ? page.events : [];
+      const mapped = data.map(toFeedEvent);
       const filtered = scoutId
-        ? data.filter((event) => {
-            const payload = event.payload ?? {};
-            return payload.scoutId === scoutId;
-          })
-        : data;
+        ? mapped.filter((event) => event.payload?.scoutId === scoutId)
+        : mapped;
       setEvents(filtered.slice(0, 20));
+      setError(false);
     } catch (err) {
-      // fail quietly and show no events
       // eslint-disable-next-line no-console
       console.error('Failed to fetch events', err);
-      setEvents([]);
+      setError(true);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    fetchEvents();
-    intervalRef.current = window.setInterval(fetchEvents, 30_000);
+    loadEvents();
+    intervalRef.current = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadEvents();
+    }, 30_000);
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
@@ -177,11 +189,24 @@ export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
         </ul>
       )}
 
-      {!loading && (!events || events.length === 0) && (
+      {!loading && error && (
+        <div className="text-sm text-red-400 flex items-center gap-3">
+          <span>{t('error')}</span>
+          <button
+            type="button"
+            onClick={() => loadEvents()}
+            className="text-xs underline text-gray-200 hover:text-white"
+          >
+            {t('retry')}
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && (!events || events.length === 0) && (
         <p className="text-sm text-gray-400">{t('empty')}</p>
       )}
 
-      {!loading && events && events.length > 0 && (
+      {!loading && !error && events && events.length > 0 && (
         <ul className="flex flex-col divide-y divide-gray-800">
           {events.map((ev) => {
             // Accept createdAt as seconds or ISO string

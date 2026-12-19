@@ -95,7 +95,14 @@ export async function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp({ nonce });
 
-  if (pathname.startsWith('/api/admin/')) {
+  // Admin API routes (including the bare `/api/admin` path) are JSON endpoints:
+  // they must never fall through to the locale redirect below, which would
+  // 307 them to `/{locale}/api/admin/*` and break every admin dashboard
+  // (issue #1836).
+  const isAdminApi =
+    pathname === '/api/admin' || pathname.startsWith('/api/admin/');
+
+  if (isAdminApi) {
     // Normalise the pathname so dynamic segments (wallet addresses, UUIDs,
     // numeric IDs) are collapsed to [id] before building the bucket key —
     // preventing callers from bypassing the limit by varying path params
@@ -125,6 +132,10 @@ export async function middleware(request: NextRequest) {
         },
       );
     }
+
+    // Pass through untouched: no locale redirect, no NEXT_LOCALE cookie and no
+    // HTML-oriented CSP/nonce headers on JSON responses (issue #1836).
+    return NextResponse.next();
   }
 
   const pathnameHasLocale = locales.some(

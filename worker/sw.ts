@@ -253,6 +253,14 @@ self.addEventListener('sync', ((event: SyncEvent) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'TRY_ONBOARDING_SYNC') {
     event.waitUntil(processOnboardingSync().catch(() => {}));
+  } else if (event.data?.type === 'UNSAVED_CHANGES') {
+    // A tab reports whether it holds unsaved state so notification clicks
+    // never navigate it away (issue #1839).
+    const source = event.source as unknown as ClickClient | null;
+    if (source) {
+      if (event.data.unsaved) unsavedClients.add(source);
+      else unsavedClients.delete(source);
+    }
   } else if (event.data?.type === 'CLEAR_USER_CACHES') {
     // Sent by clearUserCaches() on wallet disconnect / account switch.
     event.waitUntil(
@@ -326,6 +334,118 @@ function localizePush(payload: PushPayload): { title: string; body: string } {
   return { title: entry.title, body: interpolate(entry.body, payload.params) };
 }
 
+/**
+ * Normalises a push payload URL to a same-origin path (issue #1839).
+ *
+ * Anything that is not a same-origin path — external origins, protocol
+ * relative URLs, `javascript:`/`data:` schemes, malformed strings — falls back
+ * to the app root so a hostile or buggy payload can never navigate a tab off
+ * the app. Returns the pathname + search + hash of the resolved URL.
+ */
+export function normalizePushUrl(raw: unknown, origin: string): string {
+  if (typeof raw !== 'string' || raw.trim() === '') return '/';
+  const value = raw.trim();
+  // Reject explicit schemes outright (javascript:, data:, http:, ...) and
+  // protocol-relative URLs before URL resolution can hide them.
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) || value.startsWith('//')) {
+    return '/';
+  }
+  try {
+    const resolved = new URL(value, origin);
+    if (resolved.origin !== origin) return '/';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/';
+  }
+}
+
+/** Builds the notification options for a push payload. */
+export function buildPushNotification(
+  payload: PushPayload,
+): { title: string; options: NotificationOptions } {
+  const localized = localizePush(payload);
+  const tag = payload.tag || payload.type || 'push';
+  const url = normalizePushUrl(payload.url, self.location.origin);
+  return {
+    title: localized.title,
+    options: {
+      body: localized.body,
+      tag,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+      data: { url },
+    },
+  };
+}
+
+/** Minimal shape of a window client used by the click handler. */
+export interface ClickClient {
+  url: string;
+  focus?: () => Promise<unknown>;
+  navigate?: (url: string) => Promise<ClickClient | null>;
+  postMessage?: (message: unknown) => void;
+}
+
+/**
+ * Handles a notification click: focuses a tab already on the target
+ * pathname+search, otherwise navigates a tab that has not reported unsaved
+ * changes, otherwise opens a new window. Never navigates a tab that reported
+ * unsaved state via `{ type: 'UNSAVED_CHANGES', unsaved: true }`.
+ */
+export async function handleNotificationClick(
+  rawUrl: unknown,
+  clients: {
+    matchAll: (options: {
+      type: 'window';
+      includeUncontrolled: boolean;
+    }) => Promise<ClickClient[]>;
+    openWindow?: (url: string) => Promise<unknown>;
+  },
+  origin: string,
+  unsavedClients: Set<ClickClient> = new Set(),
+): Promise<unknown> {
+  const targetUrl = normalizePushUrl(rawUrl, origin);
+  const target = new URL(targetUrl, origin);
+  const clientList = await clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true,
+  });
+
+  // 1. A tab already on the target pathname+search: focus it, no reload.
+  for (const client of clientList) {
+    try {
+      const current = new URL(client.url);
+      if (
+        current.origin === origin &&
+        current.pathname === target.pathname &&
+        current.search === target.search
+      ) {
+        if (client.focus) return client.focus();
+      }
+    } catch {
+      // Ignore unparseable client URLs.
+    }
+  }
+
+  // 2. Navigate a tab that has not reported unsaved changes.
+  for (const client of clientList) {
+    if (unsavedClients.has(client)) continue;
+    if (client.navigate) {
+      const navigated = await client.navigate(targetUrl);
+      if (navigated && navigated.focus) return navigated.focus();
+      return navigated ?? undefined;
+    }
+    if (client.focus) return client.focus();
+  }
+
+  // 3. No usable tab: open a new window.
+  if (clients.openWindow) return clients.openWindow(targetUrl);
+  return undefined;
+}
+
+/** Tracks window clients that reported unsaved changes. */
+const unsavedClients = new Set<ClickClient>();
+
 self.addEventListener('push', (event) => {
   let payload: PushPayload = {};
   try {
@@ -334,44 +454,19 @@ self.addEventListener('push', (event) => {
     payload = {};
   }
 
-  const localized = localizePush(payload);
-  const tag = payload.tag || payload.type || 'push';
-  const url = typeof payload.url === 'string' ? payload.url : '/';
-
-  event.waitUntil(
-    self.registration.showNotification(localized.title, {
-      body: localized.body,
-      tag,
-      icon: '/icons/icon-192x192.png',
-      badge: '/icons/icon-192x192.png',
-      data: { url },
-    }),
-  );
+  const { title, options } = buildPushNotification(payload);
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl: string = event.notification.data?.url || '/';
-
+  const rawUrl = event.notification.data?.url;
   event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((clientList) => {
-        for (const client of clientList) {
-          if ('focus' in client) {
-            if (client.url === targetUrl) return client.focus();
-            if ('navigate' in client) {
-              return client
-                .navigate(targetUrl)
-                .then((c) => (c && 'focus' in c ? c.focus() : undefined));
-            }
-            return client.focus();
-          }
-        }
-        if (self.clients.openWindow) {
-          return self.clients.openWindow(targetUrl);
-        }
-        return undefined;
-      }),
+    handleNotificationClick(
+      rawUrl,
+      self.clients as unknown as Parameters<typeof handleNotificationClick>[1],
+      self.location.origin,
+      unsavedClients,
+    ),
   );
 });

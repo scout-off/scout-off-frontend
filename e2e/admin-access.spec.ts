@@ -81,6 +81,22 @@ test.describe('Admin access control', () => {
     }
   });
 
+  test('admin API endpoints return JSON instead of a locale redirect', async ({
+    request,
+  }) => {
+    // Regression for #1836: middleware used to 307 /api/admin/* to
+    // /{locale}/api/admin/*, leaving admin dashboards empty.
+    const res = await request.get('/api/admin/health', {
+      maxRedirects: 0,
+      failOnStatusCode: false,
+    });
+
+    expect(res.status()).not.toBe(307);
+    expect(res.headers()['location']).toBeUndefined();
+    expect(res.headers()['content-type']).toContain('application/json');
+    expect(() => JSON.parse(await res.text())).not.toThrow();
+  });
+
   test('admin overview shows the configured contract ID', async ({ page }) => {
     await installMockFreighter(page, { secret: ADMIN_SECRET });
     mockSorobanRpc(page);
