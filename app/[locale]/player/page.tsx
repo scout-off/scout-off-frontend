@@ -16,6 +16,7 @@ import AchievementBadges from '@/components/player/AchievementBadges';
 import PlayerProfileForm from '@/components/player/PlayerProfileForm';
 import UpdateProfileForm from '@/components/player/UpdateProfileForm';
 import MilestoneTimeline from '@/components/player/MilestoneTimeline';
+import ContactAccessLogPanel from '@/components/player/ContactAccessLogPanel';
 import DisputeMilestoneModal from '@/components/player/DisputeMilestoneModal';
 import ArchiveProfileModal from '@/components/player/ArchiveProfileModal';
 import BackupWalletModal from '@/components/player/BackupWalletModal';
@@ -567,6 +568,8 @@ function PlayerDashboardContent() {
                   playerId={player.id}
                 />
               </div>
+
+              <ContactAccessLogPanel playerId={player.id} />
 
               <UpdateProfileForm player={player} onSuccess={refetch} />
             </>

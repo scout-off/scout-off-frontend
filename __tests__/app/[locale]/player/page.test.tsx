@@ -86,6 +86,11 @@ jest.mock('@/components/player/MilestoneTimeline', () => ({
   default: () => <div data-testid="milestone-timeline" />,
 }));
 
+jest.mock('@/components/player/ContactAccessLogPanel', () => ({
+  __esModule: true,
+  default: () => <div data-testid="contact-access-log-panel" />,
+}));
+
 jest.mock('@/components/ProgressBar', () => ({
   __esModule: true,
   default: ({ level }: { level: number }) => (
