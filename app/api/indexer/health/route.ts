@@ -20,11 +20,15 @@ export interface IndexerGap {
 }
 
 export interface IndexerFreshness {
+  status?: 'starting' | 'ok' | 'degraded' | 'unhealthy';
+  reason?: string | null;
   lastLedger: number | null;
   lastUpdated: number | null;
   ledgerLag: number | null;
   /** Ledger ranges the indexer has not (fully) ingested yet. */
   gaps?: IndexerGap[];
+  /** Total ledgers spanned by unresolved retention gaps. */
+  ledgerGapSize?: number;
   /** True while any gap is still open or being backfilled. */
   historyIncomplete?: boolean;
 }
@@ -58,23 +62,38 @@ export async function GET() {
       signal: controller.signal,
       cache: 'no-store',
     });
-    if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    // The indexer returns 503 with `{ status: 'unhealthy', reason, gaps, ... }`
+    // when a retention-window gap or poller outage makes it unhealthy (#1827).
+    // Preserve that structured payload so callers can render the gap banner and
+    // fail-safe contact verification instead of seeing a generic 502.
+    const isUnhealthyPayload = !res.ok && data?.status === 'unhealthy';
+    if (!res.ok && !isUnhealthyPayload) {
       return NextResponse.json(
         { error: 'Indexer unavailable' },
         { status: 502 },
       );
     }
-    const data = await res.json();
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
     const gaps = Array.isArray(data?.gaps) ? data.gaps.filter(isGap) : [];
+    const historyIncomplete =
+      data?.historyIncomplete === true ||
+      gaps.some((g: IndexerGap) => g.status !== 'closed');
     const body: IndexerFreshness = {
+      ...(typeof data?.status === 'string' ? { status: data.status } : {}),
+      ...(typeof data?.reason === 'string' ? { reason: data.reason } : {}),
       lastLedger: num(data?.lastLedger),
       lastUpdated: num(data?.lastUpdated),
       ledgerLag: num(data?.ledgerLag),
       gaps,
-      historyIncomplete: gaps.some((g: IndexerGap) => g.status !== 'closed'),
+      ...(typeof data?.ledgerGapSize === 'number'
+        ? { ledgerGapSize: data.ledgerGapSize }
+        : {}),
+      historyIncomplete,
     };
-    const response = NextResponse.json(body);
+    const response = NextResponse.json(body, {
+      status: isUnhealthyPayload ? 503 : 200,
+    });
     if (body.lastLedger !== null) {
       response.headers.set('X-Indexer-Last-Ledger', String(body.lastLedger));
     }

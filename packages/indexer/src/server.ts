@@ -1,7 +1,14 @@
 import * as crypto from 'crypto';
 import * as http from 'http';
 import { IndexerMetrics } from './metrics/IndexerMetrics';
-import { getLastLedgerInfo, getLedgerLag, getRole } from './ledgerTracker';
+import {
+  getLastLedgerInfo,
+  getLedgerGaps,
+  getLedgerGapSize,
+  getLedgerLag,
+  getRole,
+  type LedgerGap,
+} from './ledgerTracker';
 import {
   startEventPolling,
   isEventType,
@@ -55,14 +62,22 @@ export interface HealthInput {
   pollerRunning: boolean;
   pollerHealthy: boolean; // false after repeated consecutive RPC failures
   ledgerLag: number;
+  /** Number of unresolved retention-window gaps (issue #1827). */
+  openGapCount?: number;
+  /** Total ledgers spanned by unresolved retention-window gaps (issue #1827). */
+  openGapSize?: number;
 }
 
 /**
- * Health state machine (issue #1334): starting → ok → degraded → unhealthy.
- * `unhealthy` means the poller isn't running, keeps failing, or hasn't
- * ingested anything by the end of the startup grace period.
+ * Health state machine (issue #1334, #1827): starting → ok → degraded → unhealthy.
+ * `unhealthy` means the poller isn't running, keeps failing, hasn't ingested
+ * anything by the end of the startup grace period, or has an unrecovered
+ * retention-window gap.
  */
 export function computeHealthStatus(input: HealthInput): HealthStatus {
+  if ((input.openGapCount ?? 0) > 0 || (input.openGapSize ?? 0) > 0) {
+    return 'unhealthy';
+  }
   if (!input.pollerRunning || !input.pollerHealthy) return 'unhealthy';
   if (input.lastIngestedAt === 0) {
     return input.now - input.startedAt < STARTUP_GRACE_MS
@@ -76,6 +91,26 @@ export function computeHealthStatus(input: HealthInput): HealthStatus {
     return 'degraded';
   }
   return 'ok';
+}
+
+/** Returns a human-readable diagnostic reason when health is unhealthy (or null). */
+export function computeHealthReason(input: HealthInput): string | null {
+  const openGapCount = input.openGapCount ?? 0;
+  const openGapSize = input.openGapSize ?? 0;
+  if (openGapCount > 0 || openGapSize > 0) {
+    return `Indexer has ${openGapCount || 1} unrecovered retention-window gap(s) spanning ${openGapSize} ledger(s); backfill via ARCHIVE_RPC_URL required`;
+  }
+  if (!input.pollerRunning) return 'Event poller is not running';
+  if (!input.pollerHealthy) {
+    return 'Event poller exceeded consecutive RPC failure threshold';
+  }
+  if (
+    input.lastIngestedAt === 0 &&
+    input.now - input.startedAt >= STARTUP_GRACE_MS
+  ) {
+    return 'Indexer failed to ingest any events within startup grace period';
+  }
+  return null;
 }
 
 let poller: EventPollerHandle | null = null;
@@ -124,26 +159,79 @@ export function isMetricsAuthorised(req: http.IncomingMessage): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+async function collectRecordedGaps(): Promise<LedgerGap[]> {
+  const byKey = new Map<string, LedgerGap>();
+  const rank: Record<LedgerGap['status'], number> = {
+    open: 1,
+    backfilling: 2,
+    closed: 3,
+  };
+  const merge = (list: LedgerGap[]) => {
+    for (const g of list) {
+      const key = `${g.gap_start}:${g.gap_end}`;
+      const existing = byKey.get(key);
+      if (!existing || rank[g.status] >= rank[existing.status]) {
+        byKey.set(key, {
+          gap_start: g.gap_start,
+          gap_end: g.gap_end,
+          status: g.status,
+          ...(g.detectedAt !== undefined ? { detectedAt: g.detectedAt } : {}),
+          ...(g.resolvedAt !== undefined ? { resolvedAt: g.resolvedAt } : {}),
+        });
+      }
+    }
+  };
+
+  try {
+    const persisted = await getStore().getGaps?.();
+    if (persisted) merge(persisted);
+  } catch {
+    // Store may not be initialized in unit tests calling /health directly.
+  }
+  merge(getLedgerGaps());
+
+  return Array.from(byKey.values()).sort(
+    (a, b) => a.gap_start - b.gap_start || a.gap_end - b.gap_end,
+  );
+}
+
 async function handleHealth(res: http.ServerResponse): Promise<void> {
   const role = getRole();
   const now = Date.now();
+  const gaps = await collectRecordedGaps();
+  const openGaps = gaps.filter((g) => g.status !== 'closed');
+  const ledgerGapSize = getLedgerGapSize(gaps);
+  const historyIncomplete = openGaps.length > 0;
 
   if (role === 'follower') {
     // Followers don't poll; report the leader's progress from the shared
     // checkpoint instead of this process's (idle) ledgerTracker.
     const checkpoint = await getStore().getCheckpoint();
     const checkpointAgeMs = checkpoint ? now - checkpoint.updatedAt : null;
-    return sendJson(res, 200, {
-      status:
-        checkpointAgeMs !== null && checkpointAgeMs <= STALE_AFTER_MS
-          ? 'ok'
-          : 'degraded',
+    const status: HealthStatus = historyIncomplete
+      ? 'unhealthy'
+      : checkpointAgeMs !== null && checkpointAgeMs <= STALE_AFTER_MS
+        ? 'ok'
+        : 'degraded';
+    const reason = historyIncomplete
+      ? `Indexer has ${openGaps.length} unrecovered retention-window gap(s) spanning ${ledgerGapSize} ledger(s); backfill via ARCHIVE_RPC_URL required`
+      : null;
+    return sendJson(res, status === 'unhealthy' ? 503 : 200, {
+      status,
+      ...(reason ? { reason } : {}),
       role,
       lastLedger: checkpoint?.lastLedger ?? 0,
       leaderLag: checkpoint
         ? Math.max(0, checkpoint.networkLedger - checkpoint.lastLedger)
         : null,
       leaderCheckpointAgeMs: checkpointAgeMs,
+      gaps: gaps.map(({ gap_start, gap_end, status: gapStatus }) => ({
+        gap_start,
+        gap_end,
+        status: gapStatus,
+      })),
+      ledgerGapSize,
+      historyIncomplete,
       uptime: Math.floor((now - startTime) / 1000),
     });
   }
@@ -151,30 +239,42 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
   const { lastLedger, timestamp } = getLastLedgerInfo();
   const pollerRunning = isPollerRunning();
   const ledgerLag = getLedgerLag();
-  const status = computeHealthStatus({
+  const healthInput: HealthInput = {
     now,
     startedAt: startTime,
     lastIngestedAt: timestamp,
     pollerRunning,
     pollerHealthy: IndexerMetrics.getInstance().snapshot().isHealthy,
     ledgerLag,
-  });
+    openGapCount: openGaps.length,
+    openGapSize: ledgerGapSize,
+  };
+  const status = computeHealthStatus(healthInput);
+  const reason = computeHealthReason(healthInput);
   sendJson(res, status === 'unhealthy' ? 503 : 200, {
     status,
+    ...(reason ? { reason } : {}),
     role,
     lastLedger,
     lastUpdated: timestamp > 0 ? timestamp : null,
     ledgerLag,
     pollerRunning,
     lastError: pollerStartError ?? getLastPollError(),
+    gaps: gaps.map(({ gap_start, gap_end, status: gapStatus }) => ({
+      gap_start,
+      gap_end,
+      status: gapStatus,
+    })),
+    ledgerGapSize,
+    historyIncomplete,
     uptime: Math.floor((now - startTime) / 1000),
   });
 }
 
-function handleMetrics(
+async function handleMetrics(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-): void {
+): Promise<void> {
   if (!isMetricsAuthorised(req)) {
     res.writeHead(401, {
       'WWW-Authenticate': 'Bearer realm="indexer-metrics"',
@@ -184,16 +284,28 @@ function handleMetrics(
     return;
   }
 
+  const snap = IndexerMetrics.getInstance().snapshot();
+  const gaps = await collectRecordedGaps();
+  const gapSize = getLedgerGapSize(gaps);
+
   // Content negotiation: Accept: application/json → JSON snapshot.
   const accept = req.headers['accept'] ?? '';
   if (accept.includes('application/json')) {
-    const snap = IndexerMetrics.getInstance().snapshot();
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(snap));
+    res.end(
+      JSON.stringify({
+        ...snap,
+        ledgerGapSize: gapSize,
+        gaps: gaps.map(({ gap_start, gap_end, status }) => ({
+          gap_start,
+          gap_end,
+          status,
+        })),
+      }),
+    );
     return;
   }
 
-  const snap = IndexerMetrics.getInstance().snapshot();
   const lag = getLedgerLag();
 
   const lines: string[] = [
@@ -224,9 +336,12 @@ function handleMetrics(
     '# HELP scoutoff_indexer_ledger_lag Difference between network ledger and last indexed ledger',
     '# TYPE scoutoff_indexer_ledger_lag gauge',
     `scoutoff_indexer_ledger_lag ${lag}`,
+    '# HELP indexer_ledger_gap_size Total ledgers spanned by unresolved retention-window gaps',
+    '# TYPE indexer_ledger_gap_size gauge',
+    `indexer_ledger_gap_size ${gapSize}`,
     '# HELP scoutoff_indexer_healthy 1 if indexer is healthy, 0 otherwise',
     '# TYPE scoutoff_indexer_healthy gauge',
-    `scoutoff_indexer_healthy ${snap.isHealthy ? 1 : 0}`,
+    `scoutoff_indexer_healthy ${snap.isHealthy && gapSize === 0 ? 1 : 0}`,
     '# HELP scoutoff_indexer_poller_running 1 if the event poller is running, 0 otherwise',
     '# TYPE scoutoff_indexer_poller_running gauge',
     `scoutoff_indexer_poller_running ${isPollerRunning() ? 1 : 0}`,
@@ -786,7 +901,10 @@ export const server = http.createServer(
 export const metricsServer: http.Server | null = METRICS_PORT
   ? http.createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/metrics') {
-        return handleMetrics(req, res);
+        void handleMetrics(req, res).catch((err) =>
+          handleUnexpectedError(res, err),
+        );
+        return;
       }
       res.writeHead(404);
       res.end('Not Found');

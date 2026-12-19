@@ -14,6 +14,7 @@
  */
 import type { EventType } from '../metrics/IndexerMetrics';
 import type { DecodedEvent } from '../eventPoller';
+import type { LedgerGap, LedgerGapStatus } from '../ledgerTracker';
 import type {
   ApprovalCountsByWallet,
   Checkpoint,
@@ -67,6 +68,16 @@ CREATE TABLE IF NOT EXISTS checkpoint (
   network_ledger BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ledger_gaps (
+  id BIGSERIAL PRIMARY KEY,
+  gap_start BIGINT NOT NULL,
+  gap_end BIGINT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  detected_at BIGINT NOT NULL,
+  resolved_at BIGINT,
+  UNIQUE(gap_start, gap_end)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_gaps_status ON ledger_gaps(status, gap_start);
 `;
 
 const INSERT_EVENT_SQL = `INSERT INTO events (event_type, player_id, scout, validator, ledger, contract_version, timestamp, data, event_id, inserted_at)
@@ -234,5 +245,68 @@ export class PgEventStore implements IndexerStore {
     const counts: ApprovalCountsByWallet = {};
     for (const row of rows) counts[row.wallet] = Number(row.count);
     return counts;
+  }
+
+  async recordGap(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt = Date.now(),
+  ): Promise<LedgerGap> {
+    const { rows } = await this.pool.query(
+      `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+       VALUES ($1, $2, 'open', $3, NULL)
+       ON CONFLICT (gap_start, gap_end) DO UPDATE SET
+         status = CASE WHEN ledger_gaps.status = 'closed' THEN 'open' ELSE ledger_gaps.status END,
+         resolved_at = CASE WHEN ledger_gaps.status = 'closed' THEN NULL ELSE ledger_gaps.resolved_at END
+       RETURNING gap_start, gap_end, status, detected_at, resolved_at`,
+      [gapStart, gapEnd, detectedAt],
+    );
+    const row = rows[0];
+    return {
+      gap_start: Number(row.gap_start),
+      gap_end: Number(row.gap_end),
+      status: row.status as LedgerGapStatus,
+      detectedAt: Number(row.detected_at),
+      resolvedAt: row.resolved_at !== null ? Number(row.resolved_at) : null,
+    };
+  }
+
+  async getGaps(status?: LedgerGapStatus): Promise<LedgerGap[]> {
+    const { rows } = status
+      ? await this.pool.query(
+          `SELECT gap_start, gap_end, status, detected_at, resolved_at
+           FROM ledger_gaps
+           WHERE status = $1
+           ORDER BY gap_start ASC, gap_end ASC`,
+          [status],
+        )
+      : await this.pool.query(
+          `SELECT gap_start, gap_end, status, detected_at, resolved_at
+           FROM ledger_gaps
+           ORDER BY gap_start ASC, gap_end ASC`,
+        );
+    return rows.map((row) => ({
+      gap_start: Number(row.gap_start),
+      gap_end: Number(row.gap_end),
+      status: row.status as LedgerGapStatus,
+      detectedAt: Number(row.detected_at),
+      resolvedAt: row.resolved_at !== null ? Number(row.resolved_at) : null,
+    }));
+  }
+
+  async updateGapStatus(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt: number | null = status === 'closed' ? Date.now() : null,
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (gap_start, gap_end) DO UPDATE SET
+         status = EXCLUDED.status,
+         resolved_at = EXCLUDED.resolved_at`,
+      [gapStart, gapEnd, status, Date.now(), resolvedAt],
+    );
   }
 }
