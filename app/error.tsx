@@ -1,5 +1,7 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { logger } from '@/lib/clientLogger';
+import { ROOT_COPY, detectRootLocale } from '@/lib/rootErrorCopy';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -22,10 +24,21 @@ function reportToSentry(error: Error) {
 }
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
+  const [locale, setLocale] = useState(() => detectRootLocale());
+
   useEffect(() => {
-    console.error('[ScoutOff] Unhandled error:', error);
+    setLocale(detectRootLocale());
+  }, []);
+
+  useEffect(() => {
+    logger.error('[ScoutOff] Unhandled error', {
+      digest: error?.digest,
+      message: error instanceof Error ? error.message : String(error),
+    });
     reportToSentry(error);
   }, [error]);
+
+  const t = ROOT_COPY[locale].error;
 
   const isDev = process.env.NODE_ENV === 'development';
   // Safely extract a message — guard against malformed error objects
@@ -44,11 +57,8 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
         <span className="text-4xl" aria-hidden>
           ⚠️
         </span>
-        <h1 className="text-2xl font-bold text-white">Something went wrong</h1>
-        <p className="text-gray-400 text-sm leading-relaxed">
-          An unexpected error occurred. Please try again, or return to the home
-          page if the problem persists.
-        </p>
+        <h1 className="text-2xl font-bold text-white">{t.title}</h1>
+        <p className="text-gray-400 text-sm leading-relaxed">{t.body}</p>
         {devMessage && (
           <pre className="mt-2 w-full overflow-x-auto rounded-lg border border-gray-700 bg-gray-900 px-4 py-3 text-left text-xs text-red-400">
             {devMessage}
