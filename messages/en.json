@@ -53,6 +53,12 @@
     "cookie_consent": "Cookie consent",
     "close_consent_banner": "Close consent banner",
     "confirm": "Confirm",
+    "autoRedirect": {
+      "countdown": "Redirecting in {seconds} seconds.",
+      "cancelled": "Redirect cancelled. You can stay on this page.",
+      "goNow": "Go now",
+      "stayHere": "Stay here"
+    },
     "data_freshness": {
       "title": "Indexer data freshness",
       "updated": "Updated {time}",
