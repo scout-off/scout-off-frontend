@@ -350,6 +350,269 @@ components:
           type: integer
           nullable: true
 
+    # Academies
+    AcademyMember:
+      type: object
+      required: [wallet, academyId, addedAt, addedBy]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        academyId:
+          type: string
+        addedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        addedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    Academy:
+      type: object
+      required: [id, name, ownerWallet, createdAt, members, quorum]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ownerWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        createdAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademyMember'
+        quorum:
+          type: integer
+          nullable: true
+          description: Minimum distinct member endorsements for academy-verified status; null when unset.
+
+    AcademyListResponse:
+      type: array
+      items:
+        $ref: '#/components/schemas/Academy'
+
+    CreateAcademyRequest:
+      type: object
+      required: [name, ownerWallet]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        ownerWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    AddAcademyMemberRequest:
+      type: object
+      required: [wallet]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+
+    SetAcademyQuorumRequest:
+      type: object
+      required: [quorum]
+      properties:
+        quorum:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Positive integer, or null to clear the quorum.
+
+    AcademyRollupEntry:
+      type: object
+      required: [academyId, academyName, memberCount, approvedMilestones]
+      properties:
+        academyId:
+          type: string
+        academyName:
+          type: string
+        memberCount:
+          type: integer
+        approvedMilestones:
+          type: integer
+          nullable: true
+          description: Null when the indexer was unreachable.
+
+    AcademyMilestoneRollup:
+      type: object
+      required: [range, indexerAvailable, academies]
+      properties:
+        range:
+          type: object
+          required: [start, end]
+          properties:
+            start:
+              type: integer
+              description: Unix epoch milliseconds.
+            end:
+              type: integer
+              description: Unix epoch milliseconds.
+        indexerAvailable:
+          type: boolean
+        academies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AcademyRollupEntry'
+
+    # Fraud flags & throttles
+    FraudFlagCategory:
+      type: string
+      enum:
+        - referral
+        - pay_to_contact
+
+    FraudFlagSeverity:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+
+    FraudFlag:
+      type: object
+      required: [category, heuristic, severity, wallets, reason]
+      properties:
+        category:
+          $ref: '#/components/schemas/FraudFlagCategory'
+        heuristic:
+          type: string
+        severity:
+          $ref: '#/components/schemas/FraudFlagSeverity'
+        wallets:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+
+    FraudFlagEvaluation:
+      type: object
+      required: [flags, warnings, evaluatedAt, eventsProcessed, durationMs]
+      description: |
+        Result of a fraud-flag evaluation. When the evaluation is rate-limited
+        (GET /admin/fraud-flags within FRAUD_FLAGS_MIN_INTERVAL_MS of the last
+        run) the last cached result is returned with an extra warning appended
+        to `warnings` — the shape is otherwise identical.
+      properties:
+        flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudFlag'
+        warnings:
+          type: array
+          items:
+            type: string
+        evaluatedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        eventsProcessed:
+          type: integer
+        durationMs:
+          type: integer
+
+    FraudFlagDismissRequest:
+      type: object
+      required: [flag]
+      properties:
+        flag:
+          $ref: '#/components/schemas/FraudFlag'
+        note:
+          type: string
+          maxLength: 500
+
+    FraudFlagDismissal:
+      type: object
+      required: [key, dismissedAt, dismissedBy]
+      properties:
+        key:
+          type: string
+          description: Stable content-derived dismissal key.
+        dismissedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        dismissedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+        note:
+          type: string
+          nullable: true
+
+    FraudFlagEvaluationStatus:
+      type: object
+      required:
+        - evaluatedAt
+        - highSeverityCount
+        - trigger
+        - eventsProcessed
+        - durationMs
+        - lastLedger
+      properties:
+        evaluatedAt:
+          type: integer
+          nullable: true
+          description: Unix epoch milliseconds, or null if no run has been persisted.
+        highSeverityCount:
+          type: integer
+        trigger:
+          type: string
+          nullable: true
+          enum: [manual, cron, null]
+        eventsProcessed:
+          type: integer
+        durationMs:
+          type: integer
+        lastLedger:
+          type: integer
+
+    FraudThrottle:
+      type: object
+      required: [id, wallet, placedAt, liftedAt]
+      properties:
+        id:
+          type: integer
+        wallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        heuristic:
+          type: string
+        reason:
+          type: string
+        placedAt:
+          type: integer
+          description: Unix epoch milliseconds.
+        liftedAt:
+          type: integer
+          nullable: true
+          description: Unix epoch milliseconds, or null while active.
+        liftedBy:
+          $ref: '#/components/schemas/StellarPublicKey'
+          nullable: true
+        liftReason:
+          type: string
+          nullable: true
+
+    FraudThrottleListResponse:
+      type: object
+      required: [throttles]
+      properties:
+        throttles:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudThrottle'
+
+    FraudThrottleLiftRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    FraudThrottleStatusResponse:
+      type: object
+      required: [throttled]
+      properties:
+        throttled:
+          type: boolean
+
     # Rates
     XlmRateResponse:
       type: object
@@ -1137,6 +1400,281 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  # ── IPFS uploads ─────────────────────────────────────────────────────────────
+  # Chunked, resumable uploads. Lifecycle: POST /ipfs/upload/init → repeat
+  # POST /ipfs/upload/chunk for each index → POST /ipfs/upload/complete.
+  # GET /ipfs/upload/status reports which chunks are already stored so an
+  # interrupted upload can resume. POST /ipfs/upload/poster uploads a poster
+  # image for a video, and GET /ipfs/superseded lists CIDs replaced by a newer
+  # upload. See docs/ipfs-upload-lifecycle.md.
+  /ipfs/upload:
+    post:
+      operationId: uploadToIpfs
+      summary: Upload a whole file to IPFS in a single request
+      description: |
+        Single-request upload for small files. Files larger than 100 MB, or
+        uploads that need to survive an interrupted connection, should use the
+        chunked flow (`/ipfs/upload/init` → `/ipfs/upload/chunk` →
+        `/ipfs/upload/complete`). Only `image/*` and `video/*` MIME types are
+        accepted; the magic bytes of the payload are verified server-side.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File to pin. Max 100 MB; `image/*` or `video/*` only.
+      responses:
+        '200':
+          description: File pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: File exceeds the 100 MB size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/init:
+    post:
+      operationId: initIpfsUpload
+      summary: Start a chunked, resumable IPFS upload session
+      description: |
+        Validates filename, MIME type, total size and chunk count up front so an
+        invalid upload is rejected before any chunk is sent. Returns a
+        `sessionId` used by `/ipfs/upload/chunk`, `/ipfs/upload/status` and
+        `/ipfs/upload/complete`. Sessions are scoped to the caller's wallet (or
+        client IP when unauthenticated) and expire if left idle.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IpfsUploadInitRequest'
+      responses:
+        '200':
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadInitResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/chunk:
+    post:
+      operationId: uploadIpfsChunk
+      summary: Upload one chunk of an in-progress IPFS upload session
+      description: |
+        Multipart form with `sessionId`, `chunkIndex` and `chunk`. Chunks are
+        64 KiB (`CHUNK_SIZE_BYTES`) except the final one, which may be smaller.
+        Uploading an index again overwrites it, so retries are idempotent and
+        need no coordination beyond checking the response. The running total of
+        stored bytes may not exceed the `fileSize` declared at `/init`.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [sessionId, chunkIndex, chunk]
+              properties:
+                sessionId:
+                  type: string
+                chunkIndex:
+                  type: integer
+                  minimum: 0
+                  description: Zero-based index, less than `totalChunks`.
+                chunk:
+                  type: string
+                  format: binary
+                  description: Chunk bytes; at most 64 KiB.
+      responses:
+        '200':
+          description: Chunk stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadChunkResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Chunk exceeds the 64 KiB limit or the declared total size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /ipfs/upload/complete:
+    post:
+      operationId: completeIpfsUpload
+      summary: Assemble the stored chunks and pin the file to IPFS
+      description: |
+        Verifies every chunk index is present, concatenates them, checks the
+        magic bytes against the declared MIME type, then pins the file. On
+        success the session is closed and the resulting CID is returned.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId:
+                  type: string
+      responses:
+        '200':
+          description: File pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Upload is incomplete — one or more chunks are missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadStatusResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/status:
+    get:
+      operationId: getIpfsUploadStatus
+      summary: Report which chunks of an upload session have been received
+      description: |
+        Used to resume an interrupted upload: the client re-sends only the
+        indices missing from `receivedChunks`.
+      tags: [uploads]
+      parameters:
+        - name: sessionId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /ipfs/upload/poster:
+    post:
+      operationId: uploadIpfsPoster
+      summary: Upload a poster image for a video upload
+      description: |
+        Poster images are `image/*` only and capped at 5 MB. Returns the pinned
+        CID so it can be attached to the video's metadata.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Poster image. Max 5 MB; `image/*` only.
+      responses:
+        '200':
+          description: Poster pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: Poster exceeds the 5 MB size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/superseded:
+    get:
+      operationId: listSupersededIpfsCids
+      summary: List CIDs that have been replaced by a newer upload
+      description: |
+        Returns the CIDs of media that a later upload superseded, so clients can
+        stop referencing them. Unpinning is handled by the admin cleanup job.
+      tags: [uploads]
+      responses:
+        '200':
+          description: Superseded CIDs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsSupersededResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   # ── Media ────────────────────────────────────────────────────────────────────
   /media/report:
     post:
@@ -1262,6 +1800,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAuditQueryResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ── Admin academies ──────────────────────────────────────────────────────────
+  /admin/academies:
+    get:
+      operationId: listAcademies
+      summary: List every academy (super-admin only)
+      tags: [admin]
+      responses:
+        '200':
+          description: All academies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      operationId: createAcademy
+      summary: Create an academy
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAcademyRequest'
+      responses:
+        '201':
+          description: Academy created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/mine:
+    get:
+      operationId: listMyAcademies
+      summary: List the academies the connected wallet may manage
+      tags: [admin]
+      responses:
+        '200':
+          description: Academies owned by the caller (empty for a super-admin who owns none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/academies/rollup:
+    get:
+      operationId: getAcademyRollup
+      summary: Academy-scoped milestone-approval rollup
+      tags: [admin]
+      parameters:
+        - name: rangeDays
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['7', '30', '90', '365', 'all']
+            default: '30'
+          description: Days back from now, or "all" for all-time.
+      responses:
+        '200':
+          description: Rollup per academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademyMilestoneRollup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/{id}/members:
+    post:
+      operationId: addAcademyMember
+      summary: Add a signer wallet to an academy
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddAcademyMemberRequest'
+      responses:
+        '201':
+          description: Member added; returns the updated academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/academies/{id}/members/{wallet}:
+    delete:
+      operationId: removeAcademyMember
+      summary: Remove a signer wallet from an academy
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wallet
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StellarPublicKey'
+      responses:
+        '200':
+          description: Member removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/academies/{id}/quorum:
+    patch:
+      operationId: setAcademyQuorum
+      summary: Set or clear an academy's milestone-approval quorum
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAcademyQuorumRequest'
+      responses:
+        '200':
+          description: Quorum updated; returns the updated academy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
