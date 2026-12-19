@@ -2,6 +2,7 @@
 import {
   checkContract,
   checkPinata,
+  checkRateLimiter,
   checkRedis,
   checkSessionStore,
   checkSorobanRpc,
@@ -10,6 +11,10 @@ import {
   runCheck,
   runDependencyChecks,
 } from '@/lib/healthChecks';
+import {
+  _resetRateLimitBreakerForTests,
+  _resetRateLimitStoreForTests,
+} from '@/lib/rateLimit';
 
 const mockPing = jest.fn();
 jest.mock('@upstash/redis', () => ({
@@ -160,6 +165,37 @@ describe('checkContract', () => {
   });
 });
 
+describe('checkRateLimiter', () => {
+  beforeEach(() => {
+    _resetRateLimitStoreForTests();
+    _resetRateLimitBreakerForTests();
+  });
+
+  it('reports ok outside production when Redis is not configured', async () => {
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    expect(await checkRateLimiter()).toMatchObject({
+      status: 'ok',
+      detail: { mode: 'memory', redisConfigured: false },
+    });
+  });
+
+  it('reports degraded in production when Redis is not configured', async () => {
+    Object.defineProperty(process.env, 'NODE_ENV', {
+      value: 'production',
+      configurable: true,
+    });
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    expect(await checkRateLimiter()).toMatchObject({
+      status: 'degraded',
+      error: expect.stringContaining('Upstash Redis'),
+      detail: { mode: 'memory', redisConfigured: false },
+    });
+  });
+});
+
 describe('runDependencyChecks', () => {
   it('isolates failures between dependencies', async () => {
     delete process.env.UPSTASH_REDIS_REST_URL;
@@ -176,6 +212,7 @@ describe('runDependencyChecks', () => {
 
     const checks = await runDependencyChecks();
     expect(checks.redis.status).toBe('not_configured');
+    expect(checks.rateLimiter.status).toBe('ok');
     expect(checks.pinata.status).toBe('not_configured');
     expect(checks.sessionStore.status).toBe('ok');
     expect(checks.sorobanRpc).toMatchObject({

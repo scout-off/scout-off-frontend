@@ -11,7 +11,8 @@ import {
 import { negotiateLocale } from '@/lib/negotiateLocale';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 // Edge-safe policy table (rateLimitPolicies itself imports the session store).
-import { POLICIES } from '@/lib/rateLimitPolicyRegistry';
+import { POLICIES, type RateLimitPolicy } from '@/lib/rateLimitPolicyRegistry';
+import { ApiErrorCode } from '@/lib/apiErrorCodes';
 import { buildCsp } from '@/lib/csp';
 
 function getLocale(request: NextRequest): string {
@@ -77,7 +78,13 @@ function normaliseAdminPath(pathname: string): string {
  * this file (issue #1665). The `normaliseAdminPath` bucket protection from
  * #1494 is preserved by keying on the normalised template.
  */
-function getAdminPolicy(routeTemplate: string) {
+function getAdminPolicy(routeTemplate: string): RateLimitPolicy {
+  if (
+    routeTemplate === '/api/admin/health' ||
+    routeTemplate === '/api/admin/config-status'
+  ) {
+    return POLICIES.adminDiagnostics;
+  }
   if (routeTemplate === '/api/admin/audit-log/reconcile') {
     return POLICIES.adminReconcile;
   }
@@ -104,8 +111,31 @@ export async function middleware(request: NextRequest) {
     const policy = getAdminPolicy(routeTemplate);
     const result = await checkRateLimit(
       `admin-api:${routeTemplate}:${getClientIp(request)}`,
-      { limit: policy.limit, windowMs: policy.windowMs },
+      {
+        limit: policy.limit,
+        windowMs: policy.windowMs,
+        onStoreUnavailable: policy.onStoreUnavailable,
+        degradedLimit: policy.degradedLimit,
+      },
     );
+
+    if (result.unavailable) {
+      return NextResponse.json(
+        {
+          error: {
+            code: ApiErrorCode.RATE_LIMIT_UNAVAILABLE,
+            message:
+              'Rate limiting service is temporarily unavailable. Please try again shortly.',
+          },
+        },
+        {
+          status: 503,
+          headers: {
+            'Retry-After': String(result.retryAfterSec ?? 5),
+          },
+        },
+      );
+    }
 
     if (result.limited) {
       return NextResponse.json(

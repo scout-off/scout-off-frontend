@@ -652,6 +652,8 @@
       "yes": "Yes",
       "no": "No",
       "mismatched": "Mismatched (site key / secret)",
+      "redis_missing_in_prod": "Missing Redis in production (fail-closed active)",
+      "redis_partial": "Incomplete Redis configuration (URL / token)",
       "configured": "Configured",
       "unconfigured": "Unconfigured",
       "present": "Present",
@@ -1142,6 +1144,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Too many requests. Please slow down and try again shortly.",
+    "RATE_LIMIT_UNAVAILABLE": "Rate limiting service is temporarily unavailable. Please try again shortly.",
     "INVALID_REQUEST": "The request was invalid. Please check your input and try again.",
     "QUERY_TOO_LONG": "Search text must be at most {max} characters.",
     "UPSTREAM_FAILED": "The service is temporarily unavailable. Please try again.",

@@ -6,6 +6,11 @@ type ConfigEntry = {
   name: string;
   required: boolean;
   present: boolean;
+  rateLimitRedis?: {
+    configured: boolean;
+    partial: boolean;
+    productionWithoutRedis: boolean;
+  };
 };
 
 const originalFetch = global.fetch;
@@ -74,5 +79,29 @@ describe('ConfigStatus', () => {
     expect(
       within(presentRow as HTMLElement).getByText('Present'),
     ).toBeInTheDocument();
+  });
+
+  it('renders a red misconfiguration warning when production runs without Redis', async () => {
+    mockConfigResponse([
+      {
+        name: 'RATE_LIMIT_REDIS',
+        required: true,
+        present: false,
+        rateLimitRedis: {
+          configured: false,
+          partial: false,
+          productionWithoutRedis: true,
+        },
+      },
+    ]);
+
+    render(<ConfigStatus />);
+
+    const row = (await screen.findByText('RATE_LIMIT_REDIS')).closest('tr');
+    expect(row).not.toBeNull();
+    const badge = within(row as HTMLElement).getByText(
+      /Missing Redis in production/i,
+    );
+    expect(badge).toHaveClass('text-red-400');
   });
 });

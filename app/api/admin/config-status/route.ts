@@ -35,7 +35,19 @@ export async function GET(req: NextRequest) {
     mismatched: siteKeySet !== secretSet,
   };
 
-  // Appended as an extra row so the existing array response shape is unchanged.
+  const redisUrlSet = Boolean(process.env.UPSTASH_REDIS_REST_URL?.trim());
+  const redisTokenSet = Boolean(process.env.UPSTASH_REDIS_REST_TOKEN?.trim());
+  const redisConfigured = redisUrlSet && redisTokenSet;
+  const isProd = process.env.NODE_ENV === 'production';
+  // Production without Redis leaves security-critical routes failing closed
+  // (503) and other routes degraded to per-instance memory (#1831).
+  const rateLimitRedis = {
+    configured: redisConfigured,
+    partial: redisUrlSet !== redisTokenSet,
+    productionWithoutRedis: isProd && !redisConfigured,
+  };
+
+  // Appended as extra rows so the existing array response shape is unchanged.
   return privateJson([
     ...result,
     {
@@ -44,6 +56,13 @@ export async function GET(req: NextRequest) {
       secret: false,
       present: !turnstile.mismatched,
       turnstile,
+    },
+    {
+      name: 'RATE_LIMIT_REDIS',
+      required: isProd,
+      secret: false,
+      present: redisConfigured || (!isProd && !rateLimitRedis.partial),
+      rateLimitRedis,
     },
   ]);
 }

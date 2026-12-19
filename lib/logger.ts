@@ -1,11 +1,22 @@
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import {
+  redactFields,
+  type LogFields,
+  type LogLevel,
+} from './structuredLogger';
+import {
   getOrCreateTraceContext,
   outboundTraceparent,
   TRACEPARENT_HEADER,
   type TraceContext,
 } from './traceContext';
+
+export {
+  logStructured,
+  type LogFields,
+  type LogLevel,
+} from './structuredLogger';
 
 /**
  * Shared request-scoped structured logging for API routes (issue #707).
@@ -21,30 +32,6 @@ import {
  */
 
 export const REQUEST_ID_HEADER = 'x-request-id';
-
-export type LogLevel = 'info' | 'warn' | 'error';
-
-export type LogFields = Record<string, unknown>;
-
-/**
- * Key-name patterns that are stripped from logged fields regardless of
- * caller intent — a defense-in-depth backstop, not a substitute for callers
- * choosing what to log in the first place. Matches are case-insensitive and
- * substring-based (e.g. "signedXdr", "contactEmail" both match).
- */
-const SENSITIVE_KEY_PATTERN =
-  /secret|password|token|signed[-_]?xdr|xdr|signature|authorization|cookie|contact|email|phone/i;
-
-const REDACTED = '[REDACTED]';
-
-function redactFields(fields: LogFields | undefined): LogFields | undefined {
-  if (!fields) return undefined;
-  const redacted: LogFields = {};
-  for (const [key, value] of Object.entries(fields)) {
-    redacted[key] = SENSITIVE_KEY_PATTERN.test(key) ? REDACTED : value;
-  }
-  return redacted;
-}
 
 /** Reads an incoming trace header, or generates a fresh request id. */
 export function getOrCreateRequestId(request: Request): string {
