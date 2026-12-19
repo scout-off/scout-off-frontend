@@ -1400,6 +1400,281 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  # ── IPFS uploads ─────────────────────────────────────────────────────────────
+  # Chunked, resumable uploads. Lifecycle: POST /ipfs/upload/init → repeat
+  # POST /ipfs/upload/chunk for each index → POST /ipfs/upload/complete.
+  # GET /ipfs/upload/status reports which chunks are already stored so an
+  # interrupted upload can resume. POST /ipfs/upload/poster uploads a poster
+  # image for a video, and GET /ipfs/superseded lists CIDs replaced by a newer
+  # upload. See docs/ipfs-upload-lifecycle.md.
+  /ipfs/upload:
+    post:
+      operationId: uploadToIpfs
+      summary: Upload a whole file to IPFS in a single request
+      description: |
+        Single-request upload for small files. Files larger than 100 MB, or
+        uploads that need to survive an interrupted connection, should use the
+        chunked flow (`/ipfs/upload/init` → `/ipfs/upload/chunk` →
+        `/ipfs/upload/complete`). Only `image/*` and `video/*` MIME types are
+        accepted; the magic bytes of the payload are verified server-side.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File to pin. Max 100 MB; `image/*` or `video/*` only.
+      responses:
+        '200':
+          description: File pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: File exceeds the 100 MB size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/init:
+    post:
+      operationId: initIpfsUpload
+      summary: Start a chunked, resumable IPFS upload session
+      description: |
+        Validates filename, MIME type, total size and chunk count up front so an
+        invalid upload is rejected before any chunk is sent. Returns a
+        `sessionId` used by `/ipfs/upload/chunk`, `/ipfs/upload/status` and
+        `/ipfs/upload/complete`. Sessions are scoped to the caller's wallet (or
+        client IP when unauthenticated) and expire if left idle.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IpfsUploadInitRequest'
+      responses:
+        '200':
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadInitResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/chunk:
+    post:
+      operationId: uploadIpfsChunk
+      summary: Upload one chunk of an in-progress IPFS upload session
+      description: |
+        Multipart form with `sessionId`, `chunkIndex` and `chunk`. Chunks are
+        64 KiB (`CHUNK_SIZE_BYTES`) except the final one, which may be smaller.
+        Uploading an index again overwrites it, so retries are idempotent and
+        need no coordination beyond checking the response. The running total of
+        stored bytes may not exceed the `fileSize` declared at `/init`.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [sessionId, chunkIndex, chunk]
+              properties:
+                sessionId:
+                  type: string
+                chunkIndex:
+                  type: integer
+                  minimum: 0
+                  description: Zero-based index, less than `totalChunks`.
+                chunk:
+                  type: string
+                  format: binary
+                  description: Chunk bytes; at most 64 KiB.
+      responses:
+        '200':
+          description: Chunk stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadChunkResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Chunk exceeds the 64 KiB limit or the declared total size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /ipfs/upload/complete:
+    post:
+      operationId: completeIpfsUpload
+      summary: Assemble the stored chunks and pin the file to IPFS
+      description: |
+        Verifies every chunk index is present, concatenates them, checks the
+        magic bytes against the declared MIME type, then pins the file. On
+        success the session is closed and the resulting CID is returned.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId]
+              properties:
+                sessionId:
+                  type: string
+      responses:
+        '200':
+          description: File pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Upload is incomplete — one or more chunks are missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadStatusResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/upload/status:
+    get:
+      operationId: getIpfsUploadStatus
+      summary: Report which chunks of an upload session have been received
+      description: |
+        Used to resume an interrupted upload: the client re-sends only the
+        indices missing from `receivedChunks`.
+      tags: [uploads]
+      parameters:
+        - name: sessionId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /ipfs/upload/poster:
+    post:
+      operationId: uploadIpfsPoster
+      summary: Upload a poster image for a video upload
+      description: |
+        Poster images are `image/*` only and capped at 5 MB. Returns the pinned
+        CID so it can be attached to the video's metadata.
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Poster image. Max 5 MB; `image/*` only.
+      responses:
+        '200':
+          description: Poster pinned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: Poster exceeds the 5 MB size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: IPFS pinning is not configured on this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /ipfs/superseded:
+    get:
+      operationId: listSupersededIpfsCids
+      summary: List CIDs that have been replaced by a newer upload
+      description: |
+        Returns the CIDs of media that a later upload superseded, so clients can
+        stop referencing them. Unpinning is handled by the admin cleanup job.
+      tags: [uploads]
+      responses:
+        '200':
+          description: Superseded CIDs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IpfsSupersededResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   # ── Media ────────────────────────────────────────────────────────────────────
   /media/report:
     post:
