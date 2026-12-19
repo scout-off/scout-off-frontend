@@ -35,4 +35,29 @@ describe('sanitize', () => {
     sanitize(input);
     expect(input).toBe(copy);
   });
+
+  it('strips all tags client-side, including attributed tags', () => {
+    expect(sanitize('<div class="x">hi</div><span id="y">there</span>')).toBe(
+      'hithere',
+    );
+  });
+
+  it('strips tags with the server-side fallback when window is undefined', () => {
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'window', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(sanitize('<div class="x">hi</div><b>there</b>')).toBe('hithere');
+      expect(sanitize('a < b')).toBe('a < b');
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        value: originalWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
 });

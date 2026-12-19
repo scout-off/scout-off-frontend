@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "npm",
+  "testRunner": "jest",
+  "mutate": ["lib/contract.ts", "lib/sanitize.ts"],
+  "disableTypeChecks": "lib/{contract,sanitize}.ts",
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "jest": {
+    "configFile": "jest.config.js",
+    "enableFindRelatedTests": true,
+    "config": {
+      "testMatch": [
+        "<rootDir>/__tests__/lib/contract.test.ts",
+        "<rootDir>/__tests__/lib/sanitize.test.ts"
+      ]
+    }
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "tempDirName": ".stryker-tmp",
+  "timeoutMS": 60000,
+  "concurrency": 6
+}

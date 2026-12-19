@@ -392,6 +392,10 @@ npm run type-check    # Standalone CI job, excludes test files
 # Validate env vars
 node scripts/validate-env.js
 
+# Mutation testing for lib/contract.ts and lib/sanitize.ts (report in reports/mutation/)
+# See docs/mutation-testing.md for the accepted surviving mutants.
+npm run test:mutation
+
 # Smart contract tests (in scout-off-contracts repo)
 cd ../scout-off-contracts && cargo test
 ```

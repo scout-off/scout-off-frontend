@@ -126,3 +126,8 @@ yarn-error.log*
 .wasm-cache/
 # Integration test output reports
 integration-test-results/
+
+# Stryker mutation testing output
+.stryker-tmp/
+reports/
+
