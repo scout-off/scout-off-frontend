@@ -167,6 +167,7 @@ export default function AdminOverviewPage() {
             {CONTRACT_ID}
           </code>
           <button
+            type="button"
             onClick={handleCopyContractId}
             aria-label={t('copy_contract_id')}
             className="shrink-0 rounded px-2 py-1 text-xs font-medium transition bg-gray-700 text-gray-300 hover:bg-gray-600"
@@ -194,6 +195,7 @@ export default function AdminOverviewPage() {
           </span>
         </p>
         <button
+          type="button"
           onClick={togglePause}
           className={`w-fit px-5 py-2 rounded-lg font-semibold transition ${paused ? 'bg-brand-green text-black hover:opacity-90' : 'bg-red-600 text-white hover:bg-red-700'}`}
         >
