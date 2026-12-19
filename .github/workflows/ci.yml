@@ -58,6 +58,8 @@ jobs:
       - run: npm run lint
       - name: i18n hard-coded string check (warning mode)
         run: node scripts/check-hardcoded-strings.js
+      - name: OpenAPI coverage check (#1849)
+        run: node scripts/check-openapi-coverage.js
       - run: npm run type-check
       - run: npm run test
       # Explicit, named accessibility gate: existing *.a11y.test.tsx specs

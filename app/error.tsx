@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { logger } from '@/lib/clientLogger';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -23,7 +24,7 @@ function reportToSentry(error: Error) {
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   useEffect(() => {
-    console.error('[ScoutOff] Unhandled error:', error);
+    logger.error('[ScoutOff] Unhandled error', { error: String(error) });
     reportToSentry(error);
   }, [error]);
 
