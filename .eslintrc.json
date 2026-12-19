@@ -7,7 +7,8 @@
       {
         "enforceDynamicLinks": "always"
       }
-    ]
+    ],
+    "react/button-has-type": "error"
   },
   "overrides": [
     {

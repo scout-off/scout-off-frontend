@@ -83,6 +83,7 @@ export default function AdminFeesPage() {
           {t('fees.accumulated')} <XlmFiatDisplay xlmAmount={fees ?? 0} />
         </p>
         <button
+          type="button"
           disabled={!fees || fees <= 0 || paused}
           onClick={withdraw}
           title={paused ? t('fees.contract_paused') : undefined}
