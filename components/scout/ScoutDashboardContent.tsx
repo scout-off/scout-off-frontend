@@ -292,7 +292,7 @@ export default function ScoutDashboardContent() {
       />
       <div className="flex flex-col gap-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold text-white">Scout Dashboard</h1>
+          <h1 className="text-3xl font-bold text-white">{t('title')}</h1>
           <ExportContactsCsvButton scoutId={publicKey} />
         </div>
 
@@ -308,13 +308,13 @@ export default function ScoutDashboardContent() {
           <div className="bg-brand-card border border-gray-800 rounded-xl p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-medium text-gray-300">
-                My Watchlist
+                {t('watchlist_preview.title')}
               </h2>
               <Link
                 href="/scout/watchlist"
                 className="text-xs text-brand-green hover:underline"
               >
-                View all
+                {t('watchlist_preview.view_all')}
               </Link>
             </div>
             <ul className="flex flex-col gap-2">
@@ -334,7 +334,7 @@ export default function ScoutDashboardContent() {
                     onClick={() => watchlist.remove(entry)}
                     className="px-3 py-1 rounded-lg border border-gray-700 text-xs text-gray-300 hover:border-red-500 hover:text-red-400 transition"
                   >
-                    Remove
+                    {t('watchlist_preview.remove')}
                   </button>
                 </li>
               ))}
@@ -345,7 +345,7 @@ export default function ScoutDashboardContent() {
         {recentlyViewed.entries.length > 0 && (
           <div className="bg-brand-card border border-gray-800 rounded-xl p-5 flex flex-col gap-3">
             <h2 className="text-sm font-medium text-gray-300">
-              Recently Viewed
+              {t('recently_viewed_strip.title')}
             </h2>
             <ul className="flex flex-col gap-2">
               {recentlyViewed.entries.map((entry) => (
@@ -386,12 +386,12 @@ export default function ScoutDashboardContent() {
             className="text-sm font-medium text-gray-300"
             htmlFor="wallet-search"
           >
-            Search by Wallet Address
+            {t('wallet_search.label')}
           </label>
           <input
             id="wallet-search"
             className="input"
-            placeholder="G... (56-character Stellar public key)"
+            placeholder={t('wallet_search.placeholder')}
             value={walletQuery}
             onChange={(e) => setWalletQuery(e.target.value.trim())}
             autoComplete="off"
@@ -400,18 +400,19 @@ export default function ScoutDashboardContent() {
           {walletQuery && (
             <div className="mt-1">
               {searchLoading && (
-                <p className="text-sm text-gray-400">Searching…</p>
+                <p className="text-sm text-gray-400">
+                  {t('wallet_search.searching')}
+                </p>
               )}
               {!searchLoading && searchResult === 'invalid' && (
                 <p className="text-sm text-red-400">
-                  Invalid Stellar address — must be a 56-character key starting
-                  with G.
+                  {t('wallet_search.invalid')}
                 </p>
               )}
               {!searchLoading && searchResult === 'not-found' && (
                 <EmptyState
-                  title="No players found"
-                  description="No player is registered with that wallet address."
+                  title={t('no_players')}
+                  description={t('wallet_search.not_found_description')}
                   illustration={<WalletNotFoundIllustration />}
                 />
               )}
@@ -440,13 +441,13 @@ export default function ScoutDashboardContent() {
             className="text-sm font-medium text-gray-300"
             htmlFor="name-search"
           >
-            Search by Player Name
+            {t('name_search.label')}
           </label>
           <input
             id="name-search"
             role="combobox"
             className="input"
-            placeholder="e.g. Amara Diallo"
+            placeholder={t('name_search.placeholder')}
             value={nameQuery}
             onChange={(e) => setNameQuery(e.target.value)}
             autoComplete="off"
@@ -464,7 +465,7 @@ export default function ScoutDashboardContent() {
           </div>
           {remainingSec !== null && (
             <p className="text-sm text-orange-400">
-              Rate limited. Try again in {remainingSec}s.
+              {t('rateLimitedCountdown', { seconds: remainingSec })}
             </p>
           )}
           {nameQuery &&
@@ -472,8 +473,10 @@ export default function ScoutDashboardContent() {
             players.length === 0 &&
             searchHasCompleted && (
               <EmptyState
-                title="No players found"
-                description={`No players match "${nameQuery}".`}
+                title={t('no_players')}
+                description={t('name_search.no_match_description', {
+                  query: nameQuery,
+                })}
                 illustration={<NoPlayersIllustration />}
               />
             )}
@@ -493,7 +496,7 @@ export default function ScoutDashboardContent() {
           <div className="mt-4 sm:max-w-xs">
             <Select
               id="player-sort"
-              label="Sort by"
+              label={t('sort_by')}
               value={sort}
               onChange={(e) =>
                 handleSortChange(parsePlayerSort(e.target.value))
@@ -513,13 +516,11 @@ export default function ScoutDashboardContent() {
           <div className="flex items-center justify-between bg-brand-card border border-brand-green rounded-xl px-5 py-3 gap-4">
             <div className="flex flex-col gap-1">
               <span className="text-sm text-gray-200">
-                {compareIds.length} player{compareIds.length !== 1 ? 's' : ''}{' '}
-                selected for comparison
+                {t('compare.selected', { count: compareIds.length })}
               </span>
               {compareLimitReached && (
                 <span className="text-xs text-brand-green">
-                  Limit reached: up to {MAX_COMPARE_PLAYERS} players can be
-                  compared.
+                  {t('compare.limit_reached', { max: MAX_COMPARE_PLAYERS })}
                 </span>
               )}
             </div>
@@ -528,14 +529,14 @@ export default function ScoutDashboardContent() {
                 href={`/scout/compare?ids=${compareIds.join(',')}`}
                 className="px-4 py-1.5 rounded-lg border border-brand-green text-sm text-brand-green hover:bg-brand-green hover:text-black transition"
               >
-                Compare
+                {t('compare.action')}
               </Link>
               <button
                 type="button"
                 onClick={clearCompare}
                 className="px-4 py-1.5 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-red-500 hover:text-red-400 transition"
               >
-                Clear
+                {t('compare.clear')}
               </button>
             </div>
           </div>

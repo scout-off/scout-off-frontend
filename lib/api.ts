@@ -49,6 +49,7 @@ export {
   checkFraudThrottle,
   REFERRAL_THROTTLE_MESSAGE,
   redeemReferralCode,
+  type RedeemReferralResult,
   fetchFraudFlags,
   fetchFraudFlagsStatus,
   fetchFraudThrottles,

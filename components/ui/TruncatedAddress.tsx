@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { logger } from '@/lib/clientLogger';
 
 interface TruncatedAddressProps {
   address: string;
@@ -46,7 +47,7 @@ export default function TruncatedAddress({
         setCopied(false);
       }, 2000);
     } catch (err) {
-      console.error('Failed to copy address:', err);
+      logger.error('Failed to copy address', { error: String(err) });
     }
   };
 

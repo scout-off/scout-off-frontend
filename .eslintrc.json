@@ -7,24 +7,21 @@
       {
         "enforceDynamicLinks": "always"
       }
-    ]
+    ],
+    "react/button-has-type": "error"
   },
   "overrides": [
     {
       "files": ["lib/**", "app/**", "hooks/**", "context/**", "components/**"],
       "excludedFiles": [
         "lib/logger.ts",
+        "lib/clientLogger.ts",
         "scripts/**",
         "**/__tests__/**",
         "**/*.stories.*"
       ],
       "rules": {
-        "no-console": [
-          "error",
-          {
-            "allow": ["warn", "error"]
-          }
-        ]
+        "no-console": "error"
       }
     },
     {

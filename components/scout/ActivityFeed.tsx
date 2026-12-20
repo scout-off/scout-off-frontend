@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import api from '@/lib/api';
+import { logger } from '@/lib/clientLogger';
 import {
   useContractEvents,
   type FeedEvent as LiveFeedEvent,
@@ -135,8 +136,7 @@ export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
       setEvents(filtered.slice(0, 20));
     } catch (err) {
       // fail quietly and show no events
-      // eslint-disable-next-line no-console
-      console.error('Failed to fetch events', err);
+      logger.error('Failed to fetch events', { error: String(err) });
       setEvents([]);
     } finally {
       setLoading(false);

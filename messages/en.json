@@ -53,6 +53,12 @@
     "cookie_consent": "Cookie consent",
     "close_consent_banner": "Close consent banner",
     "confirm": "Confirm",
+    "autoRedirect": {
+      "countdown": "Redirecting in {seconds} seconds.",
+      "cancelled": "Redirect cancelled. You can stay on this page.",
+      "goNow": "Go now",
+      "stayHere": "Stay here"
+    },
     "data_freshness": {
       "title": "Indexer data freshness",
       "updated": "Updated {time}",
@@ -95,6 +101,40 @@
     "save_search_placeholder": "e.g. Lagos strikers",
     "rateLimited": "Searching too fast — please wait {seconds, plural, one {# second} other {# seconds}} and try again.",
     "rateLimitedNoRetry": "Searching too fast — please slow down and try again.",
+    "rateLimitedCountdown": "Rate limited. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "wallet_search": {
+      "label": "Search by Wallet Address",
+      "placeholder": "G... (56-character Stellar public key)",
+      "searching": "Searching…",
+      "invalid": "Invalid Stellar address — must be a 56-character key starting with G.",
+      "not_found_description": "No player is registered with that wallet address."
+    },
+    "name_search": {
+      "label": "Search by Player Name",
+      "placeholder": "e.g. Amara Diallo",
+      "no_match_description": "No players match \"{query}\"."
+    },
+    "sort_by": "Sort by",
+    "empty_state": {
+      "title": "No players found",
+      "description": "Try adjusting your filters.",
+      "reset_filters": "Reset Filters"
+    },
+    "compare": {
+      "selected": "{count, plural, one {# player selected for comparison} other {# players selected for comparison}}",
+      "limit_reached": "Limit reached: up to {max, plural, one {# player} other {# players}} can be compared.",
+      "action": "Compare",
+      "clear": "Clear"
+    },
+    "pagination": {
+      "nav_label": "Player list pagination",
+      "keyboard_hint": "Keyboard pagination — use these buttons if you prefer not to scroll",
+      "previous": "Previous",
+      "previous_aria": "Previous page",
+      "next": "Next",
+      "next_aria": "Next page",
+      "page_of": "Page {current} of {total}"
+    },
     "activityFeed": {
       "title": "Activity Feed",
       "live": "Live",
