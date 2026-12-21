@@ -104,5 +104,12 @@
     "NoFeesToWithdraw": "Hakuna ada zinazopatikana kwa uchukuzi kwa sasa.",
     "Overflow": "Kosa la hesabu limetokea. Tafadhali jaribu tena.",
     "unknown": "Kosa lisilotarajiwa limetokea. Tafadhali jaribu tena."
+  },
+  "settings": {
+    "title": "Mipangilio",
+    "data_saver_title": "Kiokoa Data",
+    "data_saver_desc": "Hupunguza matumizi ya data kwenye miunganiko ya polepole au yenye kiwango kwa kusimamisha uchezaji wa video na kupunguza mzunguko wa kuomba data.",
+    "data_saver_label": "Washa Kiokoa Data",
+    "data_saver_hint": "Inagundulika kiotomatiki kutoka kwa mtandao wako. Unaweza kubadilisha mipangilio hii wakati wowote."
   }
 }

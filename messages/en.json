@@ -104,5 +104,12 @@
     "NoFeesToWithdraw": "There are no fees available to withdraw at this time.",
     "Overflow": "A calculation error occurred. Please try again.",
     "unknown": "An unexpected error occurred. Please try again."
+  },
+  "settings": {
+    "title": "Settings",
+    "data_saver_title": "Data Saver",
+    "data_saver_desc": "Reduces data usage on slow or metered connections by pausing video autoplay and reducing polling frequency.",
+    "data_saver_label": "Enable Data Saver",
+    "data_saver_hint": "Auto-detected from your network. You can override this setting at any time."
   }
 }

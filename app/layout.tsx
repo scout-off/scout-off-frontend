@@ -3,9 +3,11 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import { ToastProvider } from '@/components/ui/Toast';
 import { WalletProvider } from '@/context/WalletContext';
+import { DataSaverProvider } from '@/context/DataSaverContext';
 import ContractPausedBanner from '@/components/ContractPausedBanner';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
+import { headers } from 'next/headers';
 
 export const metadata: Metadata = {
   title: 'ScoutOff — Decentralized Football Scouting',
@@ -46,6 +48,14 @@ export default async function RootLayout({
   const locale = params?.locale ?? 'en';
   const messages = await getMessages();
 
+  // Read the Save-Data request header to set an SSR default for DataSaverProvider.
+  // Browsers on metered connections send "Save-Data: on"; we pass that as the
+  // initial state so the first render already reflects the user's preference
+  // before client-side hydration runs.
+  const headersList = await headers();
+  const saveDataHeader = headersList.get('Save-Data');
+  const initialSaver = saveDataHeader === 'on';
+
   return (
     <html lang={locale}>
       <head>
@@ -73,15 +83,17 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <WalletProvider>
-            <ToastProvider>
-              <Navbar />
-              <ContractPausedBanner />
-              <main id="main-content" className="max-w-6xl mx-auto px-4 py-8">
-                {children}
-              </main>
-            </ToastProvider>
-          </WalletProvider>
+          <DataSaverProvider initialSaver={initialSaver}>
+            <WalletProvider>
+              <ToastProvider>
+                <Navbar />
+                <ContractPausedBanner />
+                <main id="main-content" className="max-w-6xl mx-auto px-4 py-8">
+                  {children}
+                </main>
+              </ToastProvider>
+            </WalletProvider>
+          </DataSaverProvider>
         </NextIntlClientProvider>
       </body>
     </html>

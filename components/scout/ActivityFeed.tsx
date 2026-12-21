@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import api from '@/lib/api';
+import { useDataSaver } from '@/context/DataSaverContext';
 
 type EventType =
   | 'player_registered'
@@ -58,6 +59,7 @@ export default function ActivityFeed() {
   const [events, setEvents] = useState<FeedEvent[] | null>(null);
   const [loading, setLoading] = useState(true);
   const intervalRef = useRef<number | null>(null);
+  const { dataSaver } = useDataSaver();
 
   async function fetchEvents() {
     setLoading(true);
@@ -78,12 +80,12 @@ export default function ActivityFeed() {
 
   useEffect(() => {
     fetchEvents();
-    intervalRef.current = window.setInterval(fetchEvents, 30_000);
+    intervalRef.current = window.setInterval(fetchEvents, dataSaver ? 120_000 : 30_000);
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dataSaver]);
 
   return (
     <section className="bg-brand-card border border-gray-800 rounded-xl p-5">

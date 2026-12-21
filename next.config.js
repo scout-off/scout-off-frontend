@@ -27,7 +27,11 @@ const withPWA = require('next-pwa')({
         expiration: { maxEntries: 64, maxAgeSeconds: 60 },
       },
     },
-    // Cache-first for static assets
+    // Cache-first for static assets.
+    // Note: data-saver mode disables video preloading client-side (see DataSaverContext).
+    // The PWA service worker cannot read runtime React state, so this config applies
+    // uniformly. Actual preload suppression is handled in IPFSMediaGallery and other
+    // components that check useDataSaver().
     {
       urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico|woff2?|ttf|eot)$/i,
       handler: 'CacheFirst',

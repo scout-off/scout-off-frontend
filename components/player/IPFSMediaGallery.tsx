@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
+import { useDataSaver } from '@/context/DataSaverContext';
 
 interface IPFSMediaGalleryProps {
   cids: string[];
@@ -31,6 +32,7 @@ function IPFSMediaItem({ cid }: IPFSMediaItemProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { dataSaver } = useDataSaver();
 
   useEffect(() => {
     observerRef.current = new IntersectionObserver(
@@ -66,7 +68,8 @@ function IPFSMediaItem({ cid }: IPFSMediaItemProps) {
           className="w-full h-full object-cover"
           poster={mediaUrl.replace(/\.(mp4|webm)$/, '.jpg')}
           controls
-          onClick={() => setIsPlaying(!isPlaying)}
+          preload={dataSaver ? 'none' : 'metadata'}
+          onClick={() => !dataSaver && setIsPlaying(!isPlaying)}
         >
           {isVisible && isPlaying && (
             <source
@@ -75,10 +78,11 @@ function IPFSMediaItem({ cid }: IPFSMediaItemProps) {
             />
           )}
         </video>
-        {!isPlaying && (
+        {(!isPlaying || dataSaver) && (
           <button
             onClick={() => setIsPlaying(true)}
             className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/40 transition"
+            aria-label={dataSaver ? 'Tap to play' : 'Play video'}
           >
             <div className="w-16 h-16 rounded-full bg-brand-green/80 flex items-center justify-center">
               <svg
@@ -89,6 +93,11 @@ function IPFSMediaItem({ cid }: IPFSMediaItemProps) {
                 <path d="M8 5v14l11-7z" />
               </svg>
             </div>
+            {dataSaver && (
+              <span className="absolute bottom-3 left-0 right-0 text-center text-xs text-white/80 font-medium">
+                Tap to play
+              </span>
+            )}
           </button>
         )}
       </div>
