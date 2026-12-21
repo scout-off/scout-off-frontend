@@ -9,6 +9,13 @@ import { privateJson } from '@/lib/httpResponses';
 
 const DEFAULT_FRAUD_FLAGS_MIN_INTERVAL_MS = 30_000;
 
+type FraudFlagWarning =
+  | { code: 'evaluation_rate_limited'; cachedAt: number }
+  | { code: 'legacy'; message: string };
+
+const normalizeWarnings = (warnings: string[]): FraudFlagWarning[] =>
+  warnings.map((message) => ({ code: 'legacy', message }));
+
 export async function GET(req: NextRequest) {
   const sessionWallet = requireAdminWallet(req);
 
@@ -41,8 +48,8 @@ export async function GET(req: NextRequest) {
     return privateJson({
       flags: filterVisibleFlags(latestRun.flags),
       warnings: [
-        ...latestRun.warnings,
-        `Fraud flag evaluation is rate-limited; showing the last cached result from ${new Date(latestRun.evaluatedAt).toLocaleString()}.`,
+        ...normalizeWarnings(latestRun.warnings),
+        { code: 'evaluation_rate_limited', cachedAt: latestRun.evaluatedAt },
       ],
       evaluatedAt: latestRun.evaluatedAt,
       eventsProcessed: latestRun.eventsProcessed,
@@ -70,7 +77,7 @@ export async function GET(req: NextRequest) {
 
   return privateJson({
     flags: filterVisibleFlags(flags),
-    warnings,
+    warnings: normalizeWarnings(warnings),
     evaluatedAt,
     eventsProcessed: eventsProcessed ?? 0,
     durationMs: durationMs ?? 0,
@@ -101,7 +108,7 @@ export async function POST(req: NextRequest) {
 
   return privateJson({
     flags: filterVisibleFlags(result.flags),
-    warnings: result.warnings,
+    warnings: normalizeWarnings(result.warnings),
     evaluatedAt: result.evaluatedAt ?? Date.now(),
     eventsProcessed: result.eventsProcessed ?? 0,
     durationMs: result.durationMs ?? 0,
