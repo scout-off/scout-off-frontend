@@ -593,6 +593,40 @@
     "save_search_placeholder": "mf. washambuliaji wa Lagos",
     "rateLimited": "Unatafuta haraka mno — tafadhali subiri {seconds, plural, one {sekunde #} other {sekunde #}} kisha ujaribu tena.",
     "rateLimitedNoRetry": "Unatafuta haraka mno — tafadhali punguza kasi kisha ujaribu tena.",
+    "rateLimitedCountdown": "Umezuiliwa kwa muda. Jaribu tena baada ya {seconds, plural, one {sekunde #} other {sekunde #}}.",
+    "wallet_search": {
+      "label": "Tafuta kwa Anwani ya Pochi",
+      "placeholder": "G... (ufunguo wa umma wa Stellar wa herufi 56)",
+      "searching": "Inatafuta…",
+      "invalid": "Anwani ya Stellar si sahihi — lazima iwe ufunguo wa herufi 56 unaoanza na G.",
+      "not_found_description": "Hakuna mchezaji aliyeandikishwa na anwani hiyo ya pochi."
+    },
+    "name_search": {
+      "label": "Tafuta kwa Jina la Mchezaji",
+      "placeholder": "mf. Amara Diallo",
+      "no_match_description": "Hakuna wachezaji wanaolingana na \"{query}\"."
+    },
+    "sort_by": "Panga kwa",
+    "empty_state": {
+      "title": "Hakuna wachezaji waliopatikana",
+      "description": "Jaribu kurekebisha vichujio vyako.",
+      "reset_filters": "Weka Upya Vichujio"
+    },
+    "compare": {
+      "selected": "{count, plural, one {mchezaji # amechaguliwa kwa ulinganishaji} other {wachezaji # wamechaguliwa kwa ulinganishaji}}",
+      "limit_reached": "Kikomo kimefikiwa: hadi {max, plural, one {mchezaji #} other {wachezaji #}} wanaweza kulinganishwa.",
+      "action": "Linganisha",
+      "clear": "Futa"
+    },
+    "pagination": {
+      "nav_label": "Urambazaji wa orodha ya wachezaji",
+      "keyboard_hint": "Urambazaji wa kibodi — tumia vitufe hivi ikiwa hupendi kusogeza",
+      "previous": "Iliyotangulia",
+      "previous_aria": "Ukurasa uliopita",
+      "next": "Inayofuata",
+      "next_aria": "Ukurasa unaofuata",
+      "page_of": "Ukurasa {current} kati ya {total}"
+    },
     "activityFeed": {
       "title": "Mlisho wa Shughuli",
       "live": "Moja kwa moja",

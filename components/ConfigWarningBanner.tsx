@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import type { ConfigWarning } from '@/lib/config';
 import { CONFIG_WARNING_DISMISSED_KEY } from '@/lib/storageKeys';
 
@@ -20,6 +21,7 @@ interface ConfigWarningBannerProps {
 export default function ConfigWarningBanner({
   warnings,
 }: ConfigWarningBannerProps) {
+  const t = useTranslations('common');
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export default function ConfigWarningBanner({
             : 'bg-black text-yellow-300 hover:bg-gray-800'
         }`}
       >
-        Dismiss
+        {t('dismiss')}
       </button>
     </div>
   );

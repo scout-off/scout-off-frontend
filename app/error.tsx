@@ -1,7 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { logger } from '@/lib/clientLogger';
-import { ROOT_COPY, detectRootLocale } from '@/lib/rootErrorCopy';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -31,10 +30,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   }, []);
 
   useEffect(() => {
-    logger.error('[ScoutOff] Unhandled error', {
-      digest: error?.digest,
-      message: error instanceof Error ? error.message : String(error),
-    });
+    logger.error('[ScoutOff] Unhandled error', { error: String(error) });
     reportToSentry(error);
   }, [error]);
 

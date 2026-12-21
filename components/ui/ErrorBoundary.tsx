@@ -1,5 +1,6 @@
 import React, { Component, ReactNode } from 'react';
 import * as Sentry from '@sentry/nextjs';
+import { logger } from '@/lib/clientLogger';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -25,7 +26,10 @@ export default class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+    logger.error('ErrorBoundary caught an error', {
+      error: String(error),
+      componentStack: errorInfo.componentStack,
+    });
 
     // Forward to Sentry via the npm package's exported API (issue #1495).
     // The previous code checked `window.Sentry`, but @sentry/nextjs (v10)

@@ -112,6 +112,40 @@
     "save_search_placeholder": "ex. attaquants de Lagos",
     "rateLimited": "Recherches trop rapides — veuillez patienter {seconds, plural, one {# seconde} other {# secondes}} et réessayer.",
     "rateLimitedNoRetry": "Recherches trop rapides — veuillez ralentir et réessayer.",
+    "rateLimitedCountdown": "Trop de recherches. Réessayez dans {seconds, plural, one {# seconde} other {# secondes}}.",
+    "wallet_search": {
+      "label": "Rechercher par adresse de portefeuille",
+      "placeholder": "G... (clé publique Stellar de 56 caractères)",
+      "searching": "Recherche…",
+      "invalid": "Adresse Stellar invalide — doit être une clé de 56 caractères commençant par G.",
+      "not_found_description": "Aucun joueur n’est inscrit avec cette adresse de portefeuille."
+    },
+    "name_search": {
+      "label": "Rechercher par nom de joueur",
+      "placeholder": "ex. Amara Diallo",
+      "no_match_description": "Aucun joueur ne correspond à « {query} »."
+    },
+    "sort_by": "Trier par",
+    "empty_state": {
+      "title": "Aucun joueur trouvé",
+      "description": "Essayez d’ajuster vos filtres.",
+      "reset_filters": "Réinitialiser les filtres"
+    },
+    "compare": {
+      "selected": "{count, plural, one {# joueur sélectionné pour la comparaison} other {# joueurs sélectionnés pour la comparaison}}",
+      "limit_reached": "Limite atteinte : jusqu’à {max, plural, one {# joueur} other {# joueurs}} peuvent être comparés.",
+      "action": "Comparer",
+      "clear": "Effacer"
+    },
+    "pagination": {
+      "nav_label": "Pagination de la liste des joueurs",
+      "keyboard_hint": "Pagination au clavier — utilisez ces boutons si vous préférez ne pas faire défiler",
+      "previous": "Précédent",
+      "previous_aria": "Page précédente",
+      "next": "Suivant",
+      "next_aria": "Page suivante",
+      "page_of": "Page {current} sur {total}"
+    },
     "activityFeed": {
       "title": "Fil d’activité",
       "live": "En direct",
