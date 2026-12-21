@@ -5,7 +5,9 @@
     "react/jsx-no-target-blank": [
       "error",
       {
-        "enforceDynamicLinks": "always"
+        "allowReferrer": false,
+        "enforceDynamicLinks": "always",
+        "warnOnSpreadAttributes": true
       }
     ],
     "react/button-has-type": "error"
