@@ -50,6 +50,8 @@ const config: StorybookConfig = {
         dirname,
         './mocks/spending-hooks.ts',
       ),
+      // Wallet context behind ReferralPanel — see .storybook/mocks/use-wallet.ts.
+      '@/hooks/useWallet': path.resolve(dirname, './mocks/use-wallet.ts'),
     };
     return config;
   },

@@ -30,3 +30,36 @@ export const fetchAcademyForWallet: typeof actual.fetchAcademyForWallet = (
   validatorApiMock
     ? Promise.resolve(validatorApiMock.academy)
     : actual.fetchAcademyForWallet(wallet);
+
+// ReferralPanel (components/scout/ReferralPanel.tsx) loads its codes/stats on
+// mount and generates codes on click. Stories stub those three calls so the
+// panel renders deterministically without hitting the indexer.
+type ReferralApiMock = {
+  stats: Awaited<ReturnType<typeof actual.getReferralStats>>;
+  codes: Awaited<ReturnType<typeof actual.listReferralCodes>>;
+  generate: () => Promise<Awaited<ReturnType<typeof actual.generateReferralCode>>>;
+};
+
+let referralApiMock: ReferralApiMock | null = null;
+
+export function mockReferralApi(mock: ReferralApiMock | null): void {
+  referralApiMock = mock;
+}
+
+export const getReferralStats: typeof actual.getReferralStats = (wallet) =>
+  referralApiMock
+    ? Promise.resolve(referralApiMock.stats)
+    : actual.getReferralStats(wallet);
+
+export const listReferralCodes: typeof actual.listReferralCodes = (wallet) =>
+  referralApiMock
+    ? Promise.resolve(referralApiMock.codes)
+    : actual.listReferralCodes(wallet);
+
+export const generateReferralCode: typeof actual.generateReferralCode = (
+  wallet,
+  token,
+) =>
+  referralApiMock
+    ? referralApiMock.generate()
+    : actual.generateReferralCode(wallet, token);

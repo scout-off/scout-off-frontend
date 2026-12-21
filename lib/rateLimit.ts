@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import type { NextRequest } from 'next/server';
+import { hashIdentifier } from './logHash';
 
 /**
  * Shared rate limiter used by API routes that need per-IP throttling.
@@ -287,12 +288,18 @@ function buildStore(): RateLimitStore {
   if (process.env.NODE_ENV === 'production' && !warnedMissingRedisInProd) {
     warnedMissingRedisInProd = true;
     console.error(
-      '[rateLimit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN are not set in ' +
-        'production. Falling back to an in-memory, per-instance rate limiter. This is ' +
-        'NOT globally authoritative: under concurrent traffic spread across N warm ' +
-        'serverless instances, the effective limit is approximately `limit * N`, not ' +
-        '`limit`. Configure Upstash Redis (see .env.example) to restore a shared, ' +
-        'globally-enforced rate limit.',
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'error',
+        route: 'rateLimit',
+        message:
+          'UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN are not set in ' +
+          'production. Falling back to an in-memory, per-instance rate limiter. This is ' +
+          'NOT globally authoritative: under concurrent traffic spread across N warm ' +
+          'serverless instances, the effective limit is approximately `limit * N`, not ' +
+          '`limit`. Configure Upstash Redis (see .env.example) to restore a shared, ' +
+          'globally-enforced rate limit.',
+      }),
     );
   }
 
@@ -356,8 +363,14 @@ function recordStoreError(err: unknown) {
   if (now - lastStoreErrorLogAt >= STORE_ERROR_LOG_INTERVAL_MS) {
     lastStoreErrorLogAt = now;
     console.error(
-      `[rateLimit] store.increment failed (rate_limit_store_errors_total=${storeErrorCount}):`,
-      err,
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'error',
+        route: 'rateLimit',
+        message: 'store.increment failed',
+        rateLimitStoreErrorsTotal: storeErrorCount,
+        error: err instanceof Error ? err.message : String(err),
+      }),
     );
   }
 }
@@ -416,6 +429,18 @@ export async function checkRateLimit(
   }
 
   if (count > opts.limit) {
+    // Never log the raw key: it embeds the client IP or wallet address.
+    console.warn(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        route: 'rateLimit',
+        message: 'Rate limit exceeded',
+        subject: hashIdentifier(key),
+        limit: opts.limit,
+        windowMs: opts.windowMs,
+      }),
+    );
     return { limited: true, retryAfterSec: Math.ceil(ttlMs / 1000) };
   }
 
