@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as http from 'http';
 import { IndexerMetrics } from './metrics/IndexerMetrics';
-import { getLastLedgerInfo, getLedgerLag, getRole } from './ledgerTracker';
+import { getLastLedgerInfo, getLedgerLag, getRole, getLedgerGaps, hasOpenGap } from './ledgerTracker';
 import {
   startEventPolling,
   isEventType,
@@ -55,15 +55,18 @@ export interface HealthInput {
   pollerRunning: boolean;
   pollerHealthy: boolean; // false after repeated consecutive RPC failures
   ledgerLag: number;
+  hasOpenGap?: boolean; // true when history has an unrecovered retention-window gap
 }
 
 /**
  * Health state machine (issue #1334): starting → ok → degraded → unhealthy.
  * `unhealthy` means the poller isn't running, keeps failing, or hasn't
  * ingested anything by the end of the startup grace period.
+ * An open ledger gap (issue #1827) also marks status as `unhealthy`.
  */
 export function computeHealthStatus(input: HealthInput): HealthStatus {
   if (!input.pollerRunning || !input.pollerHealthy) return 'unhealthy';
+  if (input.hasOpenGap) return 'unhealthy';
   if (input.lastIngestedAt === 0) {
     return input.now - input.startedAt < STARTUP_GRACE_MS
       ? 'starting'
@@ -151,6 +154,8 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
   const { lastLedger, timestamp } = getLastLedgerInfo();
   const pollerRunning = isPollerRunning();
   const ledgerLag = getLedgerLag();
+  const gaps = getLedgerGaps();
+  const openGap = hasOpenGap();
   const status = computeHealthStatus({
     now,
     startedAt: startTime,
@@ -158,6 +163,7 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
     pollerRunning,
     pollerHealthy: IndexerMetrics.getInstance().snapshot().isHealthy,
     ledgerLag,
+    hasOpenGap: openGap,
   });
   sendJson(res, status === 'unhealthy' ? 503 : 200, {
     status,
@@ -168,6 +174,12 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
     pollerRunning,
     lastError: pollerStartError ?? getLastPollError(),
     uptime: Math.floor((now - startTime) / 1000),
+    gaps: gaps.map((g) => ({
+      gap_start: g.from,
+      gap_end: g.to,
+      status: g.status,
+    })),
+    historyIncomplete: openGap,
   });
 }
 
@@ -233,6 +245,9 @@ function handleMetrics(
     '# HELP scoutoff_indexer_is_leader 1 if this replica holds the polling leader lock, 0 otherwise',
     '# TYPE scoutoff_indexer_is_leader gauge',
     `scoutoff_indexer_is_leader ${getRole() === 'leader' ? 1 : 0}`,
+    '# HELP scoutoff_indexer_ledger_gap_size Total ledgers missing across all open gaps (issue #1827)',
+    '# TYPE scoutoff_indexer_ledger_gap_size gauge',
+    `scoutoff_indexer_ledger_gap_size ${getLedgerGaps().filter((g) => g.status !== 'closed').reduce((sum, g) => sum + Math.max(0, g.to - g.from + 1), 0)}`,
   ];
 
   res.writeHead(200, {

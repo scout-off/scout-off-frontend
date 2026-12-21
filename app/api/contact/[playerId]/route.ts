@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { getSessionWallet } from '@/lib/session';
 import { ContactVaultStore } from '@/lib/contactVaultStore';
 import { unsealContactDetails } from '@/lib/contactVaultCrypto';
-import { hasPaidForContact } from '@/lib/contactAccess';
+import { hasPaidForContact, ContactAccessGapError } from '@/lib/contactAccess';
 import { isValidStellarAddress, normalizeStellarAddress } from '@/lib/stellar';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
@@ -64,6 +64,22 @@ export async function GET(
     try {
       paid = await hasPaidForContact(scoutWallet, normalizedPlayerId);
     } catch (err) {
+      if (err instanceof ContactAccessGapError) {
+        // History gap: absence of a payment event is not proof of non-payment.
+        // Return a distinct 503 so the client can show a support message rather
+        // than wrongly blocking a scout who paid during the missing range.
+        log.warn('Contact release deferred: indexer history gap present', {
+          playerId: normalizedPlayerId,
+        });
+        return privateJson(
+          {
+            error:
+              'Payment verification is temporarily unavailable. Please try again later or contact support.',
+            code: 'VERIFICATION_UNAVAILABLE',
+          },
+          { status: 503 },
+        );
+      }
       // Indexer down is not a denial — it is an unknown. Fail closed with
       // a retryable 503 rather than a 404 that the client would treat as
       // "nothing to unlock".

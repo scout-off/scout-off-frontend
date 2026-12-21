@@ -3,6 +3,7 @@ import { Keypair, StrKey } from '@stellar/stellar-sdk';
 import * as os from 'os';
 import * as path from 'path';
 import { E2E_ADMIN_ADDRESS } from './e2e/fixtures/admin';
+import { MOCK_RPC_DEFAULT_PORT } from './e2e/mock-rpc-server';
 
 const PORT = process.env.E2E_PORT ?? '3100';
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -62,6 +63,10 @@ const E2E_CONTRACT_ID = StrKey.isValidContract(
 // it rejects requests whose Origin header doesn't match exactly.
 export default defineConfig({
   testDir: './e2e',
+  // Server-side Soroban RPC mock (issue #1824): start before the Next.js
+  // server so both server components and the browser use the same mock.
+  globalSetup: './e2e/globalSetup.ts',
+  globalTeardown: './e2e/globalTeardown.ts',
   // Storybook visual-regression specs (Issue #539) run under their own
   // config (playwright.visual.config.ts, `npm run test:visual`) against a
   // Storybook server instead of the Next.js dev server this config boots.
@@ -98,7 +103,16 @@ export default defineConfig({
       NEXT_PUBLIC_DOMAIN: `127.0.0.1:${PORT}`,
       NEXT_PUBLIC_NETWORK: 'testnet',
       NEXT_PUBLIC_HORIZON_URL: 'https://horizon-testnet.stellar.org',
-      NEXT_PUBLIC_SOROBAN_RPC: 'https://soroban-testnet.stellar.org',
+      // Server-side Soroban RPC mock (issue #1824): both the Next.js server
+      // and the browser are pointed at the local mock started in globalSetup.
+      NEXT_PUBLIC_SOROBAN_RPC: envOr(
+        process.env.MOCK_RPC_URL,
+        `http://127.0.0.1:${MOCK_RPC_DEFAULT_PORT}`,
+      ),
+      SOROBAN_RPC_URL: envOr(
+        process.env.MOCK_RPC_URL,
+        `http://127.0.0.1:${MOCK_RPC_DEFAULT_PORT}`,
+      ),
       // SEP-10 challenges are built/verified locally (no network call), so
       // any keypair works here — see e2e/README.md.
       SEP10_SERVER_KEY,

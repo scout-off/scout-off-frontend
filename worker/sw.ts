@@ -272,6 +272,7 @@ self.addEventListener('message', (event) => {
               .filter(
                 (name) =>
                   name === 'api-cache' ||
+                  name === 'watchlist-poster-cache' ||
                   name.includes('api') ||
                   name.includes('player-scout'),
               )

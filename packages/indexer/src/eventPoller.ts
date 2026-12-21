@@ -10,6 +10,7 @@ import {
   setRole,
   updateLastLedger,
   updateNetworkLedger,
+  recordLedgerGap,
 } from './ledgerTracker';
 import { EventStore, type IndexerStore } from './db/eventStore';
 import type { LeaderElector } from './leaderElection';
@@ -302,6 +303,7 @@ export async function pollOnce(
             durationMs,
           },
         );
+        recordLedgerGap(effectiveStart, skipTo - 1);
         metrics.recordRetentionWindowGap(effectiveStart, skipTo);
         metrics.recordFailure(durationMs);
         metrics.reportCursor(skipTo);
