@@ -1,153 +1,91 @@
 'use client';
-import { memo, useEffect, useState } from 'react';
+
+import { useTranslations, useFormatter } from 'next-intl';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { MapPin, Star, Calendar, Shield } from 'lucide-react';
 import Link from 'next/link';
-import type { Scout } from '@/types';
-import { fetchScoutStats, type ScoutStats } from '@/lib/api';
-import TruncatedAddress from '@/components/ui/TruncatedAddress';
-import { useLocale } from 'next-intl';
 
-const TIER_STYLES: Record<string, string> = {
-  basic: 'bg-gray-700 text-gray-200',
-  pro: 'bg-blue-900 text-blue-300',
-  elite: 'bg-yellow-900 text-yellow-300',
-};
-
-function subscriptionStatus(
-  tier: string | undefined,
-  expiry: number | undefined,
-) {
-  if (!tier || !expiry) return null;
-  const now = Math.floor(Date.now() / 1000);
-  if (expiry <= now) return null;
-  return { tier, expiry };
+interface ScoutProfileCardProps {
+  scout: {
+    id: string;
+    name: string;
+    avatar?: string;
+    region?: string;
+    position?: string;
+    subscriptionTier?: string;
+    subscriptionExpiresAt?: string;
+    isVerified?: boolean;
+    rating?: number;
+  };
 }
 
-function formatDate(unix: number, locale: string) {
-  return new Date(unix * 1000).toLocaleDateString(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+export function ScoutProfileCard({ scout }: ScoutProfileCardProps) {
+  const t = useTranslations('scout.profile_card');
+  const format = useFormatter();
 
-function ScoutProfileCard({ scout }: { scout: Scout }) {
-  const locale = useLocale();
-  const [stats, setStats] = useState<ScoutStats | null>(null);
-  const [statsError, setStatsError] = useState(false);
-  const [statsLoading, setStatsLoading] = useState(true);
-
-  const sub = subscriptionStatus(
-    scout.subscriptionTier,
-    scout.subscriptionExpiry,
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    setStatsLoading(true);
-    setStatsError(false);
-    fetchScoutStats(scout.id)
-      .then((data) => {
-        if (!cancelled) setStats(data);
-      })
-      .catch(() => {
-        if (!cancelled) setStatsError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setStatsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [scout.id]);
+  const isSubscriptionActive = scout.subscriptionExpiresAt
+    ? new Date(scout.subscriptionExpiresAt) > new Date()
+    : false;
 
   return (
-    <article
-      className="bg-brand-card border border-gray-800 rounded-xl p-5 flex flex-col gap-4 hover:border-brand-green transition"
-      aria-label={`Scout profile for ${scout.name}`}
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-semibold text-white truncate">{scout.name}</h3>
-          {scout.organisation && (
-            <p className="text-sm text-gray-400 truncate">
-              {scout.organisation}
+    <Card className="w-full">
+      <CardHeader className="flex flex-row items-center gap-4">
+        <Avatar className="h-16 w-16">
+          <AvatarImage src={scout.avatar} alt={scout.name} />
+          <AvatarFallback>{scout.name?.charAt(0) ?? '?'}</AvatarFallback>
+        </Avatar>
+        <div className="flex-1">
+          <CardTitle className="flex items-center gap-2">
+            {scout.name}
+            {scout.isVerified && (
+              <Shield className="h-4 w-4 text-blue-500" aria-label={t('verified')} />
+            )}
+          </CardTitle>
+          {scout.region && (
+            <p className="flex items-center gap-1 text-sm text-muted-foreground">
+              <MapPin className="h-3 w-3" />
+              {scout.region}
             </p>
           )}
         </div>
-        {sub ? (
-          <span
-            className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full capitalize ${TIER_STYLES[sub.tier] ?? TIER_STYLES.basic}`}
-          >
-            {sub.tier}
-          </span>
-        ) : (
-          <span className="shrink-0 text-xs font-medium px-2 py-0.5 rounded-full bg-gray-800 text-gray-400">
-            No subscription
-          </span>
-        )}
-      </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {scout.position && <Badge variant="secondary">{scout.position}</Badge>}
+          {scout.rating !== undefined && (
+            <Badge variant="outline" className="flex items-center gap-1">
+              <Star className="h-3 w-3" />
+              {scout.rating.toFixed(1)}
+            </Badge>
+          )}
+        </div>
 
-      {/* Wallet */}
-      <div className="flex items-center gap-2">
-        <TruncatedAddress
-          address={scout.wallet}
-          className="text-sm text-gray-400"
-        />
-      </div>
+        <div className="flex items-center gap-2 text-sm">
+          <Calendar className="h-4 w-4 text-muted-foreground" />
+          {isSubscriptionActive && scout.subscriptionExpiresAt ? (
+            <span>
+              {t('expires', {
+                date: format.dateTime(new Date(scout.subscriptionExpiresAt), {
+                  dateStyle: 'medium',
+                }),
+              })}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {scout.subscriptionTier
+                ? t('subscription_inactive')
+                : t('no_subscription')}
+            </span>
+          )}
+        </div>
 
-      {/* Subscription expiry */}
-      {sub ? (
-        <p className="text-xs text-gray-400">
-          Expires{' '}
-          <span className="text-gray-300">
-            {formatDate(sub.expiry, locale)}
-          </span>
-        </p>
-      ) : (
-        <p className="text-xs text-gray-400">
-          Subscription inactive or expired
-        </p>
-      )}
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3">
-        {(['contactedCount', 'trialOffersCount'] as const).map((key) => (
-          <div key={key} className="bg-gray-900 rounded-lg p-3 text-center">
-            {statsLoading ? (
-              <div className="h-6 w-10 mx-auto bg-gray-700 rounded animate-pulse" />
-            ) : statsError ? (
-              <span className="text-gray-600 text-sm">—</span>
-            ) : (
-              <span className="text-xl font-bold text-white">
-                {stats?.[key] ?? 0}
-              </span>
-            )}
-            <p className="text-xs text-gray-400 mt-0.5">
-              {key === 'contactedCount' ? 'Players Contacted' : 'Trial Offers'}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* CTA */}
-      <Link
-        href={`/scout/${scout.id}`}
-        className="text-center text-sm text-brand-green border border-brand-green rounded-lg py-1.5 hover:bg-brand-green hover:text-black transition"
-      >
-        View Profile
-      </Link>
-    </article>
+        <Button asChild className="w-full">
+          <Link href={`/scouts/${scout.id}`}>{t('view_profile')}</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
-
-export default memo(
-  ScoutProfileCard,
-  (prev, next) =>
-    prev.scout.id === next.scout.id &&
-    prev.scout.name === next.scout.name &&
-    prev.scout.organisation === next.scout.organisation &&
-    prev.scout.wallet === next.scout.wallet &&
-    prev.scout.subscriptionTier === next.scout.subscriptionTier &&
-    prev.scout.subscriptionExpiry === next.scout.subscriptionExpiry,
-);

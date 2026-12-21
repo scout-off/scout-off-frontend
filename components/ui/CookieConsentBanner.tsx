@@ -45,6 +45,7 @@ export default function CookieConsentBanner({
   onConsentChange,
 }: CookieConsentBannerProps) {
   const t = useTranslations('common');
+  const tConsent = useTranslations('cookie_consent');
   const [visible, setVisible] = useState(false);
   const [animating, setAnimating] = useState(false);
 
@@ -128,19 +129,19 @@ export default function CookieConsentBanner({
           {/* Message */}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-white">
-              Cookie & Tracking Consent
+              {tConsent('title')}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-gray-400">
-              We use Vercel Analytics to understand how our platform is used and
-              Sentry for error monitoring. We never use third-party advertising
-              trackers. Your data stays private — see our{' '}
-              <Link
-                href="/privacy"
-                className="text-green-800 underline underline-offset-2 hover:text-green-700 dark:text-brand-green dark:hover:text-green-400"
-              >
-                Privacy Policy
-              </Link>{' '}
-              for details.
+              {tConsent.rich('description', {
+                link: (chunks) => (
+                  <Link
+                    href="/privacy"
+                    className="text-green-800 underline underline-offset-2 hover:text-green-700 dark:text-brand-green dark:hover:text-green-400"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
             </p>
           </div>
 
@@ -151,14 +152,14 @@ export default function CookieConsentBanner({
               onClick={handleDecline}
               className="rounded-lg border border-gray-600 px-4 py-2 text-xs font-medium text-gray-300 transition hover:border-gray-500 hover:text-white"
             >
-              Decline
+              {tConsent('decline')}
             </button>
             <button
               type="button"
               onClick={handleAccept}
               className="rounded-lg bg-brand-green px-4 py-2 text-xs font-semibold text-black transition hover:opacity-90"
             >
-              Accept
+              {tConsent('accept')}
             </button>
             <button
               type="button"

@@ -1,4 +1,4 @@
-﻿# ScoutOff
+# ScoutOff
 
 [![Frontend CI](https://github.com/scout-off/scout-off-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/scout-off/scout-off-frontend/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/scout-off/scout-off-frontend/branch/main/graph/badge.svg)](https://codecov.io/gh/scout-off/scout-off-frontend)
 
@@ -465,6 +465,10 @@ Test coverage targets:
 Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## Handsoff notes
+
+<!-- handsoff-issue-1877 -->
+- #1877: easy: localize the hard-coded English strings in the player registration page
+
 
 <!-- handsoff-issue-1905 -->
 - #1905: easy: translate the French and Swahili strings that are still identical to English

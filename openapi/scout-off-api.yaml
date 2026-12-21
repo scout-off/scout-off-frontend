@@ -1266,3 +1266,444 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  # ── Disputes ─────────────────────────────────────────────────────────────────
+  /disputes/{id}/decide:
+    patch:
+      operationId: decideDispute
+      summary: Resolve a pending milestone dispute (admin only)
+      description: |
+        Admin-only. Records the outcome of a dispute. `reversed` requires the
+        tx hash of the on-chain `revoke_milestone` call already submitted by the
+        admin panel; this route never calls the contract itself.
+      tags: [disputes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [upheld, reversed]
+                resolutionNote:
+                  type: string
+                  description: Free-text note, length-capped server-side.
+                revokeTxHash:
+                  type: string
+                  description: Required when status is `reversed`.
+      responses:
+        '200':
+          description: Dispute decided; returns the updated dispute.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Dispute has already been decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Milestone endorsements ───────────────────────────────────────────────────
+  /milestones/{playerId}/{milestoneId}/endorsements:
+    get:
+      operationId: listMilestoneEndorsements
+      summary: List wallets that endorsed a milestone
+      description: Public, unauthenticated enrichment endpoint.
+      security: []
+      tags: [milestones]
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: milestoneId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Distinct endorsing wallets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [endorsements]
+                properties:
+                  endorsements:
+                    type: array
+                    items:
+                      type: object
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      operationId: endorseMilestone
+      summary: Record the caller's endorsement of a milestone
+      description: |
+        Off-chain-only attestation. Requires a valid session, an on-chain
+        validator wallet, and membership in the same academy as the player.
+      tags: [milestones]
+      parameters:
+        - name: playerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: milestoneId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Endorsement recorded.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Caller has already endorsed this milestone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Migration (cancel / execute) ─────────────────────────────────────────────
+  /migration/cancel:
+    post:
+      operationId: cancelMigration
+      summary: Cancel a queued legacy data migration
+      tags: [migration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [migrationId]
+              properties:
+                migrationId:
+                  type: string
+      responses:
+        '200':
+          description: Migration cancelled.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Migration is no longer cancellable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /migration/execute:
+    post:
+      operationId: executeMigration
+      summary: Execute a queued legacy data migration
+      tags: [migration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [migrationId]
+              properties:
+                migrationId:
+                  type: string
+      responses:
+        '200':
+          description: Migration executed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Migration is not in an executable state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Saved-search alerts ──────────────────────────────────────────────────────
+  /saved-searches/alerts:
+    get:
+      operationId: getSavedSearchAlerts
+      summary: List saved-search alert subscriptions for the caller
+      tags: [saved-searches]
+      responses:
+        '200':
+          description: Alert subscriptions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    put:
+      operationId: updateSavedSearchAlerts
+      summary: Update saved-search alert subscriptions for the caller
+      tags: [saved-searches]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                frequency:
+                  type: string
+                  enum: [instant, daily, weekly]
+      responses:
+        '200':
+          description: Updated alert subscriptions.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /notification-preferences/saved-search-alerts:
+    get:
+      operationId: getSavedSearchAlertPreferences
+      summary: Get saved-search alert notification preferences
+      tags: [notifications]
+      responses:
+        '200':
+          description: Notification preferences.
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    put:
+      operationId: updateSavedSearchAlertPreferences
+      summary: Update saved-search alert notification preferences
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                frequency:
+                  type: string
+                  enum: [instant, daily, weekly]
+      responses:
+        '200':
+          description: Updated notification preferences.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Uploads tracking ─────────────────────────────────────────────────────────
+  /uploads/track:
+    post:
+      operationId: trackUpload
+      summary: Record an upload for the caller
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cid]
+              properties:
+                cid:
+                  type: string
+                kind:
+                  type: string
+      responses:
+        '201':
+          description: Upload tracked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /uploads/track/match:
+    post:
+      operationId: matchTrackedUpload
+      summary: Match a tracked upload to a player or entity
+      tags: [uploads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cid]
+              properties:
+                cid:
+                  type: string
+                playerId:
+                  type: string
+      responses:
+        '200':
+          description: Upload matched.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Media ────────────────────────────────────────────────────────────────────
+  /media/{cid}:
+    get:
+      operationId: getMedia
+      summary: Fetch media metadata/content by CID
+      security: []
+      tags: [media]
+      parameters:
+        - name: cid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Media payload.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /media/denylist:
+    get:
+      operationId: getMediaDenylist
+      summary: List denylisted media CIDs
+      tags: [media]
+      responses:
+        '200':
+          description: Denylisted CIDs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cids:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      operationId: addMediaDenylistEntry
+      summary: Add a CID to the media denylist (admin only)
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cid]
+              properties:
+                cid:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: CID denylisted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ── Revalidation ─────────────────────────────────────────────────────────────
+  /revalidate/player:
+    post:
+      operationId: revalidatePlayer
+      summary: Revalidate cached player pages (admin only)
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId:
+                  type: string
+      responses:
+        '200':
+          description: Revalidation triggered.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'

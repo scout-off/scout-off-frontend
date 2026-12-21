@@ -217,6 +217,7 @@ function HealthDashboardContent() {
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-bold text-white">{t('title')}</h1>
         <button
+          type="button"
           onClick={fetchRemoteHealth}
           disabled={remoteLoading}
           className="px-4 py-2 rounded-lg bg-gray-700 text-gray-200 text-sm font-semibold hover:bg-gray-600 transition disabled:opacity-40"

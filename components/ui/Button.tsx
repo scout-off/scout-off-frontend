@@ -19,6 +19,7 @@ export default function Button({
   disabled,
   disabledReason,
   onClick,
+  type = 'button',
   ...props
 }: ButtonProps) {
   const isDisabledByReason = !!disabledReason;
@@ -49,6 +50,7 @@ export default function Button({
   return (
     <>
       <button
+        type={type}
         className={`${baseStyles} ${variants[variant]} ${className}`}
         disabled={!isDisabledByReason && isDisabled}
         aria-disabled={isDisabledByReason ? 'true' : undefined}
