@@ -424,30 +424,39 @@
       "description": "Public site key for the Cloudflare Turnstile bot-protection widget shown on unauthenticated public forms (e.g. referral code generation). Leave blank to disable the challenge locally — the server-side check is skipped when its corresponding secret is unset (see server/.env.example). Obtain from: https://dash.cloudflare.com — Turnstile → Add widget."
     },
     {
+      "name": "KUBO_API_TOKEN",
+      "requiredIn": [],
+      "secret": true,
+      "usedBy": ["lib/healthChecks.ts", "lib/pinning/kuboProvider.ts"],
+      "description": "Optional bearer token for the Kubo RPC API (API.Authorizations in the node config). Server-side only — never expose to the client or commit to version control."
+    },
+    {
+      "name": "KUBO_API_URL",
+      "requiredIn": [],
+      "secret": true,
+      "usedBy": ["lib/healthChecks.ts", "lib/pinning/kuboProvider.ts"],
+      "description": "Base URL of a self-hosted Kubo node RPC API, e.g. http://127.0.0.1:5001. Required when PINNING_PROVIDERS includes kubo. The API controls the whole node, so never expose it publicly."
+    },
+    {
       "name": "PINATA_API_KEY",
       "requiredIn": [],
       "secret": true,
-      "usedBy": [
-        "app/api/admin/ipfs-cleanup/route.ts",
-        "app/api/ipfs/upload/complete/route.ts",
-        "app/api/ipfs/upload/route.ts",
-        "lib/pinJson.ts",
-        "lib/pinataUnpin.ts"
-      ],
+      "usedBy": ["lib/healthChecks.ts", "lib/pinataConfig.ts"],
       "description": "Pinata API key for IPFS uploads via the server-side proxy (app/api/ipfs/upload). Obtain from: https://app.pinata.cloud/keys — create a key with pinFileToIPFS scope. Server-side only — never expose to the client or commit to version control."
     },
     {
       "name": "PINATA_SECRET",
       "requiredIn": [],
       "secret": true,
-      "usedBy": [
-        "app/api/admin/ipfs-cleanup/route.ts",
-        "app/api/ipfs/upload/complete/route.ts",
-        "app/api/ipfs/upload/route.ts",
-        "lib/pinJson.ts",
-        "lib/pinataUnpin.ts"
-      ],
+      "usedBy": ["lib/healthChecks.ts", "lib/pinataConfig.ts"],
       "description": "Pinata API secret paired with PINATA_API_KEY. Server-side only — never expose to the client or commit to version control."
+    },
+    {
+      "name": "PINNING_PROVIDERS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/pinning/index.ts"],
+      "description": "Comma-separated IPFS pinning providers, tried in order: pinata, kubo. Leave blank for pinata only. See docs/ipfs-pinning.md."
     },
     {
       "name": "PINJSON_CACHE_TTL_MS",

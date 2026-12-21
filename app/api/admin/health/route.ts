@@ -10,7 +10,7 @@ import { runDependencyChecks, type DependencyCheck } from '@/lib/healthChecks';
 // avoids CORS config on those services and keeps NEXT_PUBLIC_* base URLs
 // out of a second round of client-side fetches. Used by the admin System
 // Health page (app/[locale]/admin/health/page.tsx). It also runs the
-// server-only dependency checks in lib/healthChecks.ts (Redis, Pinata, the
+// server-only dependency checks in lib/healthChecks.ts (Redis, IPFS pinning, the
 // SQLite/session store, Soroban RPC and contract compatibility) under
 // `checks`; the page keeps using hooks/useContractHealth for pause status.
 

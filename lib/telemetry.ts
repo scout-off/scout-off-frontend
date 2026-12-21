@@ -88,7 +88,7 @@ export function withRouteTelemetry<
   return wrapped;
 }
 
-/** Creates a child span for Pinata, RPC, backend, indexer, or gateway work. */
+/** Creates a child span for pinning, RPC, backend, indexer, or gateway work. */
 export function withOutboundSpan<T>(
   name: string,
   attributes: Record<string, TelemetryValue>,

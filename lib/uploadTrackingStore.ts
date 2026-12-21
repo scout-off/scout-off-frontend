@@ -1,5 +1,5 @@
 /**
- * uploadTrackingStore — SQLite-backed tracking of IPFS/Pinata pins created
+ * uploadTrackingStore — SQLite-backed tracking of IPFS pins created
  * by client upload flows, independent of whether the flow that produced
  * them ever completes (issue #1005).
  *
@@ -15,7 +15,13 @@
  * still unmatched past a grace period is a candidate for cleanup, surfaced
  * to admins via GET /api/admin/orphaned-uploads.
  *
- * Mirrors lib/adminAuditStore.ts's conventions: one table, idempotent
+ * `pin_locations` records which pinning provider holds each CID (issue
+ * #1818), written by lib/pinning when content is pinned. It is separate from
+ * `tracked_uploads` because it covers every pin, not only onboarding uploads,
+ * and must outlive data-retention pruning: without it, cleanup would not know
+ * where to unpin from. The same CID can be held by more than one provider.
+ *
+ * Mirrors lib/adminAuditStore.ts's conventions: idempotent
  * `CREATE TABLE IF NOT EXISTS` DDL, process-wide singleton, DB bootstrap
  * shared via lib/sqliteDb.ts.
  */
@@ -35,6 +41,12 @@ CREATE TABLE IF NOT EXISTS tracked_uploads (
 );
 CREATE INDEX IF NOT EXISTS idx_tracked_uploads_cid ON tracked_uploads(cid);
 CREATE INDEX IF NOT EXISTS idx_tracked_uploads_unmatched ON tracked_uploads(matched_at, cleaned_at, created_at);
+CREATE TABLE IF NOT EXISTS pin_locations (
+  cid TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  pinned_at INTEGER NOT NULL,
+  PRIMARY KEY (cid, provider)
+);
 `;
 
 /**
@@ -247,6 +259,36 @@ export class UploadTrackingStore {
       )
       .run({ before: beforeMs });
     return result.changes;
+  }
+
+  /** Records that `provider` holds a pin for `cid`. Safe to repeat. */
+  recordPinLocation(
+    cid: string,
+    provider: string,
+    pinnedAt: number = Date.now(),
+  ): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO pin_locations (cid, provider, pinned_at)
+         VALUES (?, ?, ?)`,
+      )
+      .run(cid, provider, pinnedAt);
+  }
+
+  /** Providers holding `cid`; empty for pins made before this was tracked. */
+  getPinProviders(cid: string): string[] {
+    const rows = this.db
+      .prepare(
+        'SELECT provider FROM pin_locations WHERE cid = ? ORDER BY pinned_at, provider',
+      )
+      .all(cid) as { provider: string }[];
+    return rows.map((row) => row.provider);
+  }
+
+  removePinLocation(cid: string, provider: string): void {
+    this.db
+      .prepare('DELETE FROM pin_locations WHERE cid = ? AND provider = ?')
+      .run(cid, provider);
   }
 
   close(): void {

@@ -1,8 +1,8 @@
+import { Readable } from 'stream';
+import type { ReadableStream as NodeWebStream } from 'stream/web';
 import { NextRequest } from 'next/server';
 import { privateJson } from '@/lib/httpResponses';
-import axios from 'axios';
 import { sanitize } from '@/lib/sanitize';
-import { upstreamStatus } from '@/lib/httpClient';
 import {
   detectFileType,
   isDeclaredTypeCompatible,
@@ -11,14 +11,16 @@ import {
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { getSessionWallet } from '@/lib/session';
 import { createRequestLogger } from '@/lib/logger';
-import { withOutboundSpan, withRouteTelemetry } from '@/lib/telemetry';
+import { withRouteTelemetry } from '@/lib/telemetry';
 import {
-  getPinataCredentials,
-  getMissingPinataEnvVars,
-  PINATA_NOT_CONFIGURED_ERROR,
-} from '@/lib/pinataConfig';
+  describePinningConfigProblems,
+  isPinningConfigured,
+  PINNING_NOT_CONFIGURED_ERROR,
+  pinFile,
+  PinningError,
+} from '@/lib/pinning';
 import {
-  verifyUploadedContent,
+  sha256HexOfStream,
   UploadVerificationError,
 } from '@/lib/uploadVerification';
 
@@ -49,12 +51,14 @@ const ALLOWED_MIME_PREFIXES = ['image/', 'video/'];
 
 async function postIpfsUpload(req: NextRequest) {
   const log = createRequestLogger(req);
-  const pinata = getPinataCredentials();
-  if (!pinata) {
-    log.error('Pinata credentials missing; IPFS uploads disabled', {
-      missing: getMissingPinataEnvVars().join(', '),
+  if (!isPinningConfigured()) {
+    log.error('No IPFS pinning provider configured; uploads disabled', {
+      reason: describePinningConfigProblems(),
     });
-    return privateJson({ error: PINATA_NOT_CONFIGURED_ERROR }, { status: 503 });
+    return privateJson(
+      { error: PINNING_NOT_CONFIGURED_ERROR },
+      { status: 503 },
+    );
   }
   const wallet = getSessionWallet(req);
   const ip = getClientIp(req);
@@ -157,64 +161,27 @@ async function postIpfsUpload(req: NextRequest) {
     );
   }
 
-  // ── 5. Forward to Pinata ────────────────────────────────────────────────────
-  let cid: string;
-  const pinStartedAt = Date.now();
+  // ── 5. Pin and verify ───────────────────────────────────────────────────────
+  // lib/pinning picks the provider and confirms the pinned bytes match what
+  // we sent (issue #699) before the caller is told the upload succeeded.
+  const open = () =>
+    Readable.fromWeb(file.stream() as unknown as NodeWebStream<Uint8Array>);
   try {
-    const pinataForm = new FormData();
-    // Pin with the detected MIME type, not the client-declared one.
-    pinataForm.append(
-      'file',
-      new File([file], file.name, { type: detected.mime }),
+    const { cid } = await pinFile(
+      {
+        open,
+        filename: file.name,
+        // Pin with the detected MIME type, not the client-declared one.
+        contentType: detected.mime,
+        size: file.size,
+        sha256: await sha256HexOfStream(open()),
+      },
+      log,
     );
-
-    const { data } = await withOutboundSpan(
-      'pinata.pinFileToIPFS',
-      { dependency: 'pinata', operation: 'pinFileToIPFS' },
-      () =>
-        axios.post(
-          'https://api.pinata.cloud/pinning/pinFileToIPFS',
-          pinataForm,
-          {
-            headers: {
-              pinata_api_key: pinata.apiKey,
-              pinata_secret_api_key: pinata.secret,
-            },
-          },
-        ),
-    );
-    cid = data.IpfsHash;
-    const pinMs = Date.now() - pinStartedAt;
-    if (pinMs > 10_000) log.warn('Slow Pinata pin', { ip, pinMs });
+    return privateJson({ cid });
   } catch (err) {
-    log.error('Pinata upload failed', {
+    log.error('IPFS upload failed', {
       ip,
-      reason: err instanceof Error ? err.message : String(err),
-    });
-    return privateJson(
-      { error: 'Failed to upload file to IPFS' },
-      { status: upstreamStatus(err) === 504 ? 504 : 502 },
-    );
-  }
-
-  // ── 6. Post-upload integrity verification (issue #699) ─────────────────────
-  // Re-fetch the CID from the gateway and confirm it's byte-identical to what
-  // we just sent, before telling the caller the upload succeeded — see
-  // lib/uploadVerification.ts for why this checks gateway-retrievable bytes
-  // rather than recomputing the CID itself.
-  try {
-    await withOutboundSpan(
-      'ipfs.upload.verify',
-      { dependency: 'ipfs-gateway', operation: 'verify-upload' },
-      () =>
-        file
-          .arrayBuffer()
-          .then((bytes) => verifyUploadedContent(cid, Buffer.from(bytes))),
-    );
-  } catch (err) {
-    log.error('Upload verification failed', {
-      ip,
-      cid,
       reason: err instanceof Error ? err.message : String(err),
     });
     return privateJson(
@@ -222,13 +189,11 @@ async function postIpfsUpload(req: NextRequest) {
         error:
           err instanceof UploadVerificationError
             ? err.message
-            : 'Upload verification failed. Please try again.',
+            : 'Failed to upload file to IPFS',
       },
-      { status: 502 },
+      { status: err instanceof PinningError && err.timedOut ? 504 : 502 },
     );
   }
-
-  return privateJson({ cid });
 }
 
 export const POST = withRouteTelemetry(postIpfsUpload, '/api/ipfs/upload');

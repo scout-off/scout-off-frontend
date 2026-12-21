@@ -129,5 +129,5 @@ Browser                          Next.js app                      Pinata
   cross-reload resumability would need persisting `sessionId` plus a way to
   verify a re-selected file is the same one (e.g. a content hash), which
   is a larger feature left as a follow-up if it's actually needed.
-- No change to the Pinata integration itself — it's still `pinFileToIPFS`
-  with API-key/secret auth, called once per completed upload.
+- No choice of pinning provider. `/complete` hands the file to `lib/pinning`,
+  which may use a provider other than Pinata (see `docs/ipfs-pinning.md`).

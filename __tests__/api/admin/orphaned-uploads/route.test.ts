@@ -1,17 +1,17 @@
 /** @jest-environment node */
-jest.mock('@/lib/pinataUnpin', () => ({
-  unpinFromPinata: jest.fn(),
+jest.mock('@/lib/pinning', () => ({
+  unpinCid: jest.fn(),
 }));
 
 import { GET, POST } from '@/app/api/admin/orphaned-uploads/route';
 import { NextRequest } from 'next/server';
 import { UploadTrackingStore } from '@/lib/uploadTrackingStore';
-import { unpinFromPinata } from '@/lib/pinataUnpin';
+import { unpinCid } from '@/lib/pinning';
 import { createSessionToken } from '@/lib/session';
 import { SessionStore } from '@/lib/sessionStore';
 
 const ADMIN = 'GADMIN0000000000000000000000000000000000000000000000000';
-const mockUnpinFromPinata = unpinFromPinata as jest.Mock;
+const mockUnpinCid = unpinCid as jest.Mock;
 
 let sidCounter = 0;
 
@@ -35,8 +35,8 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_ADMIN_ADDRESS = ADMIN;
   UploadTrackingStore.resetInstance();
   SessionStore.resetInstance();
-  mockUnpinFromPinata.mockReset();
-  mockUnpinFromPinata.mockResolvedValue({ ok: true });
+  mockUnpinCid.mockReset();
+  mockUnpinCid.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -84,7 +84,7 @@ describe('POST /api/admin/orphaned-uploads', () => {
   it('returns 403 without an admin session', async () => {
     const res = await POST(makeRequest());
     expect(res.status).toBe(403);
-    expect(mockUnpinFromPinata).not.toHaveBeenCalled();
+    expect(mockUnpinCid).not.toHaveBeenCalled();
   });
 
   it('attempts to unpin every orphan candidate and marks each cleaned', async () => {
@@ -107,8 +107,8 @@ describe('POST /api/admin/orphaned-uploads', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ attempted: 2, unpinned: 2, unpinFailed: 0 });
-    expect(mockUnpinFromPinata).toHaveBeenCalledWith('QmOrphan1');
-    expect(mockUnpinFromPinata).toHaveBeenCalledWith('QmOrphan2');
+    expect(mockUnpinCid).toHaveBeenCalledWith('QmOrphan1');
+    expect(mockUnpinCid).toHaveBeenCalledWith('QmOrphan2');
 
     // A repeated run should find nothing left to clean.
     const second = await POST(makeRequest(ADMIN));
@@ -117,7 +117,7 @@ describe('POST /api/admin/orphaned-uploads', () => {
   });
 
   it('still marks a record cleaned when the unpin call itself fails', async () => {
-    mockUnpinFromPinata.mockResolvedValue({ ok: false, error: 'boom' });
+    mockUnpinCid.mockResolvedValue({ ok: false, error: 'boom' });
     const store = UploadTrackingStore.getInstance();
     store.recordUpload({
       cid: 'QmWillFail',

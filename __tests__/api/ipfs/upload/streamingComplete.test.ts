@@ -29,6 +29,8 @@ function completeRequest(sid: string, ip: string): NextRequest {
   });
 }
 
+const originalFetch = global.fetch;
+
 async function* bytesToStream(
   b: Buffer,
   piece = 64 * 1024,
@@ -39,9 +41,7 @@ async function* bytesToStream(
 }
 
 afterEach(() => {
-  const g = globalThis as unknown as Record<string, unknown>;
-  delete g.__pinStreamedFileToIPFSForTests;
-  delete g.__gatewayStreamForTests;
+  global.fetch = originalFetch;
   __resetForTests();
   jest.restoreAllMocks();
 });
@@ -125,15 +125,11 @@ describe('issue #1295 streaming complete pipeline', () => {
       totalChunks: 1,
     });
     await writeChunk(sessionId, 0, bad);
-    const g = globalThis as unknown as Record<string, unknown>;
-    let pinned = false;
-    g.__pinStreamedFileToIPFSForTests = async () => {
-      pinned = true;
-      return 'QmNope';
-    };
+    const mockFetch = jest.fn();
+    global.fetch = mockFetch as unknown as typeof fetch;
     const res = await POST(completeRequest(sessionId, 'ip-1295-magic'));
     expect(res.status).toBe(400);
-    expect(pinned).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(await getSessionStatus(sessionId)).toBeNull();
   });
 });

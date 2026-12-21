@@ -7,6 +7,7 @@
 
 import { Redis } from '@upstash/redis';
 import type Database from 'better-sqlite3';
+import { getMonitoredProviderNames, getPinningProvider } from './pinning';
 import { openSqliteDb } from './sqliteDb';
 
 export type DependencyStatus =
@@ -25,13 +26,15 @@ export interface DependencyCheck {
 }
 
 export const CHECK_TIMEOUT_MS = 5000;
-const PINATA_CACHE_TTL_MS = 5 * 60 * 1000;
+const PINNING_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const SECRET_ENV_VARS = [
   'UPSTASH_REDIS_REST_TOKEN',
   'UPSTASH_REDIS_REST_URL',
   'PINATA_API_KEY',
   'PINATA_SECRET',
+  'KUBO_API_TOKEN',
+  'KUBO_API_URL',
   'SESSION_SECRET',
 ];
 
@@ -105,38 +108,61 @@ export async function checkRedis(): Promise<CheckResult> {
     : { status: 'degraded', error: 'Unexpected PING reply' };
 }
 
-// ── Pinata ───────────────────────────────────────────────────────────────────
+// ── IPFS pinning providers ───────────────────────────────────────────────────
 
-let pinataCache: { result: CheckResult; checkedAt: number } | null = null;
+const pinningCache = new Map<
+  string,
+  { result: CheckResult; checkedAt: number }
+>();
 
 export function resetHealthCheckCaches(): void {
-  pinataCache = null;
+  pinningCache.clear();
   sqliteDb = null;
 }
 
-export async function checkPinata(): Promise<CheckResult> {
-  const apiKey = process.env.PINATA_API_KEY;
-  const apiSecret = process.env.PINATA_SECRET;
-  if (!apiKey || !apiSecret) return notConfigured('Pinata credentials');
-
-  if (pinataCache && Date.now() - pinataCache.checkedAt < PINATA_CACHE_TTL_MS) {
-    return { ...pinataCache.result, detail: { cached: true } };
+export async function checkPinningProvider(name: string): Promise<CheckResult> {
+  const provider = getPinningProvider(name);
+  if (!provider) {
+    return {
+      status: 'degraded',
+      error: `PINNING_PROVIDERS names an unknown provider: ${name}`,
+    };
+  }
+  if (provider.missingEnvVars().length > 0) {
+    return notConfigured(`${provider.label} credentials`);
   }
 
-  const res = await fetch('https://api.pinata.cloud/data/testAuthentication', {
-    headers: { pinata_api_key: apiKey, pinata_secret_api_key: apiSecret },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-  });
-  const result: CheckResult = res.ok
-    ? { status: 'ok' }
-    : {
-        status:
-          res.status === 401 || res.status === 403 ? 'degraded' : 'unreachable',
-        error: `Pinata returned HTTP ${res.status}`,
-      };
-  pinataCache = { result, checkedAt: Date.now() };
+  const cached = pinningCache.get(name);
+  if (cached && Date.now() - cached.checkedAt < PINNING_CACHE_TTL_MS) {
+    return { ...cached.result, detail: { cached: true } };
+  }
+
+  const health = await provider.checkHealth();
+  const result: CheckResult = {
+    status: health.status === 'down' ? 'unreachable' : health.status,
+    ...(health.error ? { error: health.error } : {}),
+  };
+  // An outage is not cached, so recovery shows up on the next refresh.
+  if (result.status !== 'unreachable') {
+    pinningCache.set(name, { result, checkedAt: Date.now() });
+  }
   return result;
+}
+
+/** One result per pinning provider, keyed by provider name. */
+export async function runPinningProviderChecks(): Promise<
+  Record<string, DependencyCheck>
+> {
+  const names = getMonitoredProviderNames();
+  const results = await Promise.all(
+    names.map((name) =>
+      runCheck(
+        () => checkPinningProvider(name),
+        DEPENDENCY_HINTS[name] ?? 'Check PINNING_PROVIDERS.',
+      ),
+    ),
+  );
+  return Object.fromEntries(names.map((name, i) => [name, results[i]]));
 }
 
 // ── Session store / SQLite ───────────────────────────────────────────────────
@@ -200,7 +226,8 @@ export const DEPENDENCY_HINTS: Record<string, string> = {
   redis:
     'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN; rate limiting and chunked uploads fall back to per-instance memory without them.',
   pinata:
-    'Check PINATA_API_KEY and PINATA_SECRET; uploads fail at the pinning step when they are wrong.',
+    'Check PINATA_API_KEY and PINATA_SECRET; pins to Pinata fail when they are wrong.',
+  kubo: 'Check KUBO_API_URL and KUBO_API_TOKEN, and that the Kubo node is running.',
   sessionStore:
     'Set SESSION_SECRET and make sure the data directory (or *_DB_PATH) is on a writable volume.',
   sorobanRpc:
@@ -214,13 +241,18 @@ export async function runDependencyChecks(): Promise<
 > {
   const checks: [string, () => Promise<CheckResult>][] = [
     ['redis', checkRedis],
-    ['pinata', checkPinata],
     ['sessionStore', checkSessionStore],
     ['sorobanRpc', checkSorobanRpc],
     ['contract', checkContract],
   ];
-  const results = await Promise.all(
-    checks.map(([name, fn]) => runCheck(fn, DEPENDENCY_HINTS[name])),
-  );
-  return Object.fromEntries(checks.map(([name], i) => [name, results[i]]));
+  const [results, pinning] = await Promise.all([
+    Promise.all(
+      checks.map(([name, fn]) => runCheck(fn, DEPENDENCY_HINTS[name])),
+    ),
+    runPinningProviderChecks(),
+  ]);
+  return {
+    ...Object.fromEntries(checks.map(([name], i) => [name, results[i]])),
+    ...pinning,
+  };
 }
