@@ -7,6 +7,7 @@ import { isValidStellarAddress, normalizeStellarAddress } from '@/lib/stellar';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
 import type { ContactDetails } from '@/types';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -29,7 +30,7 @@ export const runtime = 'nodejs';
  * cached. The client keeps it in the existing memory-only SWR cache
  * (lib/contactDetailsCache.ts).
  */
-export async function GET(
+async function handleGet(
   req: NextRequest,
   props: { params: Promise<{ playerId: string }> },
 ) {
@@ -100,3 +101,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/contact/[playerId]');

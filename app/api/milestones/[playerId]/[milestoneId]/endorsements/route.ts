@@ -5,6 +5,7 @@ import { fetchAcademyForWallet } from '@/lib/api';
 import { MilestoneEndorsementStore } from '@/lib/milestoneEndorsementStore';
 import type { Milestone, Player } from '@/types';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // better-sqlite3 (via lib/milestoneEndorsementStore.ts) is a native addon
 // and needs the Node.js runtime, not edge.
@@ -20,7 +21,7 @@ export const runtime = 'nodejs';
  * know the academy's roster or quorum itself (callers already have the
  * academy record from fetchAcademyForWallet).
  */
-export async function GET(
+async function handleGet(
   req: NextRequest,
   props: { params: Promise<{ playerId: string; milestoneId: string }> },
 ) {
@@ -47,7 +48,7 @@ export async function GET(
  *    endorsing a milestone approved by an unrelated academy, or by no
  *    academy at all, isn't meaningful.
  */
-export async function POST(
+async function handlePost(
   req: NextRequest,
   props: { params: Promise<{ playerId: string; milestoneId: string }> },
 ) {
@@ -106,3 +107,12 @@ export async function POST(
 
   return privateJson({ success: true });
 }
+
+export const GET = withRouteTelemetry(
+  handleGet,
+  '/api/milestones/[playerId]/[milestoneId]/endorsements',
+);
+export const POST = withRouteTelemetry(
+  handlePost,
+  '/api/milestones/[playerId]/[milestoneId]/endorsements',
+);

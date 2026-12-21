@@ -15,6 +15,7 @@ import type {
   ReconciliationResult,
 } from '@/lib/adminAudit';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -232,7 +233,7 @@ async function reconcileFeeWithdrawals(
  * immediately preceding run, so drift is never only visible to whichever
  * admin happens to have the page open at the time.
  */
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -313,3 +314,8 @@ export async function GET(req: NextRequest) {
 
   return privateJson(result);
 }
+
+export const GET = withRouteTelemetry(
+  handleGet,
+  '/api/admin/audit-log/reconcile',
+);

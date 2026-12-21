@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { buildCvContent, canonicalizeCvContent } from '@/lib/cvVerification';
 import { createCvToken, hashCanonicalCvContent } from '@/lib/cvSigning';
 import type { Milestone, Player } from '@/types';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -44,7 +45,7 @@ async function getLedgerReferences(playerId: string, milestones: Milestone[]) {
     .sort((left, right) => left.milestoneId.localeCompare(right.milestoneId));
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const ip = getClientIp(req);
   const rateLimit = await checkRateLimit(`cv-sign:${ip}`, {
     limit: RATE_LIMIT,
@@ -121,3 +122,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRouteTelemetry(handlePost, '/api/cv/sign');

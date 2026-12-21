@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance, type CreateAxiosDefaults } from 'axios';
+import { currentTraceHeaders, REQUEST_ID_HEADER } from './tracePropagation';
 
 /**
  * The only place allowed to call `axios.create` (enforced by
@@ -40,10 +41,11 @@ function newRequestId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function createClient(
-  name: string,
-  { timeoutMs, writeTimeoutMs, ...config }: CreateClientOptions,
-): AxiosInstance {
+export function createClient({
+  timeoutMs,
+  writeTimeoutMs,
+  ...config
+}: CreateClientOptions): AxiosInstance {
   const instance = axios.create({ ...config, timeout: timeoutMs });
   // Optional chaining: jest's axios mocks return bare instances.
   instance?.interceptors?.request.use((req) => {
@@ -51,8 +53,14 @@ export function createClient(
     if (writeTimeoutMs && method !== 'get' && method !== 'head') {
       if (req.timeout === timeoutMs) req.timeout = writeTimeoutMs;
     }
-    if (!req.headers.has?.('x-request-id')) {
-      req.headers.set?.('x-request-id', `${name}-${newRequestId()}`);
+    // On the server, link the call to the request being handled (#1819).
+    const target = /^https?:/i.test(req.url ?? '') ? req.url : req.baseURL;
+    const headers = {
+      [REQUEST_ID_HEADER]: newRequestId(),
+      ...currentTraceHeaders(target ?? ''),
+    };
+    for (const [header, value] of Object.entries(headers)) {
+      if (!req.headers.has?.(header)) req.headers.set?.(header, value);
     }
     return req;
   });

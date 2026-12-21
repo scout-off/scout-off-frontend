@@ -2,6 +2,7 @@
   "ignore": [
     "BASE_REF",
     "CI",
+    "NEXT_RUNTIME",
     "NODE_ENV",
     "VERCEL",
     "E2E_ALT_WALLET_SECRET",
@@ -536,6 +537,13 @@
       "usedBy": ["server/src/index.js"],
       "envFile": "server/.env.example",
       "description": "How long (ms) a client may take to send a complete request."
+    },
+    {
+      "name": "TRACE_PROPAGATION_ORIGINS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/tracePropagation.ts"],
+      "description": "Comma-separated extra origins that may receive x-request-id and traceparent headers, e.g. a self-hosted Soroban RPC node. The backend and indexer always do. Never list a third party."
     },
     {
       "name": "SENTRY_AUTH_TOKEN",

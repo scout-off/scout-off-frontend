@@ -34,7 +34,7 @@ const PLAYER_SEARCH_NAME_MAX = 100;
 const RATE_LIMIT = 20;
 const WINDOW_MS = 10 * 1000;
 
-const backend = createClient('players-search', {
+const backend = createClient({
   timeoutMs: SEARCH_TIMEOUT_MS,
   baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000',
   headers: { 'Content-Type': 'application/json' },

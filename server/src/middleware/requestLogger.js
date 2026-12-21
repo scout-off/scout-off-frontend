@@ -28,6 +28,21 @@ function requestLogger(req, res, next) {
   const traceCtx = getOrCreateTraceContext(req);
   res.setHeader(TRACEPARENT_HEADER, makeChildTraceparent(traceCtx));
 
+  // One line per request, so a request id can be followed into this service
+  // even when nothing went wrong (issue #1819). Health probes are left out.
+  if (req.path !== '/health') {
+    const startedAt = Date.now();
+    // 'close' also fires when the caller disconnects before the response ends.
+    res.on('close', () => {
+      req.log.info('Request completed', {
+        method: req.method,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+        ...(res.writableFinished ? {} : { aborted: true }),
+      });
+    });
+  }
+
   next();
 }
 

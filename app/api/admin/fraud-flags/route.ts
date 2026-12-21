@@ -6,10 +6,11 @@ import { FraudFlagDismissalStore } from '@/lib/fraudFlagDismissalStore';
 import { computeFraudFlagDismissalKey } from '@/lib/fraudDetection';
 import type { FraudFlag } from '@/types';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 const DEFAULT_FRAUD_FLAGS_MIN_INTERVAL_MS = 30_000;
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const sessionWallet = requireAdminWallet(req);
 
   if (!sessionWallet) {
@@ -77,7 +78,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const sessionWallet = requireAdminWallet(req);
 
   if (!sessionWallet) {
@@ -107,3 +108,6 @@ export async function POST(req: NextRequest) {
     durationMs: result.durationMs ?? 0,
   });
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/fraud-flags');
+export const POST = withRouteTelemetry(handlePost, '/api/admin/fraud-flags');
