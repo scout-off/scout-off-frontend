@@ -24,6 +24,7 @@ import {
 import { removeWalletScopedKeys, setActiveWallet } from '@/lib/activeWallet';
 import { BLOCKED_USERS_KEY } from '@/lib/messaging/moderation';
 import { isMainnet } from '@/lib/network';
+import { logger } from '@/lib/clientLogger';
 
 // @stellar/stellar-sdk and lib/stellar.ts (which also pulls it in) are
 // dynamically imported inside the functions below that actually need them
@@ -429,7 +430,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       // a different network than the current env default, warn so the user
       // isn't surprised, but still honour the stored preference.
       if (networkType && networkType !== CURRENT_NETWORK_TYPE) {
-        console.warn(
+        logger.warn(
           `Wallet network mismatch: session prefers ${networkType}, env defaults to ${CURRENT_NETWORK_TYPE}. Using stored network.`,
         );
       }
@@ -673,10 +674,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           networkPassphrase: NETWORK,
         });
         if (!validation.valid) {
-          console.error(
-            'SEP-10 challenge validation failed:',
-            validation.reason,
-          );
+          logger.error('SEP-10 challenge validation failed', {
+            reason: validation.reason,
+          });
           throw new Error(SEP10_VALIDATION_USER_ERROR);
         }
 
@@ -720,7 +720,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         // WalletAccountMismatchError is an expected, user-facing outcome —
         // not an unexpected failure — so we don't log it as an error.
         if (!(error instanceof WalletAccountMismatchError)) {
-          console.error('Connection/Auth error:', error);
+          logger.error('Connection/Auth error', { error: String(error) });
         }
         setPublicKey(null);
         setIsAuthenticated(false);

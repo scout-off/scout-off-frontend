@@ -13,6 +13,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 // Edge-safe policy table (rateLimitPolicies itself imports the session store).
 import { POLICIES } from '@/lib/rateLimitPolicyRegistry';
 import { buildCsp } from '@/lib/csp';
+import { normaliseAdminPath } from '@/lib/adminRoutePath';
 
 function getLocale(request: NextRequest): string {
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
@@ -25,48 +26,6 @@ function getLocale(request: NextRequest): string {
     locales,
     defaultLocale,
   );
-}
-
-/**
- * Normalise a dynamic Admin API pathname into a stable route template so
- * every distinct value of a dynamic segment (e.g. `[id]`, `[wallet]`) is
- * mapped to the same rate-limit bucket (issue #1494).
- *
- * Without this, a caller that varies the `id` in successive requests such as
- *   /api/admin/academies/1/members/GABC.../
- *   /api/admin/academies/2/members/GDEF.../
- * would get a fresh 30-req/min bucket for every unique pair, effectively
- * multiplying the limit without bound.
- *
- * Replaced patterns (left to right, first match wins per segment):
- *   - Stellar public keys  (G + 55 base32 chars)
- *   - UUIDs                (8-4-4-4-12 hex)
- *   - Numeric IDs          (one or more digits)
- * Everything else is kept verbatim so named static segments such as
- * "reconcile", "lift", "status" remain distinguishable.
- */
-function normaliseAdminPath(pathname: string): string {
-  // Stellar public keys: 'G' followed by 55 uppercase base32 characters
-  const stellarKey = /^G[A-Z2-7]{55}$/;
-  // UUID v1–v5
-  const uuid =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  // Pure numeric IDs
-  const numericId = /^\d+$/;
-
-  return pathname
-    .split('/')
-    .map((segment) => {
-      if (
-        stellarKey.test(segment) ||
-        uuid.test(segment) ||
-        numericId.test(segment)
-      ) {
-        return '[id]';
-      }
-      return segment;
-    })
-    .join('/');
 }
 
 /**
@@ -95,7 +54,14 @@ export async function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp({ nonce });
 
-  if (pathname.startsWith('/api/admin/')) {
+  // Admin API routes (including the bare `/api/admin` path) are JSON endpoints:
+  // they must never fall through to the locale redirect below, which would
+  // 307 them to `/{locale}/api/admin/*` and break every admin dashboard
+  // (issue #1836).
+  const isAdminApi =
+    pathname === '/api/admin' || pathname.startsWith('/api/admin/');
+
+  if (isAdminApi) {
     // Normalise the pathname so dynamic segments (wallet addresses, UUIDs,
     // numeric IDs) are collapsed to [id] before building the bucket key —
     // preventing callers from bypassing the limit by varying path params
@@ -125,6 +91,10 @@ export async function middleware(request: NextRequest) {
         },
       );
     }
+
+    // Pass through untouched: no locale redirect, no NEXT_LOCALE cookie and no
+    // HTML-oriented CSP/nonce headers on JSON responses (issue #1836).
+    return NextResponse.next();
   }
 
   const pathnameHasLocale = locales.some(

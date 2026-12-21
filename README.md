@@ -463,3 +463,8 @@ Test coverage targets:
 ## Contributing
 
 Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## Handsoff notes
+
+<!-- handsoff-issue-1877 -->
+- #1877: easy: localize the hard-coded English strings in the player registration page

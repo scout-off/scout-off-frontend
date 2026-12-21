@@ -21,6 +21,7 @@ import {
   outboundTraceparent,
   TRACEPARENT_HEADER,
 } from '@/lib/traceContext';
+import { clientIpFromHeaders, getProxySseLimiter } from '@/lib/sseLimits';
 
 // Use the server-only variable so the internal indexer address is never
 // inlined into the client bundle (#1492). Fall back to the deprecated
@@ -86,6 +87,19 @@ export async function GET(request: NextRequest): Promise<Response> {
     return new Response(JSON.stringify({ error: validated.error }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Issue #1864: per-IP + global concurrent caps and a connection-rate policy.
+  const limiter = getProxySseLimiter();
+  const lease = limiter.acquire(clientIpFromHeaders(request.headers));
+  if (!lease.ok) {
+    return new Response(JSON.stringify({ error: lease.reason }), {
+      status: lease.status,
+      headers: {
+        'Content-Type': 'application/json',
+        'Retry-After': String(lease.retryAfterSeconds),
+      },
     });
   }
 

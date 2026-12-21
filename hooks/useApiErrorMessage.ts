@@ -1,25 +1,33 @@
+import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
-import { useTranslations, type Messages } from 'next-intl';
-import { parseApiError } from '@/lib/apiErrorCodes';
+import { parseContractError, type ContractErrorKey } from '../lib/contractErrorMessage';
 
-/**
- * Returns a function mapping an API error response body (see
- * lib/apiErrors.ts) to a localized message from the `apiErrors` namespace,
- * falling back to `apiErrors.UNKNOWN` for unknown codes or uncoded bodies.
- */
-export function useApiErrorMessage(): (body: unknown) => string {
-  const t = useTranslations('apiErrors');
+export function useApiErrorMessage() {
+  const t = useTranslations('api_errors');
   return useCallback(
-    (body: unknown) => {
-      const parsed = parseApiError(body);
-      // Codes come from the server, so `t.has` is the runtime guard that
-      // narrows them to keys of the `apiErrors` namespace.
-      const code = parsed?.code as keyof Messages['apiErrors'] | undefined;
-      if (code && t.has(code)) {
-        return t(code, parsed?.params);
-      }
-      return t('UNKNOWN');
+    (error: unknown) => {
+      const { key } = parseContractError(error);
+      return t(key as string);
     },
+    [t],
+  );
+}
+
+export function useContractErrorMessage() {
+  const t = useTranslations('contract_errors');
+  return useCallback(
+    (error: unknown) => {
+      const { key } = parseContractError(error);
+      return t(key);
+    },
+    [t],
+  );
+}
+
+export function useContractErrorKeyMessage() {
+  const t = useTranslations('contract_errors');
+  return useCallback(
+    (key: ContractErrorKey | 'unknown') => t(key),
     [t],
   );
 }

@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Check, Copy } from 'lucide-react';
-import { clientLogger } from '@/lib/clientLogger';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { logger } from '@/lib/clientLogger';
 
 interface TruncatedAddressProps {
   address: string;
@@ -41,16 +40,7 @@ export default function TruncatedAddress({
       setCopied(true);
       scheduleReset();
     } catch (err) {
-      clientLogger.error('Failed to copy address:', err);
-      setCopied(false);
-      setCopyError(true);
-      scheduleReset();
-      // Fallback: select the full address so the user can copy it manually.
-      const input = fallbackInputRef.current;
-      if (input) {
-        input.focus();
-        input.select();
-      }
+      logger.error('Failed to copy address', { error: String(err) });
     }
   }, [address, scheduleReset]);
 

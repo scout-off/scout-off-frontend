@@ -33,6 +33,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 function CopyButton({ text }: { text: string }) {
+  const t = useTranslations('wallet');
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(async () => {
@@ -47,8 +48,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      title={copied ? 'Copied' : 'Copy address'}
-      aria-label={copied ? 'Address copied' : 'Copy wallet address'}
+      title={copied ? t('copied') : t('copyAddress')}
+      aria-label={copied ? t('addressCopied') : t('copyWalletAddress')}
       className="p-1 rounded hover:bg-brand-green/20 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
     >
       {copied ? (
@@ -139,7 +140,7 @@ export default function WalletButton({
       await connectWithProvider(provider, rememberMe);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Failed to connect wallet';
+        err instanceof Error ? err.message : t('connectFailed');
       showToast({ variant: 'error', message });
     }
   }
@@ -175,8 +176,8 @@ export default function WalletButton({
             ) : balanceError ? (
               <span
                 className="text-yellow-400"
-                title={t('balanceError')}
-                aria-label={t('balanceError')}
+                title={t('lowXlmBalance')}
+                aria-label={t('lowXlmBalance')}
               >
                 ⚠ XLM
               </span>
@@ -188,10 +189,10 @@ export default function WalletButton({
 
         <ConfirmDialog
           isOpen={disconnectOpen}
-          title="Disconnect wallet?"
-          message="You will need to reconnect and sign again to access your dashboard."
-          confirmLabel="Disconnect"
-          cancelLabel="Cancel"
+          title={t('disconnectConfirmTitle')}
+          message={t('disconnectConfirmMessage')}
+          confirmLabel={t('disconnect')}
+          cancelLabel={t('cancel')}
           loading={isDisconnecting}
           onConfirm={handleDisconnectConfirm}
           onCancel={() => setDisconnectOpen(false)}
@@ -248,69 +249,49 @@ export default function WalletButton({
                               wp.provider as WalletProvider,
                             )
                     }
-                    disabled={
-                      wp.comingSoon || isThisConnecting || isOtherConnecting
-                    }
-                    aria-disabled={wp.comingSoon}
-                    className="flex items-center gap-3 w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-3 text-left text-white hover:border-brand-green hover:bg-gray-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={wp.comingSoon || isConnecting}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-gray-700 px-4 py-3 text-left text-sm text-white hover:border-brand-green transition disabled:opacity-50"
                   >
-                    <span className="text-2xl shrink-0" aria-hidden="true">
-                      {wp.icon}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium">{wp.label}</p>
-                      <p className="text-xs text-gray-400">
-                        {wp.comingSoon
-                          ? t('comingSoon')
-                          : wp.provider === 'ledger'
-                            ? t('ledgerConnect')
-                            : wp.provider === 'albedo'
-                              ? t('installMobile')
-                              : t('install')}
-                      </p>
-                      {wp.provider === 'ledger' && (
-                        <p className="text-xs text-yellow-400 mt-1">
-                          {t('ledgerInstructions')}
-                        </p>
-                      )}
-                    </div>
-                    {isThisConnecting && (
-                      <span className="flex items-center gap-2 text-sm text-brand-green shrink-0">
-                        <Spinner size="sm" />
-                        {t('connecting')}
+                    <span className="flex items-center gap-2">
+                      <span className="text-base" aria-hidden="true">
+                        {wp.icon}
                       </span>
-                    )}
+                      <span>{wp.name}</span>
+                    </span>
+                    {wp.comingSoon ? (
+                      <span className="text-xs text-gray-400">
+                        {t('comingSoon')}
+                      </span>
+                    ) : isThisConnecting ? (
+                      <Spinner size="sm" />
+                    ) : isOtherConnecting ? null : installedMap[
+                        wp.provider as WalletProvider
+                      ] === false ? (
+                      <a
+                        href={WALLET_INSTALL_URLS[wp.provider as WalletProvider]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-xs text-brand-green underline"
+                      >
+                        {t('install')}
+                      </a>
+                    ) : null}
                   </button>
                 );
               })
             )}
           </div>
-
-          {/* ── Remember this device checkbox ── */}
-          <label className="flex items-start gap-3 cursor-pointer group">
+          <label className="flex items-center gap-2 text-sm text-gray-300">
             <input
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-gray-600 bg-gray-800 text-brand-green focus:ring-brand-green focus:ring-offset-0 cursor-pointer"
+              className="accent-brand-green"
             />
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium text-gray-200 group-hover:text-white transition">
-                {t('rememberDevice')}
-              </span>
-              <span className="text-xs text-gray-500">
-                {t('rememberDeviceHint')}
-              </span>
-            </div>
+            {t('rememberMe')}
           </label>
-
-          <button
-            type="button"
-            onClick={closeWalletModal}
-            className="text-sm text-gray-400 hover:text-gray-300 transition self-center"
-          >
-            {t('cancel')}
-          </button>
+          <p className="text-xs text-gray-500">{t('noOtherRememberedAccounts')}</p>
         </div>
       </Modal>
     </>

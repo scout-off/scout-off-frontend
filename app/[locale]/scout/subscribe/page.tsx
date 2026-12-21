@@ -1,6 +1,7 @@
 'use client';
 
 import { normalizeReferralCode } from '@/lib/referralCode';
+import { logger } from '@/lib/clientLogger';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations, type Messages } from 'next-intl';
@@ -208,7 +209,7 @@ function SubscribeContent() {
       }, 8000);
     } catch (err) {
       setTxStatus('error');
-      console.error(err);
+      logger.error('Subscription payment failed', { error: String(err) });
     } finally {
       setSelectedTier(null);
     }

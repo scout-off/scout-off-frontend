@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, ChangeEvent } from 'react';
+import { useTranslations } from 'next-intl';
 import { useChunkedUpload } from '@/hooks/useChunkedUpload';
 import { getChunkedUploadStatus } from '@/lib/ipfs';
 import Spinner from '@/components/ui/Spinner';
@@ -66,6 +67,7 @@ export default function VideoUpload({
   onUploadStart,
   onUploadingChange,
 }: VideoUploadProps) {
+  const t = useTranslations('upload');
   const [fileName, setFileName] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
   const {
@@ -185,20 +187,26 @@ export default function VideoUpload({
         htmlFor="video-upload-input"
         className="block text-sm font-medium text-gray-700 dark:text-gray-300"
       >
-        Highlight Reel
+        {t('highlight_reel')}
       </label>
       <p
         id="video-upload-hint"
         className="text-xs text-gray-500 dark:text-gray-400"
       >
-        Accepted: {ACCEPTED_TYPES_LABEL} · Max {MAX_FILE_SIZE_LABEL}
+        {t('accepted_formats', {
+          formats: ACCEPTED_TYPES_LABEL,
+          maxSize: MAX_FILE_SIZE_LABEL,
+        })}
       </p>
       {persistedSession && !canResume && !isUploading && (
         <p role="status" className="text-xs text-yellow-500">
-          Resume upload
-          {resumedChunks !== null &&
-            ` (${resumedChunks} of ${persistedSession.totalChunks} chunks uploaded)`}
-          : select {persistedSession.filename} again to continue.
+          {resumedChunks !== null
+            ? t('resume_upload_progress', {
+                uploaded: resumedChunks,
+                total: persistedSession.totalChunks,
+                filename: persistedSession.filename,
+              })
+            : t('resume_upload', { filename: persistedSession.filename })}
         </p>
       )}
       <div className="relative">
@@ -222,51 +230,34 @@ export default function VideoUpload({
             <div className="flex items-center gap-2 text-brand-green">
               <Spinner size="sm" />
               <span className="text-sm">
-                {isProcessing ? 'Processing…' : `Uploading... ${progress}%`}
+                {isProcessing ? 'Processing…' : `Uploading... ${Math.round(progress)}%`}
               </span>
             </div>
           </div>
         )}
       </div>
-      {isUploading && (
-        <div
-          role="progressbar"
-          aria-valuenow={isProcessing ? undefined : progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={isProcessing ? 'Processing upload' : 'Upload progress'}
-          className="h-1.5 w-full rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"
-        >
-          <div
-            className={`h-full bg-brand-green motion-safe:transition-[width] motion-safe:duration-200 motion-reduce:transition-none ${
-              isProcessing ? 'animate-pulse w-full' : ''
-            }`}
-            style={isProcessing ? undefined : { width: `${progress}%` }}
-          />
-        </div>
-      )}
-      <div className="sr-only" role="status" aria-live="polite">
-        {progressAnnouncement}
-      </div>
       {displayError && (
-        <p id={errorId} role="alert" className="text-sm text-red-500">
+        <p id={errorId} role="alert" className="text-xs text-red-500">
           {displayError}
         </p>
       )}
-      {displayError && canResume && !isUploading && (
+      {canResume && !isUploading && (
         <button
           type="button"
           onClick={handleResume}
-          className="text-sm text-brand-green hover:opacity-80 transition underline"
+          className="text-xs text-brand-green underline"
         >
           Resume upload
         </button>
       )}
-      {fileName && !isUploading && !displayError && (
-        <p className="text-sm text-gray-500 dark:text-gray-400">
+      {fileName && !displayError && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">
           Uploaded: {fileName}
         </p>
       )}
+      <span className="sr-only" aria-live="polite">
+        {progressAnnouncement}
+      </span>
     </div>
   );
 }
