@@ -8,6 +8,7 @@ import { useValidator } from '@/hooks/useValidator';
 import { getPlayer } from '@/lib/contract';
 import { endorseMilestone } from '@/lib/api';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { clientLogger } from '@/lib/clientLogger';
 import {
   isOnChainApproved,
   submitAndConfirmApproval,
@@ -162,7 +163,9 @@ export default function ApproveForm({ onSuccess }: ApproveFormProps) {
 
       // Invalidate the SWR caches for this player so ProgressBar and
       // PlayerCard update without a manual page reload.
-      reconcilePlayerCache(playerId.trim()).catch(() => {});
+      reconcilePlayerCache(playerId.trim()).catch((err: unknown) => {
+        clientLogger.warn('Failed to reconcile player cache after approval', err);
+      });
 
       onSuccess();
 
@@ -176,8 +179,15 @@ export default function ApproveForm({ onSuccess }: ApproveFormProps) {
       // ApproveForm never receives it directly from submitAndConfirmApproval.
       (async () => {
         try {
-          const p: any = await getPlayer(playerId.trim());
-          const lastMilestone = p?.milestones?.[p.milestones.length - 1];
+          const p: Player | null = await getPlayer(playerId.trim());
+          if (!p) {
+            clientLogger.warn(
+              'Player not found when auto-recording endorsement',
+              playerId.trim(),
+            );
+            return;
+          }
+          const lastMilestone = p.milestones?.[p.milestones.length - 1];
           if (lastMilestone && lastMilestone.validator === publicKey) {
             await endorseMilestone(playerId.trim(), lastMilestone.id);
           }
@@ -251,107 +261,74 @@ export default function ApproveForm({ onSuccess }: ApproveFormProps) {
           </div>
         )}
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="approve-player-id" className="text-xs text-gray-400">
+      <div>
+        <label htmlFor="player-id" className="block text-sm text-gray-400 mb-1">
           Player ID
         </label>
         <div className="flex gap-2">
-          <input
+          <Input
+            id="player-id"
             ref={playerIdRef}
-            id="approve-player-id"
-            className="input flex-1"
-            placeholder="Enter player ID"
             value={playerId}
             onChange={(e) => setPlayerId(e.target.value)}
-            required
-            aria-invalid={playerError ? true : undefined}
-            aria-describedby={
-              playerError ? 'approve-player-id-error' : undefined
-            }
+            placeholder="G..."
+            disabled={submitting}
           />
           <button
             type="button"
             onClick={handlePlayerSearch}
-            disabled={playerLoading}
-            className="bg-brand-green text-black font-semibold px-3 py-2 rounded-lg hover:opacity-90 transition disabled:opacity-50 text-sm"
+            disabled={playerLoading || !playerId.trim()}
+            className="px-4 py-2 rounded-md bg-brand-primary text-white text-sm font-medium disabled:opacity-50"
           >
-            {playerLoading ? '\u2026' : 'Look up'}
+            {playerLoading ? 'Loading\u2026' : 'Look up'}
           </button>
         </div>
         {playerError && (
-          <p
-            id="approve-player-id-error"
-            role="alert"
-            className="text-red-400 text-xs"
-          >
-            {playerError}
+          <p className="text-sm text-red-400 mt-1">{playerError}</p>
+        )}
+        {player && (
+          <p className="text-sm text-gray-400 mt-1">
+            {player.name ?? player.id}
           </p>
         )}
       </div>
 
-      {player && (
-        <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 text-sm text-gray-300 flex flex-col gap-1">
-          <p>
-            <span className="text-gray-400">Name:</span> {player.vitals.name}
-          </p>
-          <p>
-            <span className="text-gray-400">Level:</span>{' '}
-            {tLevels(`level${player.progressLevel}_label`)}
-          </p>
-          <p>
-            <span className="text-gray-400">Last milestone:</span>{' '}
-            {player.milestones.length > 0
-              ? player.milestones[player.milestones.length - 1].description
-              : 'None'}
-          </p>
-        </div>
-      )}
+      <div>
+        <label htmlFor="description" className="block text-sm text-gray-400 mb-1">
+          Description
+        </label>
+        <Textarea
+          id="description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          disabled={submitting}
+        />
+      </div>
 
-      <Textarea
-        id="approve-description"
-        label="Milestone Description"
-        className="min-h-[80px] resize-y"
-        placeholder="Describe the player's achievement"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        required
-      />
+      <div>
+        <label htmlFor="evidence-url" className="block text-sm text-gray-400 mb-1">
+          Evidence URL
+        </label>
+        <Input
+          id="evidence-url"
+          ref={evidenceUrlRef}
+          value={evidenceUrl}
+          onChange={(e) => handleUrlChange(e.target.value)}
+          placeholder="https://..."
+          disabled={submitting}
+        />
+        {urlError && <p className="text-sm text-red-400 mt-1">{urlError}</p>}
+      </div>
 
-      <Input
-        ref={evidenceUrlRef}
-        id="approve-evidence-url"
-        label="Evidence URL"
-        placeholder="https://example.com/evidence"
-        value={evidenceUrl}
-        onChange={(e) => handleUrlChange(e.target.value)}
-        required
-        error={urlError || undefined}
-      />
-
-      <TransactionStatus
-        status={txStatus}
-        txHash={txHash}
-        error={submitError}
-        onHide={() => setTxStatus(null)}
-      />
+      {txStatus && <TransactionStatus status={txStatus} hash={txHash} />}
 
       <button
         type="submit"
-        disabled={submitting || !!urlError}
-        aria-disabled={isPaused ? 'true' : undefined}
-        aria-describedby={isPaused ? 'paused-hint' : undefined}
-        onClick={(e) => {
-          if (isPaused) e.preventDefault();
-        }}
-        className="bg-brand-green text-black font-semibold py-2 rounded-lg hover:opacity-90 transition disabled:opacity-50"
+        disabled={submitting || !playerId.trim()}
+        className="px-4 py-2 rounded-md bg-brand-primary text-white font-medium disabled:opacity-50"
       >
         {submitLabel}
       </button>
-      {isPaused && (
-        <p id="paused-hint" className="text-xs text-gray-400 mt-1">
-          {tContractStatus('paused_hint')}
-        </p>
-      )}
     </form>
   );
 }

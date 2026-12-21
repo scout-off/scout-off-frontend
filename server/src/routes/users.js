@@ -1,35 +1,10 @@
 const express = require('express');
-const crypto = require('crypto');
 const userDataService = require('../userDataService');
+const { requireService } = require('../middleware/serviceAuth');
 
 const router = express.Router();
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Service-credential auth (issue #1352). Until the backend has its own user
- * auth, only the Next server may call these routes: it sends
- * `Authorization: Bearer $BACKEND_SERVICE_TOKEN` plus the wallet it has
- * already verified from the session cookie in `X-Wallet`.
- */
-function requireService(req, res, next) {
-  const expected = process.env.BACKEND_SERVICE_TOKEN;
-  if (!expected) {
-    return res.status(503).json({ error: 'Service auth is not configured' });
-  }
-  const given = (req.get('authorization') ?? '').replace(/^Bearer /, '');
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  const wallet = req.get('x-wallet');
-  if (!wallet) {
-    return res.status(400).json({ error: 'X-Wallet header is required' });
-  }
-  req.wallet = wallet;
-  next();
-}
 
 router.use(requireService);
 

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
 import EmptyState from '@/components/ui/EmptyState';
 import DataFreshnessBadge from '@/components/ui/DataFreshnessBadge';
@@ -21,6 +22,7 @@ export default function LeaderboardContent({
   entries: initialEntries,
   range: initialRange = 'all-time',
 }: LeaderboardContentProps) {
+  const t = useTranslations('validator_leaderboard');
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -41,8 +43,8 @@ export default function LeaderboardContent({
         <RangeSelector range={range} onChange={changeRange} />
         <div className="bg-brand-card border border-gray-800 rounded-xl p-6">
           <EmptyState
-            title="No validators yet"
-            description="Once validators are added to the contract, they'll appear here ranked by approvals."
+            title={t('empty_title')}
+            description={t('empty_description')}
           />
         </div>
       </>
@@ -56,21 +58,21 @@ export default function LeaderboardContent({
       <div className="bg-brand-card border border-gray-800 rounded-xl overflow-x-auto">
         <table className="w-full text-sm text-left">
           <caption className="sr-only">
-            Validators ranked by approval count
+            {t('table_caption')}
           </caption>
           <thead>
             <tr className="border-b border-gray-800 text-gray-400">
               <th scope="col" className="py-3 pl-6 pr-4 font-medium">
-                Rank
+                {t('column_rank')}
               </th>
               <th scope="col" className="py-3 pr-4 font-medium">
-                Validator
+                {t('column_validator')}
               </th>
               <th scope="col" className="py-3 pr-4 font-medium">
-                Approvals
+                {t('column_approvals')}
               </th>
               <th scope="col" className="py-3 pr-6 font-medium">
-                Reputation Score
+                {t('column_reputation_score')}
               </th>
             </tr>
           </thead>
@@ -101,7 +103,7 @@ export default function LeaderboardContent({
                 <td className="py-3 pr-6 text-gray-300">
                   {entry.approvalCount !== null
                     ? entry.approvalCount
-                    : 'Unavailable'}
+                    : t('unavailable')}
                 </td>
               </tr>
             ))}
@@ -112,7 +114,7 @@ export default function LeaderboardContent({
         href="/validator"
         className="self-start text-sm text-gray-400 hover:text-white transition"
       >
-        ← Back to Validator Dashboard
+        {t('back_to_dashboard')}
       </Link>
     </>
   );
@@ -125,20 +127,21 @@ function RangeSelector({
   range: ValidatorLeaderboardRange;
   onChange: (range: ValidatorLeaderboardRange) => void;
 }) {
+  const t = useTranslations('validator_leaderboard');
   return (
     <label className="flex items-center gap-3 self-start text-sm text-gray-300">
-      <span>Time range</span>
+      <span>{t('time_range_label')}</span>
       <select
-        aria-label="Leaderboard time range"
+        aria-label={t('time_range_aria_label')}
         value={range}
         onChange={(event) =>
           onChange(event.target.value as ValidatorLeaderboardRange)
         }
         className="rounded border border-gray-700 bg-brand-card px-3 py-2 text-white"
       >
-        <option value="week">This week</option>
-        <option value="month">This month</option>
-        <option value="all-time">All time</option>
+        <option value="week">{t('range_week')}</option>
+        <option value="month">{t('range_month')}</option>
+        <option value="all-time">{t('range_all_time')}</option>
       </select>
     </label>
   );

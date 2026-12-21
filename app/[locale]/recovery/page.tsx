@@ -128,7 +128,7 @@ export default function AccountRecoveryPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setMigrationError(data.error ?? 'Failed to submit migration request');
+        setMigrationError(data.error ?? t('errorSubmitMigration'));
         setMigrating(false);
         return;
       }
@@ -136,14 +136,12 @@ export default function AccountRecoveryPage() {
       setStep('migrate-pending');
     } catch (err) {
       setMigrationError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to submit migration request',
+        err instanceof Error ? err.message : t('errorSubmitMigration'),
       );
     } finally {
       setMigrating(false);
     }
-  }, [publicKey, primaryWallet]);
+  }, [publicKey, primaryWallet, t]);
 
   /** Cancel a pending migration request. */
   const handleCancelMigration = useCallback(async () => {
@@ -158,19 +156,19 @@ export default function AccountRecoveryPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setMigrationError(data.error ?? 'Failed to cancel migration');
+        setMigrationError(data.error ?? t('errorCancelMigration'));
         setMigrating(false);
         return;
       }
       handleReset();
     } catch (err) {
       setMigrationError(
-        err instanceof Error ? err.message : 'Failed to cancel migration',
+        err instanceof Error ? err.message : t('errorCancelMigration'),
       );
     } finally {
       setMigrating(false);
     }
-  }, [migrationRequest, handleReset]);
+  }, [migrationRequest, handleReset, t]);
 
   /** Execute the migration after the cooling-off period. */
   const handleExecuteMigration = useCallback(async () => {

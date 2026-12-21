@@ -41,7 +41,7 @@ export default function QRModal({ isOpen, onClose, url, title }: QRModalProps) {
           onClick={handleDownload}
           className="w-full bg-brand-green text-black font-semibold py-2 rounded-lg hover:opacity-90 transition text-sm"
         >
-          Download QR
+          {t('download_qr')}
         </button>
       </div>
     </Modal>
