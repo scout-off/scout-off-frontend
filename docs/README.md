@@ -15,6 +15,7 @@ Index of the project's documentation, grouped by audience. Standard community fi
 - [Disconnect state policy](disconnect-state-policy.md)
 - [Payment idempotency](payment-idempotency.md)
 - [PR bodies](pr-bodies/README.md)
+- [User event stream](user-event-stream.md) — live chat and notification updates over SSE
 
 ## Operators
 

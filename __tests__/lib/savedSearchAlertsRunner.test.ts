@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { runSavedSearchAlerts } from '@/lib/savedSearchAlertsRunner';
 import { SavedSearchAlertStore } from '@/lib/savedSearchAlertStore';
 import { SavedSearchStore } from '@/lib/savedSearchStore';
