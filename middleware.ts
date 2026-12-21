@@ -12,7 +12,7 @@ import { negotiateLocale } from '@/lib/negotiateLocale';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 // Edge-safe policy table (rateLimitPolicies itself imports the session store).
 import { POLICIES } from '@/lib/rateLimitPolicyRegistry';
-import { buildCsp } from '@/lib/csp';
+import { buildCsp, buildReportOnlyCsp } from '@/lib/csp';
 
 function getLocale(request: NextRequest): string {
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
@@ -94,6 +94,16 @@ export async function middleware(request: NextRequest) {
   // in the Edge runtime used by Next.js middleware.
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp({ nonce });
+  const reportOnlyCsp = buildReportOnlyCsp({ nonce });
+  const setCspHeaders = (response: NextResponse) => {
+    response.headers.set('Content-Security-Policy', csp);
+    if (reportOnlyCsp) {
+      response.headers.set(
+        'Content-Security-Policy-Report-Only',
+        reportOnlyCsp,
+      );
+    }
+  };
 
   if (pathname.startsWith('/api/admin/')) {
     // Normalise the pathname so dynamic segments (wallet addresses, UUIDs,
@@ -149,7 +159,7 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.next({
       request: { headers: requestHeaders },
     });
-    response.headers.set('Content-Security-Policy', csp);
+    setCspHeaders(response);
     return response;
   }
 
@@ -184,7 +194,7 @@ export async function middleware(request: NextRequest) {
     maxAge: LOCALE_COOKIE_MAX_AGE,
     sameSite: 'lax',
   });
-  response.headers.set('Content-Security-Policy', csp);
+  setCspHeaders(response);
   return response;
 }
 
