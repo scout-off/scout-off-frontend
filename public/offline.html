@@ -183,6 +183,11 @@
       };
 
       function getLang() {
+        /* The URL path wins: an offline navigation to /fr/... or /sw/...
+           must render in that locale regardless of stored preference. */
+        var seg = (window.location.pathname || '').split('/')[1] || '';
+        seg = seg.toLowerCase();
+        if (STRINGS[seg]) return seg;
         try {
           var stored = localStorage.getItem('offline-lang');
           if (stored && STRINGS[stored]) return stored;
@@ -198,6 +203,7 @@
           if (strings[key]) el.textContent = strings[key];
         });
         document.documentElement.setAttribute('lang', lang);
+        document.documentElement.setAttribute('dir', 'ltr');
         document.querySelectorAll('.lang-picker button').forEach(function (btn) {
           btn.setAttribute('aria-pressed', btn.getAttribute('data-lang') === lang ? 'true' : 'false');
         });
