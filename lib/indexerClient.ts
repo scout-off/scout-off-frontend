@@ -101,6 +101,12 @@ export interface ListPlayersParams {
   limit?: number;
   /** Only players created after this unix-seconds timestamp (saved-search "new since last viewed" badge). */
   createdAfter?: number;
+  /**
+   * Free-text name search (issue #1832). Ranked server-side by
+   * exact > prefix > token > fuzzy, accent-insensitive and typo-tolerant;
+   * combined with the filters above. Omit/empty = no name filter.
+   */
+  q?: string;
 }
 
 export interface ListPlayersResponse {
@@ -116,11 +122,26 @@ export interface ListPlayersResponse {
  * Fetches one page of scout-discovery players from the indexer — the
  * paginated replacement for an on-chain `filter_players` simulation, whose
  * unbounded Vec eventually exceeds Soroban's read limits (issue #1298).
+ *
+ * When `q` is supplied the indexer performs the ranked, accent-insensitive
+ * name search server-side (issue #1832); callers must not re-filter the
+ * returned page client-side.
  */
 export const listPlayers = (
   params: ListPlayersParams = {},
-): Promise<ListPlayersResponse> =>
-  indexerApi.get('/players', { params }).then((r) => r.data);
+): Promise<ListPlayersResponse> => {
+  const query: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    if (key === 'q') {
+      const trimmed = String(value).trim();
+      if (trimmed) query.q = trimmed;
+      continue;
+    }
+    query[key] = value as string | number;
+  }
+  return indexerApi.get('/players', { params: query }).then((r) => r.data);
+};
 
 /** GET /health — indexer liveness/ledger-lag snapshot (via the proxy). */
 export interface IndexerHealth {

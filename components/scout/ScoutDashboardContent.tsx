@@ -103,6 +103,8 @@ export default function ScoutDashboardContent() {
 
   // Issue #556: sort is kept in the `sort` query param so it survives a
   // refresh or shared link; sorting happens client-side over loaded results.
+  // Issue #1832: name matching/ranking is entirely server-side (indexer
+  // GET /players?q= via the proxy) — no client-side re-filtering of results.
   const sort = parsePlayerSort(searchParams.get('sort'));
   const players = useMemo(
     () => sortPlayers(unsortedPlayers, sort),
@@ -265,6 +267,36 @@ export default function ScoutDashboardContent() {
       savedSearches.save(name, filter);
     },
     [savedSearches],
+  );
+
+  // Issue #1832: both the name search panel and the structured filter form
+  // funnel into the same server-side search path. The name panel sends the
+  // query as the `q` parameter (accent-insensitive, typo-tolerant ranking
+  // happens in the indexer); the filter form sends its structured filters
+  // plus any active name query, so results are identical regardless of which
+  // entry point the scout used.
+  const handleNameSearchSubmit = useCallback(
+    (query: string) => {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        handleSearch({});
+        return;
+      }
+      handleSearch({ name: trimmed });
+    },
+    [handleSearch],
+  );
+
+  const handleFilterFormSearch = useCallback(
+    (filter: PlayerFilter) => {
+      const merged: PlayerFilter = { ...filter };
+      const activeName = nameQuery.trim();
+      if (activeName && !merged.name) {
+        merged.name = activeName;
+      }
+      handleSearch(merged);
+    },
+    [handleSearch, nameQuery],
   );
 
   if (!publicKey) return null;
@@ -445,6 +477,12 @@ export default function ScoutDashboardContent() {
             placeholder={t('name_search.placeholder')}
             value={nameQuery}
             onChange={(e) => setNameQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleNameSearchSubmit(nameQuery);
+              }
+            }}
             autoComplete="off"
             disabled={remainingSec !== null}
             aria-controls="search-results"
@@ -482,7 +520,7 @@ export default function ScoutDashboardContent() {
           data-testid="filter-form"
         >
           <PlayerFilterForm
-            onSearch={handleSearch}
+            onSearch={handleFilterFormSearch}
             resetKey={resetKey}
             onSaveSearch={handleSaveSearch}
             disabled={remainingSec !== null}

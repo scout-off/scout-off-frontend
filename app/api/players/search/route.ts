@@ -72,10 +72,13 @@ async function getPlayerSearch(req: NextRequest) {
   }
 
   try {
+    // Issue #1832: player search is consolidated into the indexer's
+    // GET /players?q= endpoint (normalized, accent-insensitive, ranked).
+    // This route stays a thin proxy so rate limiting and the 429 UX remain.
     const res = await withOutboundSpan(
       'backend.players.search',
       { dependency: 'backend', operation: 'players.search' },
-      () => backend.get('/players/search', { params: { name } }),
+      () => backend.get('/players', { params: { q: name } }),
     );
     return NextResponse.json(res.data);
   } catch (e: unknown) {
