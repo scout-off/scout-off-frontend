@@ -43,7 +43,7 @@ describe('buildExportPayload', () => {
   it('assembles the full payload from player + milestones', () => {
     const payload = buildExportPayload(PLAYER, MILESTONES);
 
-    expect(payload.schemaVersion).toBe(1);
+    expect(payload.schemaVersion).toBe(2);
     expect(payload.playerId).toBe('player-1');
     expect(payload.wallet).toBe('GPLAYERWALLET');
     expect(payload.vitals).toEqual({
@@ -104,6 +104,24 @@ describe('buildExportPayload', () => {
     expect(payload.milestones).toEqual([]);
   });
 
+  it('includes the player contact-access history in the export', () => {
+    const history = [
+      {
+        id: 1,
+        scoutWallet: 'GSCOUT',
+        scoutName: 'Alex Scout',
+        organisation: 'North Club',
+        timestamp: 1_700_000_000,
+        ledger: 123,
+        explorerUrl: 'https://stellar.expert/explorer/testnet/ledger/123',
+        threadId: null,
+      },
+    ];
+    expect(buildExportPayload(PLAYER, [], history).contactAccessHistory).toEqual(
+      history,
+    );
+  });
+
   it('falls back to the default Pinata gateway when the env var is unset', () => {
     const original = process.env.NEXT_PUBLIC_IPFS_GATEWAY;
     delete process.env.NEXT_PUBLIC_IPFS_GATEWAY;
@@ -119,7 +137,7 @@ describe('buildExportPayload', () => {
 
 describe('downloadExportPayload', () => {
   const PAYLOAD: DataExportPayload = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: '2024-03-07T00:00:00.000Z',
     playerId: 'player-1',
     wallet: 'GPLAYERWALLET',
@@ -135,6 +153,7 @@ describe('downloadExportPayload', () => {
     ipfsHash: 'QmHighlightReel',
     ipfsUrl: 'https://gateway.pinata.cloud/ipfs/QmHighlightReel',
     milestones: [],
+    contactAccessHistory: [],
   };
 
   let createObjectURL: jest.Mock;

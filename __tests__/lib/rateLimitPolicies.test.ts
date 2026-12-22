@@ -14,6 +14,7 @@ const policy: RateLimitPolicy = {
   limit: 3,
   windowMs: 10_000,
   message: 'Slow down.',
+  onStoreUnavailable: 'fail-open',
 };
 
 function makeReq(ip = '203.0.113.7'): NextRequest {
@@ -86,5 +87,10 @@ describe('POLICIES registry', () => {
     expect(p.limit).toBeGreaterThan(0);
     expect(p.windowMs).toBeGreaterThanOrEqual(1000);
     expect(p.message.trim()).not.toBe('');
+    expect([
+      'fail-open',
+      'fail-closed',
+      'degrade',
+    ]).toContain(p.onStoreUnavailable);
   });
 });

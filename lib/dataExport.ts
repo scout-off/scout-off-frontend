@@ -16,10 +16,11 @@
 
 import type { Player, Milestone } from '@/types';
 import { downloadBlob } from './download';
+import type { ContactAccessLogEvent } from './contactAccessLog';
 
 export interface DataExportPayload {
   /** Schema version — bump when adding/removing fields. */
-  schemaVersion: 1;
+  schemaVersion: 2;
   /** ISO 8601 timestamp of when this export was generated. */
   exportedAt: string;
   /** The player's identifier on the platform. */
@@ -55,6 +56,8 @@ export interface DataExportPayload {
     /** Unix timestamp (seconds) when the milestone was approved. */
     timestamp: number;
   }>;
+  /** Scouts who unlocked contact details, with public event references. */
+  contactAccessHistory: ContactAccessLogEvent[];
 }
 
 function resolveIpfsUrl(cid: string): string | null {
@@ -74,9 +77,10 @@ function resolveIpfsUrl(cid: string): string | null {
 export function buildExportPayload(
   player: Player,
   milestones: Milestone[],
+  contactAccessHistory: ContactAccessLogEvent[] = [],
 ): DataExportPayload {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     playerId: player.id,
     wallet: player.wallet,
@@ -99,6 +103,7 @@ export function buildExportPayload(
       validator: m.validator,
       timestamp: m.timestamp,
     })),
+    contactAccessHistory,
   };
 }
 

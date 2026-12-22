@@ -3,6 +3,7 @@ import { requireAdminWallet } from '@/lib/adminAuth';
 import { getSessionWallet } from '@/lib/session';
 import { privateJson } from '@/lib/httpResponses';
 import { runDependencyChecks, type DependencyCheck } from '@/lib/healthChecks';
+import { getRateLimitHealthSnapshot } from '@/lib/rateLimit';
 
 // Proxies the indexer's and backend API's own /health endpoints server-side
 // (see packages/indexer/src/server.ts's handleHealth, server/src/app.js's
@@ -59,6 +60,7 @@ export interface AggregateHealthResponse {
   backend: SubsystemHealth;
   /** Per-dependency results keyed by name (redis, pinata, sessionStore, …). */
   checks: Record<string, DependencyCheck>;
+  rateLimiting: ReturnType<typeof getRateLimitHealthSnapshot>;
   checkedAt: number;
 }
 
@@ -127,6 +129,7 @@ export async function GET(req: NextRequest) {
     indexer,
     backend,
     checks,
+    rateLimiting: getRateLimitHealthSnapshot(),
     checkedAt: Date.now(),
   };
 

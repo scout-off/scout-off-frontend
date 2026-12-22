@@ -6,6 +6,7 @@ import { hasPaidForContact } from '@/lib/contactAccess';
 import { isValidStellarAddress, normalizeStellarAddress } from '@/lib/stellar';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
+import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import type { ContactDetails } from '@/types';
 
 export const runtime = 'nodejs';
@@ -33,6 +34,9 @@ export async function GET(
   req: NextRequest,
   props: { params: Promise<{ playerId: string }> },
 ) {
+  const limited = await applyRateLimit(req, POLICIES.contactRelease);
+  if (limited) return limited;
+
   const params = await props.params;
   const scoutWallet = getSessionWallet(req);
   if (!scoutWallet) {

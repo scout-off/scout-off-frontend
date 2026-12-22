@@ -70,20 +70,31 @@ export async function middleware(request: NextRequest) {
     const policy = getAdminPolicy(routeTemplate);
     const result = await checkRateLimit(
       `admin-api:${routeTemplate}:${getClientIp(request)}`,
-      { limit: policy.limit, windowMs: policy.windowMs },
+      {
+        limit: policy.limit,
+        windowMs: policy.windowMs,
+        onStoreUnavailable: policy.onStoreUnavailable,
+      },
     );
 
     if (result.limited) {
+      const unavailable = result.unavailable === true;
       return NextResponse.json(
+        unavailable
+          ? {
+              code: 'RATE_LIMIT_UNAVAILABLE',
+              error: 'Rate limiting is temporarily unavailable.',
+              retryAfterSec: result.retryAfterSec ?? 5,
+            }
+          : {
+              type: 'about:blank',
+              title: 'Too Many Requests',
+              status: 429,
+              detail:
+                'Admin request rate limit exceeded. Please try again shortly.',
+            },
         {
-          type: 'about:blank',
-          title: 'Too Many Requests',
-          status: 429,
-          detail:
-            'Admin request rate limit exceeded. Please try again shortly.',
-        },
-        {
-          status: 429,
+          status: unavailable ? 503 : 429,
           headers: {
             'Content-Type': 'application/problem+json',
             'Retry-After': String(result.retryAfterSec ?? 60),

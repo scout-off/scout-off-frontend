@@ -51,6 +51,27 @@ export function getOrCreateRequestId(request: Request): string {
   return request.headers.get(REQUEST_ID_HEADER) || randomUUID();
 }
 
+/**
+ * Emits a structured error outside a request lifecycle (startup checks,
+ * background workers and shared infrastructure). It deliberately uses the
+ * same JSON shape and console sink as request-scoped logs.
+ */
+export function logStructuredError(
+  route: string,
+  message: string,
+  fields?: LogFields,
+): void {
+  emit(
+    'error',
+    'background',
+    'background',
+    'background',
+    route,
+    message,
+    fields,
+  );
+}
+
 export interface RequestLogger {
   requestId: string;
   /** W3C trace id shared across the whole distributed call tree. */

@@ -26,3 +26,5 @@ export function ExternalLink({ href, children, className }: ExternalLinkProps) {
     </a>
   );
 }
+
+export default ExternalLink;

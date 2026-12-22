@@ -657,15 +657,30 @@
     {
       "name": "CV_SIGNING_PUBLIC_KEY",
       "requiredIn": [],
-      "usedBy": ["lib/cvSigning.ts"],
-      "description": "Optional. See .env.example and lib/cvSigning.ts."
+      "secret": false,
+      "usedBy": ["lib/cvSigning.ts", "lib/verifiableCredentials.ts"],
+      "description": "Optional Ed25519 public key for the active credential signing key. May be derived from CV_SIGNING_SECRET."
     },
     {
       "name": "CV_SIGNING_SECRET",
-      "requiredIn": [],
+      "requiredIn": ["production"],
       "secret": true,
-      "usedBy": ["lib/cvSigning.ts"],
-      "description": "Optional. See .env.example and lib/cvSigning.ts."
+      "usedBy": ["lib/cvSigning.ts", "lib/verifiableCredentials.ts"],
+      "description": "Server-only PKCS#8 Ed25519 private key used to sign CV and W3C milestone credentials."
+    },
+    {
+      "name": "CV_SIGNING_KEY_ID",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/verifiableCredentials.ts"],
+      "description": "Optional stable DID verification-method key identifier. Defaults to a deterministic identifier derived from the active public key."
+    },
+    {
+      "name": "CV_SIGNING_PUBLIC_KEYS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/verifiableCredentials.ts"],
+      "description": "Optional JSON array of historical Ed25519 public keys (id and publicKey), retained in the DID document for verification across key rotations."
     },
     {
       "name": "DEFAULT_REFRESH_TTL_SEC",

@@ -55,6 +55,7 @@ export const ApiErrorCode = {
   UPLOAD_VERIFICATION_FAILED: 'UPLOAD_VERIFICATION_FAILED',
 
   // ── Server ────────────────────────────────────────────────────────────────
+  RATE_LIMIT_STORE_UNAVAILABLE: 'RATE_LIMIT_STORE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   UNKNOWN: 'UNKNOWN',
 } as const;

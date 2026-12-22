@@ -18,6 +18,8 @@ import type { RateLimitOptions } from './rateLimit';
 export type RateLimitIdentity = 'ip' | 'wallet' | 'ip+wallet';
 
 export interface RateLimitPolicy extends RateLimitOptions {
+  /** Required per-policy behavior when Redis is missing or unavailable. */
+  onStoreUnavailable: 'fail-open' | 'fail-closed' | 'degrade';
   /** Used as the first segment of the Redis/in-memory key: `<slug>:<ip>`. */
   slug: string;
   /**
@@ -47,7 +49,7 @@ export const POLICIES = {
    *  wallet enumeration, so we still limit it. */
   authSep10: {
     slug: 'auth-sep10',
-    onStoreError: 'local',
+    onStoreUnavailable: 'fail-closed',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many authentication requests. Please try again shortly.',
@@ -57,7 +59,7 @@ export const POLICIES = {
    *  legitimate; a burst signals a loop or abuse. */
   authRefresh: {
     slug: 'auth-refresh',
-    onStoreError: 'local',
+    onStoreUnavailable: 'fail-closed',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many session refresh requests.',
@@ -67,7 +69,7 @@ export const POLICIES = {
   /** Logout-all terminates every active session — should be rare. */
   authLogoutAll: {
     slug: 'auth-logout-all',
-    onStoreError: 'local',
+    onStoreUnavailable: 'fail-closed',
     limit: 5,
     windowMs: 60_000,
     message: 'Too many logout requests. Please wait before trying again.',
@@ -77,6 +79,7 @@ export const POLICIES = {
   /** Session listing / revocation endpoints. */
   authSessions: {
     slug: 'auth-sessions',
+    onStoreUnavailable: 'fail-closed',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many session requests. Please slow down.',
@@ -89,6 +92,7 @@ export const POLICIES = {
    *  is a UX hint, not a security boundary; this is the real limit. */
   playersSearch: {
     slug: 'players-search',
+    onStoreUnavailable: 'fail-open',
     limit: 20,
     windowMs: 10_000,
     message: 'Too many search requests. Please slow down.',
@@ -99,9 +103,32 @@ export const POLICIES = {
   /** CV signing involves multiple async Soroban lookups per request. */
   cvSign: {
     slug: 'cv-sign',
+    onStoreUnavailable: 'fail-closed',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many CV export requests. Please try again shortly.',
+  },
+  cvVc: {
+    slug: 'cv-vc',
+    onStoreUnavailable: 'fail-closed',
+    limit: 5,
+    windowMs: 60_000,
+    message: 'Too many credential export requests. Please try again shortly.',
+    identity: 'ip+wallet',
+  },
+  cvVcVerify: {
+    slug: 'cv-vc-verify',
+    onStoreUnavailable: 'fail-closed',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many credential verification requests. Please slow down.',
+  },
+  cvVcStatus: {
+    slug: 'cv-vc-status',
+    onStoreUnavailable: 'fail-closed',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many credential status requests. Please slow down.',
   },
 
   // ── IPFS uploads ────────────────────────────────────────────────────────────
@@ -109,6 +136,7 @@ export const POLICIES = {
   /** Upload initiation — limit storage abuse. */
   ipfsUploadInit: {
     slug: 'ipfs-upload-init',
+    onStoreUnavailable: 'degrade',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many upload requests. Please try again shortly.',
@@ -117,6 +145,7 @@ export const POLICIES = {
   /** Chunk upload — inherits same limits, keyed separately. */
   ipfsUploadChunk: {
     slug: 'ipfs-upload-chunk',
+    onStoreUnavailable: 'degrade',
     limit: 200,
     windowMs: 60_000,
     message: 'Upload rate limit exceeded. Please slow down.',
@@ -125,6 +154,7 @@ export const POLICIES = {
   /** Legacy single-request upload endpoint. */
   ipfsUpload: {
     slug: 'ipfs-upload',
+    onStoreUnavailable: 'degrade',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many upload requests. Please try again shortly.',
@@ -133,6 +163,7 @@ export const POLICIES = {
   /** Superseded-IPFS listing — read-heavy, cheap to abuse. */
   ipfsSuperseded: {
     slug: 'ipfs-superseded',
+    onStoreUnavailable: 'fail-open',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many superseded-IPFS requests. Please slow down.',
@@ -143,6 +174,7 @@ export const POLICIES = {
   /** Media abuse reports — prevent report spam. */
   mediaReport: {
     slug: 'media-report',
+    onStoreUnavailable: 'degrade',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many media reports. Please wait before reporting again.',
@@ -151,6 +183,7 @@ export const POLICIES = {
   /** Media denylist mutations — admin-adjacent, keep tight. */
   mediaDenylist: {
     slug: 'media-denylist',
+    onStoreUnavailable: 'fail-closed',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many denylist requests. Please slow down.',
@@ -162,6 +195,7 @@ export const POLICIES = {
   /** CSP violation reports are browser-generated but can be spoofed at volume. */
   cspReport: {
     slug: 'csp-report',
+    onStoreUnavailable: 'fail-open',
     limit: 30,
     windowMs: 60_000,
     message: 'CSP report rate limit exceeded.',
@@ -172,17 +206,25 @@ export const POLICIES = {
   /** Contact details release — involves on-chain verification per call. */
   contactRelease: {
     slug: 'contact-release',
-    onStoreError: 'local',
+    onStoreUnavailable: 'fail-closed',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many contact requests. Please try again shortly.',
+    identity: 'ip+wallet',
+  },
+  contactAccessLog: {
+    slug: 'contact-access-log',
+    onStoreUnavailable: 'fail-closed',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many contact history requests. Please slow down.',
     identity: 'ip+wallet',
   },
 
   /** Contact vault upload (encrypted contact details). */
   contactVaultUpload: {
     slug: 'contact-vault',
-    onStoreError: 'local',
+    onStoreUnavailable: 'fail-closed',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many vault upload requests. Please try again shortly.',
@@ -194,6 +236,7 @@ export const POLICIES = {
   /** Creating a dispute touches the DB and may trigger notifications. */
   disputeCreate: {
     slug: 'dispute-create',
+    onStoreUnavailable: 'fail-closed',
     limit: 5,
     windowMs: 60_000,
     message:
@@ -204,6 +247,7 @@ export const POLICIES = {
   /** Adding evidence to an existing dispute. */
   disputeEvidence: {
     slug: 'dispute-evidence',
+    onStoreUnavailable: 'degrade',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many evidence uploads. Please slow down.',
@@ -213,6 +257,7 @@ export const POLICIES = {
   /** Deciding a dispute — admin action, keep tight. */
   disputeDecide: {
     slug: 'dispute-decide',
+    onStoreUnavailable: 'fail-closed',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many dispute decisions. Please slow down.',
@@ -224,6 +269,7 @@ export const POLICIES = {
   /** Preference updates are low-frequency; a burst signals a bug or abuse. */
   notificationPreferences: {
     slug: 'notification-prefs',
+    onStoreUnavailable: 'degrade',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many preference updates. Please slow down.',
@@ -235,6 +281,7 @@ export const POLICIES = {
   /** Migration request kicks off an async pipeline — expensive per call. */
   migrationRequest: {
     slug: 'migration-request',
+    onStoreUnavailable: 'fail-closed',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many migration requests. Please wait before retrying.',
@@ -245,6 +292,7 @@ export const POLICIES = {
   /** Data export can generate large archives. */
   dataExport: {
     slug: 'data-export',
+    onStoreUnavailable: 'degrade',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many export requests. Please wait before requesting again.',
@@ -254,6 +302,7 @@ export const POLICIES = {
   /** Data deletion requests. */
   dataDeletion: {
     slug: 'data-deletion',
+    onStoreUnavailable: 'fail-closed',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many deletion requests. Please wait before retrying.',
@@ -264,6 +313,7 @@ export const POLICIES = {
 
   watchlist: {
     slug: 'watchlist',
+    onStoreUnavailable: 'degrade',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many watchlist requests. Please slow down.',
@@ -272,6 +322,7 @@ export const POLICIES = {
 
   savedSearches: {
     slug: 'saved-searches',
+    onStoreUnavailable: 'degrade',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many saved-search requests. Please slow down.',
@@ -280,6 +331,7 @@ export const POLICIES = {
 
   recentlyViewed: {
     slug: 'recently-viewed',
+    onStoreUnavailable: 'degrade',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many recently-viewed requests. Please slow down.',
@@ -291,6 +343,7 @@ export const POLICIES = {
   /** Endorsements are signed and persisted — limit spam. */
   milestoneEndorsement: {
     slug: 'milestone-endorsement',
+    onStoreUnavailable: 'fail-closed',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many endorsement requests. Please slow down.',
@@ -302,6 +355,7 @@ export const POLICIES = {
   /** Indexer stream is long-lived but reconnects can be abused. */
   indexerStream: {
     slug: 'indexer-stream',
+    onStoreUnavailable: 'fail-open',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many indexer stream requests. Please slow down.',
@@ -311,6 +365,7 @@ export const POLICIES = {
 
   uploadTracking: {
     slug: 'upload-tracking',
+    onStoreUnavailable: 'degrade',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many upload tracking requests. Please slow down.',
@@ -326,6 +381,7 @@ export const POLICIES = {
    */
   adminDefault: {
     slug: 'admin-default',
+    onStoreUnavailable: 'fail-closed',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many admin requests. Please slow down.',
@@ -335,6 +391,7 @@ export const POLICIES = {
   /** Reconcile and fraud-evaluation are expensive — 3/min. */
   adminReconcile: {
     slug: 'admin-reconcile',
+    onStoreUnavailable: 'fail-closed',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many reconcile requests. Please wait before retrying.',
@@ -343,6 +400,7 @@ export const POLICIES = {
 
   adminFraudEvaluation: {
     slug: 'admin-fraud-evaluation',
+    onStoreUnavailable: 'fail-closed',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many fraud-evaluation requests. Please wait before retrying.',

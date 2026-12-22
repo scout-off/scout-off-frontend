@@ -1,6 +1,30 @@
-import { Redis } from '@upstash/redis';
+import { Redis } from '@upstash/redis/cloudflare';
 import type { NextRequest } from 'next/server';
-import { hashIdentifier } from './logHash';
+
+function hashIdentifier(subject: string): string {
+  let hash = 0;
+  const value = subject.trim().toLowerCase();
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return `h_${hash.toString(16).padStart(8, '0')}`;
+}
+
+function logStructuredError(
+  route: string,
+  message: string,
+  fields?: Record<string, unknown>,
+) {
+  globalThis.console?.error(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      route,
+      message,
+      ...fields,
+    }),
+  );
+}
 
 /**
  * Shared rate limiter used by API routes that need per-IP throttling.
@@ -44,6 +68,9 @@ export interface RateLimitOptions {
    * - `'local'`: fall back to a process-local in-memory limiter with the
    *   same key and limits (per-instance, but still protective).
    */
+  /** Policy for Redis outages (including missing production configuration). */
+  onStoreUnavailable?: 'fail-open' | 'fail-closed' | 'degrade';
+  /** @deprecated Use onStoreUnavailable. Kept for older direct callers. */
   onStoreError?: 'allow' | 'deny' | 'local';
 }
 
@@ -51,6 +78,8 @@ export interface RateLimitResult {
   limited: boolean;
   /** Only set when `limited` is true. Seconds until the caller may retry. */
   retryAfterSec?: number;
+  /** True when a fail-closed policy rejected the request because Redis is unavailable. */
+  unavailable?: boolean;
 }
 
 interface FixedIncrementResult {
@@ -168,6 +197,12 @@ class InMemoryStore implements RateLimitStore {
   }
 }
 
+class UnavailableStore implements RateLimitStore {
+  async increment(): Promise<FixedIncrementResult> {
+    throw new Error('shared rate-limit store is not configured');
+  }
+}
+
 // ── Redis store (production / shared across instances) ─────────────────────
 
 // Lua script for atomic sliding-window increment.
@@ -281,26 +316,19 @@ function buildStore(): RateLimitStore {
   // NODE_ENV !== 'production' — where a single process is the only
   // "instance" anyway, so an in-memory Map is fully authoritative.
   //
-  // In production this in-memory fallback is NOT globally authoritative.
-  // We intentionally do NOT fail closed — an outage of the rate limiter
-  // shouldn't take down the whole route. Instead we log loudly (once, not
-  // per-request) so the misconfiguration is visible in production logs.
-  if (process.env.NODE_ENV === 'production' && !warnedMissingRedisInProd) {
-    warnedMissingRedisInProd = true;
-    console.error(
-      JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level: 'error',
-        route: 'rateLimit',
-        message:
-          'UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN are not set in ' +
-          'production. Falling back to an in-memory, per-instance rate limiter. This is ' +
-          'NOT globally authoritative: under concurrent traffic spread across N warm ' +
-          'serverless instances, the effective limit is approximately `limit * N`, not ' +
-          '`limit`. Configure Upstash Redis (see .env.example) to restore a shared, ' +
-          'globally-enforced rate limit.',
-      }),
-    );
+  // Production policies decide whether to reject, allow, or degrade. Do not
+  // silently select process-local memory here: callers need to know Redis is
+  // absent before they apply their policy.
+  if (process.env.NODE_ENV === 'production') {
+    if (!warnedMissingRedisInProd) {
+      warnedMissingRedisInProd = true;
+      logStructuredError(
+        'rateLimit',
+        'Redis rate-limit store is not configured in production',
+        { code: 'RATE_LIMIT_STORE_NOT_CONFIGURED' },
+      );
+    }
+    return new UnavailableStore();
   }
 
   return new InMemoryStore();
@@ -341,6 +369,8 @@ export const BREAKER_OPEN_MS = 10_000;
 export const STORE_ERROR_LOG_INTERVAL_MS = 60_000;
 /** `retryAfterSec` returned by `onStoreError: 'deny'`. */
 export const DENY_RETRY_AFTER_SEC = 5;
+/** Redis calls exceeding this bound count as a store failure. */
+export const STORE_TIMEOUT_MS = 1500;
 
 let consecutiveFailures = 0;
 let breakerOpenUntil = 0;
@@ -362,17 +392,31 @@ function recordStoreError(err: unknown) {
   const now = Date.now();
   if (now - lastStoreErrorLogAt >= STORE_ERROR_LOG_INTERVAL_MS) {
     lastStoreErrorLogAt = now;
-    console.error(
-      JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level: 'error',
-        route: 'rateLimit',
-        message: 'store.increment failed',
-        rateLimitStoreErrorsTotal: storeErrorCount,
-        error: err instanceof Error ? err.message : String(err),
-      }),
-    );
+    logStructuredError('rateLimit', 'Shared rate-limit store request failed', {
+      code: 'RATE_LIMIT_STORE_FAILURE',
+      rateLimitStoreErrorsTotal: storeErrorCount,
+      errorName: err instanceof Error ? err.name : 'UnknownError',
+    });
   }
+}
+
+export function getRateLimitHealthSnapshot() {
+  const configured = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN,
+  );
+  const circuitOpen = Date.now() < breakerOpenUntil;
+  return {
+    status: !configured
+      ? process.env.NODE_ENV === 'production'
+        ? 'unavailable'
+        : 'not_configured'
+      : circuitOpen
+        ? 'degraded'
+        : 'configured',
+    configured,
+    circuitOpen,
+    consecutiveFailures: consecutiveFailures,
+  } as const;
 }
 
 /** Test-only: resets breaker, failure counters and the local fallback store. */
@@ -411,15 +455,43 @@ export async function checkRateLimit(
     if (Date.now() < breakerOpenUntil) {
       throw new Error('rate-limit store circuit breaker open');
     }
-    ({ count, ttlMs } = await store.increment(key, opts.windowMs));
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      ({ count, ttlMs } = await Promise.race([
+        store.increment(key, opts.windowMs),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error('rate-limit store request timed out')),
+            STORE_TIMEOUT_MS,
+          );
+        }),
+      ]));
+    } finally {
+      clearTimeout(timeout);
+    }
     consecutiveFailures = 0;
   } catch (err) {
-    if (Date.now() >= breakerOpenUntil) recordStoreError(err);
-    const mode = opts.onStoreError ?? 'allow';
-    if (mode === 'deny') {
-      return { limited: true, retryAfterSec: DENY_RETRY_AFTER_SEC };
+    if (
+      !(store instanceof UnavailableStore) &&
+      Date.now() >= breakerOpenUntil
+    ) {
+      recordStoreError(err);
     }
-    if (mode === 'allow' || store instanceof InMemoryStore) {
+    const mode =
+      opts.onStoreUnavailable ??
+      (opts.onStoreError === 'deny'
+        ? 'fail-closed'
+        : opts.onStoreError === 'local'
+          ? 'degrade'
+          : 'fail-open');
+    if (mode === 'fail-closed') {
+      return {
+        limited: true,
+        retryAfterSec: DENY_RETRY_AFTER_SEC,
+        unavailable: true,
+      };
+    }
+    if (mode === 'fail-open') {
       return { limited: false };
     }
     ({ count, ttlMs } = await getLocalFallbackStore().increment(
@@ -430,7 +502,7 @@ export async function checkRateLimit(
 
   if (count > opts.limit) {
     // Never log the raw key: it embeds the client IP or wallet address.
-    console.warn(
+    globalThis.console?.warn(
       JSON.stringify({
         timestamp: new Date().toISOString(),
         level: 'warn',
