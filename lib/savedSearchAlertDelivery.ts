@@ -12,6 +12,7 @@ import {
   type SavedSearchAlert,
 } from './savedSearchAlertStore';
 import type { SavedSearchAlertPreferences } from './notificationPreferencesStore';
+import { publishUserEvent } from './userEventBus';
 
 /** Default per-scout daily cap on web-push notifications. */
 export const WEB_PUSH_DAILY_CAP = 5;
@@ -55,6 +56,18 @@ export const inAppAlertChannel: SavedSearchAlertChannel = {
       digest,
     );
     return { delivered: alerts.length, skipped: 0, failed: 0 };
+  },
+};
+
+/**
+ * Tells connected clients to reload their alerts (issue #1816). Must run after
+ * the in-app channel, which is what makes the alerts visible.
+ */
+export const streamAlertChannel: SavedSearchAlertChannel = {
+  name: 'stream',
+  async deliver(_alerts, ctx) {
+    await publishUserEvent(ctx.wallet, 'notification', { kind: 'alerts' });
+    return { delivered: 0, skipped: 0, failed: 0 };
   },
 };
 
@@ -210,4 +223,5 @@ export function createWebPushAlertChannel(deps: {
 
 export const SAVED_SEARCH_ALERT_CHANNELS: SavedSearchAlertChannel[] = [
   inAppAlertChannel,
+  streamAlertChannel,
 ];
