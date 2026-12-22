@@ -297,6 +297,9 @@ interface PushPayload {
   messageKey?: string;
   params?: Record<string, unknown>;
   url?: unknown;
+  /** Saved-search match payload (issue #1815): opaque ids/counts only. */
+  searchId?: unknown;
+  count?: unknown;
 }
 
 const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
@@ -318,6 +321,51 @@ const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
   },
 };
 
+/**
+ * Localized strings for `saved_search_match` pushes (issue #1815), keyed by
+ * locale prefix. The body only ever interpolates the match count and the
+ * search name — never player names or wallet addresses.
+ */
+const SAVED_SEARCH_MATCH_MESSAGES: Record<
+  string,
+  { title: string; body: string }
+> = {
+  en: {
+    title: 'New saved-search matches',
+    body: '{count} new match(es) for “{search}”.',
+  },
+  es: {
+    title: 'Nuevas coincidencias guardadas',
+    body: '{count} nueva(s) coincidencia(s) para “{search}”.',
+  },
+  fr: {
+    title: 'Nouvelles correspondances enregistrées',
+    body: '{count} nouvelle(s) correspondance(s) pour « {search} ».',
+  },
+  pt: {
+    title: 'Novas correspondências salvas',
+    body: '{count} nova(s) correspondência(s) para “{search}”.',
+  },
+  de: {
+    title: 'Neue Treffer für gespeicherte Suche',
+    body: '{count} neue(r) Treffer für „{search}“.',
+  },
+  ar: {
+    title: 'نتائج جديدة للبحث المحفوظ',
+    body: '{count} نتيجة جديدة لـ «{search}».',
+  },
+  zh: {
+    title: '新的已保存搜索匹配',
+    body: '“{search}”有 {count} 个新匹配。',
+  },
+  ja: {
+    title: '保存した検索の新しい一致',
+    body: '「{search}」に {count} 件の新しい一致があります。',
+  },
+};
+
+const DEFAULT_SAVED_SEARCH_MATCH = SAVED_SEARCH_MATCH_MESSAGES.en;
+
 function interpolate(
   template: string,
   params: Record<string, unknown> | undefined,
@@ -328,7 +376,37 @@ function interpolate(
   );
 }
 
+/** Extracts the locale prefix from a path such as `/fr/scout?...`. */
+function localeFromUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return 'en';
+  const match = /^\/([a-zA-Z]{2})(?:\/|$)/.exec(raw.trim());
+  return match ? match[1].toLowerCase() : 'en';
+}
+
+function localizeSavedSearchMatch(
+  payload: PushPayload,
+): { title: string; body: string } {
+  const locale = localeFromUrl(payload.url);
+  const entry =
+    SAVED_SEARCH_MATCH_MESSAGES[locale] ?? DEFAULT_SAVED_SEARCH_MATCH;
+  const count =
+    typeof payload.count === 'number' && Number.isFinite(payload.count)
+      ? Math.max(0, Math.floor(payload.count))
+      : 0;
+  const search =
+    typeof payload.params?.search === 'string' && payload.params.search.trim()
+      ? payload.params.search.trim()
+      : 'saved search';
+  return {
+    title: entry.title,
+    body: interpolate(entry.body, { count, search }),
+  };
+}
+
 function localizePush(payload: PushPayload): { title: string; body: string } {
+  if (payload.type === 'saved_search_match') {
+    return localizeSavedSearchMatch(payload);
+  }
   const entry = payload.messageKey ? PUSH_MESSAGES[payload.messageKey] : null;
   if (!entry) return { title: 'Player Scout', body: '' };
   return { title: entry.title, body: interpolate(entry.body, payload.params) };
@@ -364,7 +442,13 @@ export function buildPushNotification(
   payload: PushPayload,
 ): { title: string; options: NotificationOptions } {
   const localized = localizePush(payload);
-  const tag = payload.tag || payload.type || 'push';
+  // Saved-search pushes are deduped per search so a burst of matches in one
+  // cron run collapses into a single notification (issue #1815).
+  const tag =
+    payload.tag ||
+    (payload.type === 'saved_search_match' && payload.searchId != null
+      ? `saved_search_match:${String(payload.searchId)}`
+      : payload.type || 'push');
   const url = normalizePushUrl(payload.url, self.location.origin);
   return {
     title: localized.title,
@@ -460,6 +544,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  // The payload `url` (e.g. `/<locale>/scout?savedSearch=<id>` for a
+  // saved_search_match push) is normalized to a same-origin path by
+  // handleNotificationClick, which focuses an existing tab on that
+  // pathname+search or opens/navigates to it.
   const rawUrl = event.notification.data?.url;
   event.waitUntil(
     handleNotificationClick(

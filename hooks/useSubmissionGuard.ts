@@ -34,6 +34,18 @@ export function useSubmissionGuard<T>() {
   const inFlightRef = useRef<{ key: string; promise: Promise<T> } | null>(null);
   const lastCompletedRef = useRef<{ key: string; result: T } | null>(null);
 
+  // Fee-bump (issue #1820) state. A stuck submission keeps its original inner
+  // transaction hash as the idempotency anchor: a fee-bump wraps the same
+  // inner tx, so the inner hash never changes and the original can never be
+  // applied twice. Only one bump attempt may be in flight at a time, and a
+  // bump attempt can be cancelled if the original confirms first.
+  const bumpInFlightRef = useRef<{
+    innerHash: string;
+    promise: Promise<T>;
+    cancelled: boolean;
+  } | null>(null);
+  const bumpCompletedRef = useRef<{ innerHash: string; result: T } | null>(null);
+
   const submit = useCallback(
     (
       action: (idempotencyKey: string) => Promise<T>,
@@ -66,5 +78,81 @@ export function useSubmissionGuard<T>() {
     [],
   );
 
-  return submit;
+  /**
+   * Re-submit a stuck transaction as a fee-bump. `innerHash` is the hash of
+   * the original inner transaction and acts as the idempotency anchor:
+   *
+   *  - If a bump for this inner hash already completed, its result is
+   *    returned instead of submitting again.
+   *  - If a bump for this inner hash is already in flight, the same promise
+   *    is returned (no second fee-bump submission).
+   *  - If a bump for a *different* inner hash is in flight, the call is
+   *    rejected so two bumps can never race.
+   *  - If the attempt was cancelled (e.g. the original confirmed first), the
+   *    action is not invoked and the returned promise rejects.
+   */
+  const submitFeeBump = useCallback(
+    (
+      innerHash: string,
+      action: (idempotencyKey: string) => Promise<T>,
+    ): Promise<T> => {
+      const completed = bumpCompletedRef.current;
+      if (completed && completed.innerHash === innerHash) {
+        return Promise.resolve(completed.result);
+      }
+
+      const inFlight = bumpInFlightRef.current;
+      if (inFlight) {
+        if (inFlight.innerHash === innerHash) {
+          return inFlight.promise;
+        }
+        return Promise.reject(
+          new Error('A fee-bump submission is already in flight for another transaction'),
+        );
+      }
+
+      const entry = {
+        innerHash,
+        cancelled: false,
+        promise: Promise.resolve() as unknown as Promise<T>,
+      };
+
+      const promise = action(innerHash)
+        .then((result) => {
+          if (entry.cancelled) {
+            throw new Error('Fee-bump submission was cancelled');
+          }
+          bumpCompletedRef.current = { innerHash, result };
+          return result;
+        })
+        .finally(() => {
+          if (bumpInFlightRef.current === entry) {
+            bumpInFlightRef.current = null;
+          }
+        });
+
+      entry.promise = promise;
+      bumpInFlightRef.current = entry;
+      return promise;
+    },
+    [],
+  );
+
+  /**
+   * Cancel the in-flight fee-bump attempt (e.g. the original inner tx
+   * confirmed while the speed-up prompt was open). The in-flight promise
+   * rejects, and no further bump for that inner hash is cached as completed.
+   */
+  const cancelFeeBump = useCallback((innerHash?: string) => {
+    const inFlight = bumpInFlightRef.current;
+    if (!inFlight) return;
+    if (innerHash !== undefined && inFlight.innerHash !== innerHash) return;
+    inFlight.cancelled = true;
+    bumpInFlightRef.current = null;
+  }, []);
+
+  return Object.assign(submit, {
+    submitFeeBump,
+    cancelFeeBump,
+  });
 }
