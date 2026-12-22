@@ -32,6 +32,8 @@ const EXCLUSIONS = {
   '/api/healthz': 'Infrastructure liveness probe, not part of the public API.',
   '/api/csp-report': 'Browser CSP report sink, not a client-facing API.',
   '/api/indexer/stream': 'Server-sent event stream, not representable as a JSON operation.',
+  '/api/me/stream': 'Server-sent event stream, not representable as a JSON operation.',
+  '/api/internal/user-events': 'Service-to-service endpoint, documented in server/README.md.',
 };
 
 function walk(dir, out) {

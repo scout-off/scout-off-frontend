@@ -1,11 +1,13 @@
 import {
   act,
   fireEvent,
-  render,
+  render as rtlRender,
   screen,
   waitFor,
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import type { ReactElement } from 'react';
+import { SWRConfig } from 'swr';
 import ChatThread from '@/components/messaging/ChatThread';
 import {
   fetchThreadMessages,
@@ -13,6 +15,7 @@ import {
   ChatMessage,
 } from '@/lib/messaging/chatApi';
 import { reportThreadRead } from '@/lib/messaging/readReceipts';
+import { useUserStream, type UserStreamHandlers } from '@/hooks/useUserStream';
 
 jest.mock('@/lib/messaging/chatApi', () => ({
   fetchThreadMessages: jest.fn(),
@@ -22,6 +25,37 @@ jest.mock('@/lib/messaging/chatApi', () => ({
 jest.mock('@/lib/messaging/readReceipts', () => ({
   reportThreadRead: jest.fn(),
 }));
+
+jest.mock('@/hooks/useWallet', () => ({
+  useWallet: () => ({ publicKey: 'GWALLET', isAuthenticated: true }),
+}));
+
+jest.mock('@/hooks/useUserStream', () => ({ useUserStream: jest.fn() }));
+
+// Drives the user event stream: `shouldPoll` is true when it is unavailable.
+const stream = { shouldPoll: true, handlers: {} as UserStreamHandlers };
+
+function mockStream(shouldPoll: boolean) {
+  stream.shouldPoll = shouldPoll;
+  (useUserStream as jest.Mock).mockImplementation(
+    (_wallet: string | null, handlers: UserStreamHandlers) => {
+      stream.handlers = handlers;
+      return { status: 'live', shouldPoll: () => stream.shouldPoll };
+    },
+  );
+}
+
+// A fresh SWR cache per render, so threads don't leak between tests.
+const withFreshCache = (ui: ReactElement) => (
+  <SWRConfig value={{ provider: () => new Map() }}>{ui}</SWRConfig>
+);
+const render = (ui: ReactElement) => {
+  const result = rtlRender(withFreshCache(ui));
+  return {
+    ...result,
+    rerender: (next: ReactElement) => result.rerender(withFreshCache(next)),
+  };
+};
 
 const mockedFetchThreadMessages = fetchThreadMessages as jest.MockedFunction<
   typeof fetchThreadMessages
@@ -60,6 +94,7 @@ describe('ChatThread', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedReportThreadRead.mockResolvedValue(undefined);
+    mockStream(true);
   });
 
   afterEach(() => {
@@ -523,5 +558,118 @@ describe('ChatThread', () => {
     // Only the current user's delivered/read messages get an indicator; the
     // sent own message and the other participant's message show none.
     expect(screen.getAllByLabelText(/Delivered|Read/)).toHaveLength(2);
+  });
+
+  describe('with the user event stream connected', () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ legacyFakeTimers: false });
+      mockStream(false);
+    });
+
+    it('loads history once, never polls, and shows pushed messages', async () => {
+      mockedFetchThreadMessages.mockResolvedValue([
+        makeMessage({ id: 'm1', body: 'First' }),
+      ]);
+      render(<ChatThread threadId={THREAD_ID} />);
+      await flushPromises();
+
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(mockedFetchThreadMessages).toHaveBeenCalledTimes(1);
+
+      const pushed = makeMessage({ id: 'm2', body: 'Pushed' });
+      await act(async () => {
+        stream.handlers.message?.({ ...pushed });
+        // The same message again, e.g. a replay, must not be shown twice.
+        stream.handlers.message?.({ ...pushed });
+        stream.handlers.message?.({
+          ...makeMessage({ id: 'm3', threadId: 'other', body: 'Elsewhere' }),
+        });
+      });
+      expect(screen.getByText('First')).toBeInTheDocument();
+      expect(screen.getAllByText('Pushed')).toHaveLength(1);
+      expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+      expect(mockedFetchThreadMessages).toHaveBeenCalledTimes(1);
+    });
+
+    it('restarts an in-flight history request when a message arrives', async () => {
+      const pushed = makeMessage({ id: 'm2', body: 'Pushed' });
+      let resolveStale: (value: ChatMessage[]) => void = () => {};
+      mockedFetchThreadMessages
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveStale = resolve;
+          }),
+        )
+        .mockResolvedValue([pushed]);
+      render(<ChatThread threadId={THREAD_ID} />);
+
+      await act(async () => {
+        stream.handlers.message?.({ ...pushed });
+      });
+      await act(async () => resolveStale([]));
+
+      expect(screen.getByText('Pushed')).toBeInTheDocument();
+    });
+
+    it('marks own messages read on thread_read and refetches on resync', async () => {
+      mockedFetchThreadMessages.mockResolvedValue([
+        makeMessage({ id: 'mine', senderId: 'me', body: 'Hey' }),
+      ]);
+      render(<ChatThread threadId={THREAD_ID} currentUserId="me" />);
+      await flushPromises();
+      expect(screen.queryByLabelText('Read')).not.toBeInTheDocument();
+
+      await act(async () => {
+        stream.handlers.thread_read?.({
+          threadId: THREAD_ID,
+          readerId: 'scout-1',
+        });
+      });
+      expect(screen.getByLabelText('Read')).toBeInTheDocument();
+
+      await act(async () => stream.handlers.resync?.({}));
+      expect(mockedFetchThreadMessages).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps retrying the history load when it fails', async () => {
+      mockedFetchThreadMessages
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue([makeMessage({ body: 'Loaded' })]);
+      render(<ChatThread threadId={THREAD_ID} />);
+      await flushPromises();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+
+      await act(async () => {
+        jest.advanceTimersByTime(POLL_INTERVAL_MS * 2);
+      });
+      await flushPromises();
+      expect(screen.getByText('Loaded')).toBeInTheDocument();
+    });
+
+    it('polls when the stream drops and stops when it returns', async () => {
+      mockedFetchThreadMessages.mockResolvedValue([]);
+      const result = rtlRender(<ChatThread threadId={THREAD_ID} />);
+      await flushPromises();
+      const calls = () => mockedFetchThreadMessages.mock.calls.length;
+      const initial = calls();
+
+      stream.shouldPoll = true;
+      result.rerender(<ChatThread threadId={THREAD_ID} />);
+      await flushPromises();
+      await act(async () => {
+        jest.advanceTimersByTime(POLL_INTERVAL_MS);
+      });
+      await flushPromises();
+      expect(calls()).toBe(initial + 2);
+
+      stream.shouldPoll = false;
+      result.rerender(<ChatThread threadId={THREAD_ID} />);
+      await act(async () => {
+        jest.advanceTimersByTime(POLL_INTERVAL_MS * 10);
+      });
+      expect(calls()).toBe(initial + 2);
+    });
   });
 });

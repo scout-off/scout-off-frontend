@@ -34,13 +34,53 @@ export type StreamEvent = {
   [key: string]: unknown;
 };
 
-type EventHandler = (event: StreamEvent) => void;
-type TopicHandlers = Map<string, Set<EventHandler>>;
+export interface EventRegistry<E> {
+  /** Registers a handler for `type` (or `'*'` for all); returns its remover. */
+  on(type: string, handler: (event: E) => void): () => void;
+  /** Runs the handlers for `type`, then the `'*'` ones. */
+  emit(type: string, event: E): void;
+  clear(): void;
+}
+
+/**
+ * Handler registry shared by the public indexer stream below and the private
+ * per-wallet stream in lib/userStream.ts (#1816).
+ */
+export function createEventRegistry<E>(label: string): EventRegistry<E> {
+  const handlers = new Map<string, Set<(event: E) => void>>();
+  return {
+    on(type, handler) {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type)!.add(handler);
+      return () => {
+        handlers.get(type)?.delete(handler);
+        if (handlers.get(type)?.size === 0) handlers.delete(type);
+      };
+    },
+    emit(type, event) {
+      for (const h of handlers.get(type) ?? []) {
+        try {
+          h(event);
+        } catch (e) {
+          console.error(`[${label}] handler error`, e);
+        }
+      }
+      for (const h of handlers.get('*') ?? []) {
+        try {
+          h(event);
+        } catch (e) {
+          console.error(`[${label}] wildcard handler error`, e);
+        }
+      }
+    },
+    clear: () => handlers.clear(),
+  };
+}
 
 /** True while the leader's EventSource is open and healthy. */
 let isStreamHealthy = false;
 
-const handlers: TopicHandlers = new Map();
+const registry = createEventRegistry<StreamEvent>('eventStream');
 
 /**
  * SWR keys revalidated when the indexer signals (`event: resync`) that the
@@ -55,40 +95,18 @@ function dispatch(event: StreamEvent): void {
   if (event.type === 'resync') {
     for (const key of RESYNC_KEYS) void mutate(key);
   }
-  const set = handlers.get(event.type);
-  if (set) {
-    for (const h of set) {
-      try {
-        h(event);
-      } catch (e) {
-        console.error('[eventStream] handler error', e);
-      }
-    }
-  }
-  // Wildcard handlers registered under '*'
-  const wildcard = handlers.get('*');
-  if (wildcard) {
-    for (const h of wildcard) {
-      try {
-        h(event);
-      } catch (e) {
-        console.error('[eventStream] wildcard handler error', e);
-      }
-    }
-  }
+  registry.emit(event.type, event);
 }
 
 /**
  * Register a handler for a specific event type (or `'*'` for all).
  * Returns an unsubscribe function — call it in useEffect cleanup.
  */
-export function onEvent(type: string, handler: EventHandler): () => void {
-  if (!handlers.has(type)) handlers.set(type, new Set());
-  handlers.get(type)!.add(handler);
-  return () => {
-    handlers.get(type)?.delete(handler);
-    if (handlers.get(type)?.size === 0) handlers.delete(type);
-  };
+export function onEvent(
+  type: string,
+  handler: (event: StreamEvent) => void,
+): () => void {
+  return registry.on(type, handler);
 }
 
 /** Current stream health — hooks use this to decide their fallback interval. */
@@ -274,7 +292,7 @@ export function _resetEventStream(): void {
   initialized = false;
   isStreamHealthy = false;
   lastEventId = null;
-  handlers.clear();
+  registry.clear();
   channel?.close();
   channel = null;
 }
