@@ -66,7 +66,7 @@ export default function FeeRevenueChart() {
       maximumFractionDigits: 2,
     });
   const xlm = (value: number) => t('xlm_amount', { amount: formatXlm(value) });
-  const { data, loading, error } = useFeeRevenue();
+  const { data, loading, error, truncated } = useFeeRevenue();
   const { hasDrift, warningMessage } = useFeeDriftDetection();
   const [period, setPeriod] = useState<PeriodKey>('30');
 
@@ -113,8 +113,19 @@ export default function FeeRevenueChart() {
     <section className="bg-brand-card border border-gray-800 rounded-xl p-6 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white">{t('title')}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold text-white">{t('title')}</h2>
+            {truncated && (
+              <span
+                role="status"
+                className="inline-flex items-center rounded-full border border-yellow-600/50 bg-yellow-950/30 px-2 py-0.5 text-[11px] font-medium text-yellow-300"
+              >
+                {t('data_truncated')}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-gray-400 mt-1">{t('description')}</p>
+          <p className="text-xs text-gray-500 mt-1">{t('utc_note')}</p>
         </div>
         <div className="flex gap-1 rounded-lg border border-gray-700 p-1">
           {PERIODS.map((p) => (
@@ -255,7 +266,7 @@ export default function FeeRevenueChart() {
               rowKey={(d) => d.date}
               columns={[
                 {
-                  header: t('date'),
+                  header: t('date_utc'),
                   render: (d) => formatBucketLabel(d.date, locale),
                 },
                 {

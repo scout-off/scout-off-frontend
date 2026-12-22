@@ -224,4 +224,92 @@ export const fetchApprovalCountsByWallets = (
     .post('/validators/approval-counts', { ...range, wallets })
     .then((r) => r.data);
 
+// ── Server-side analytics aggregates (issue #1821) ────────────────────────────
+
+/** Time bucket granularity for GET /analytics/timeseries. Buckets are UTC-aligned. */
+export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+export interface AnalyticsTimeseriesParams {
+  type: IndexedEventType;
+  bucket: AnalyticsBucket;
+  /** Inclusive lower bound, unix seconds. */
+  from?: number;
+  /** Exclusive upper bound, unix seconds. */
+  to?: number;
+}
+
+export interface AnalyticsTimeseriesPoint {
+  /** Start of the UTC bucket, unix seconds. */
+  bucketStart: number;
+  count: number;
+  /** Sum of the event's XLM amount, present only for value-bearing event types. */
+  sumXlm?: number;
+}
+
+/**
+ * GET /analytics/timeseries — counts (and XLM sums where applicable) per UTC
+ * time bucket, aggregated in SQL by the indexer. Replaces client-side paging
+ * through the raw event log, which silently truncated at 2,000 events/type.
+ */
+export const fetchAnalyticsTimeseries = (
+  params: AnalyticsTimeseriesParams,
+): Promise<AnalyticsTimeseriesPoint[]> =>
+  indexerApi
+    .get('/analytics/timeseries', { params })
+    .then((r) => r.data);
+
+export interface AnalyticsTotals {
+  /** Total indexed events across all types. */
+  totalEvents: number;
+  /** Event count per event type. */
+  countsByType: Partial<Record<IndexedEventType, number>>;
+  /** Distinct registered players. */
+  totalPlayers: number;
+  /** Distinct subscribed scouts. */
+  totalScouts: number;
+  /** Total fees withdrawn, in XLM. */
+  totalFeesXlm: number;
+  /** Total milestone approvals. */
+  totalApprovals: number;
+  /** Unix seconds at which the indexer computed these totals. */
+  computedAt: number;
+}
+
+/** GET /analytics/totals — headline KPIs computed server-side. */
+export const fetchAnalyticsTotals = (): Promise<AnalyticsTotals> =>
+  indexerApi.get('/analytics/totals').then((r) => r.data);
+
+export interface ApprovedPlayerIdsResponse {
+  /** Distinct player ids with at least one milestone_approved event. */
+  playerIds: string[];
+  /** True when the indexer capped the result set (callers should warn). */
+  truncated?: boolean;
+}
+
+/**
+ * GET /validators/approved-players — distinct player ids that have at least
+ * one approved milestone, optionally scoped to a validator. Used by
+ * `useApprovedPlayers` so it no longer pages through the raw event log.
+ */
+export const fetchApprovedPlayerIds = (
+  validatorAddress?: string,
+): Promise<ApprovedPlayerIdsResponse> =>
+  indexerApi
+    .get(
+      validatorAddress
+        ? `/validators/${encodeURIComponent(validatorAddress)}/approved-players`
+        : '/validators/approved-players',
+    )
+    .then((r) => r.data);
+
+/**
+ * Result wrapper for hooks that still page through raw events: `truncated`
+ * is true when the hook stopped at its page cap before exhausting the log,
+ * so the UI can show a "data truncated" badge instead of silently under-reporting.
+ */
+export interface PagedResult<T> {
+  data: T;
+  truncated: boolean;
+}
+
 export default indexerApi;

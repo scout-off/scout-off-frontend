@@ -2,29 +2,19 @@
 
 import { useCallback } from 'react';
 import useSWR from 'swr';
-import { fetchEvents, type IndexedEvent } from '@/lib/indexerClient';
+import {
+  fetchAnalyticsTimeseries,
+  fetchAnalyticsTotals,
+  type AnalyticsBucket,
+  type AnalyticsTimeseriesPoint,
+  type AnalyticsTotals,
+} from '@/lib/indexerClient';
 
-const MAX_PAGES = 10; // caps at 10 * 200 = 2000 events per type, matching useApprovedPlayers/useSpendingSummary
-
-async function fetchAllEventsOfType(
-  type: IndexedEvent['type'],
-): Promise<IndexedEvent[]> {
-  const all: IndexedEvent[] = [];
-  let cursor: number | undefined;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const { events, nextCursor } = await fetchEvents({
-      type,
-      limit: 200,
-      before: cursor,
-    });
-    all.push(...events);
-    if (nextCursor === null || events.length === 0) break;
-    cursor = nextCursor;
-  }
-
-  return all;
-}
+/**
+ * Server-side aggregation replaces the old client-side full-history download
+ * (which silently truncated at 2,000 events per type). All bucketing is done
+ * in UTC by the indexer.
+ */
 
 export interface DailyPoint {
   /** 'YYYY-MM-DD', local to UTC day boundaries. */
@@ -50,99 +40,87 @@ export interface PlatformAnalyticsData {
   scoutsCumulative: DailyPoint[];
   /** Milestones approved, bucketed per ISO week. */
   milestonesPerWeek: WeeklyPoint[];
+  /** Headline KPIs from the server-side totals endpoint. */
+  totals: AnalyticsTotals;
 }
 
-function dayKey(timestampSeconds: number): string {
-  return new Date(timestampSeconds * 1000).toISOString().slice(0, 10);
+function bucketDate(point: AnalyticsTimeseriesPoint): string {
+  // bucketStart is an ISO timestamp (UTC); the chart series use 'YYYY-MM-DD'.
+  return point.bucketStart.slice(0, 10);
 }
 
-function weekStartKey(timestampSeconds: number): string {
-  const d = new Date(timestampSeconds * 1000);
-  const day = d.getUTCDay(); // 0 = Sunday
-  const diffToMonday = day === 0 ? 6 : day - 1;
-  const monday = new Date(
-    Date.UTC(
-      d.getUTCFullYear(),
-      d.getUTCMonth(),
-      d.getUTCDate() - diffToMonday,
-    ),
+function toCumulativeSeries(points: AnalyticsTimeseriesPoint[]): DailyPoint[] {
+  const sorted = [...points].sort((a, b) =>
+    a.bucketStart < b.bucketStart ? -1 : a.bucketStart > b.bucketStart ? 1 : 0,
   );
-  return monday.toISOString().slice(0, 10);
-}
-
-function toCumulativeSeries(days: Map<string, number>): DailyPoint[] {
-  const sortedKeys = [...days.keys()].sort();
   let running = 0;
-  return sortedKeys.map((date) => {
-    running += days.get(date)!;
-    return { date, count: running };
+  return sorted.map((point) => {
+    running += point.count;
+    return { date: bucketDate(point), count: running };
   });
 }
 
-function buildCumulativeByFirstSeen(
-  events: IndexedEvent[],
-  identityOf: (e: IndexedEvent) => string | null,
-): DailyPoint[] {
-  const firstSeenDayByIdentity = new Map<string, string>();
-
-  for (const event of events) {
-    const identity = identityOf(event);
-    if (!identity) continue;
-    const day = dayKey(event.timestamp);
-    const existing = firstSeenDayByIdentity.get(identity);
-    if (!existing || day < existing) {
-      firstSeenDayByIdentity.set(identity, day);
+function mergeDailySeries(
+  ...series: AnalyticsTimeseriesPoint[][]
+): AnalyticsTimeseriesPoint[] {
+  const byDay = new Map<string, number>();
+  for (const points of series) {
+    for (const point of points) {
+      const day = bucketDate(point);
+      byDay.set(day, (byDay.get(day) ?? 0) + point.count);
     }
   }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([day, count]) => ({ bucketStart: day, count }));
+}
 
-  const newPerDay = new Map<string, number>();
-  for (const day of firstSeenDayByIdentity.values()) {
-    newPerDay.set(day, (newPerDay.get(day) ?? 0) + 1);
-  }
-
-  return toCumulativeSeries(newPerDay);
+function toWeeklySeries(points: AnalyticsTimeseriesPoint[]): WeeklyPoint[] {
+  return [...points]
+    .sort((a, b) =>
+      a.bucketStart < b.bucketStart ? -1 : a.bucketStart > b.bucketStart ? 1 : 0,
+    )
+    .map((point) => ({ weekStart: bucketDate(point), count: point.count }));
 }
 
 async function fetchPlatformAnalytics(): Promise<PlatformAnalyticsData> {
+  const day: AnalyticsBucket = 'day';
+  const week: AnalyticsBucket = 'week';
+
   const [
     playerRegistered,
     scoutSubscribed,
     playerContacted,
     milestoneApproved,
+    totals,
   ] = await Promise.all([
-    fetchAllEventsOfType('player_registered'),
-    fetchAllEventsOfType('scout_subscribed'),
-    fetchAllEventsOfType('player_contacted'),
-    fetchAllEventsOfType('milestone_approved'),
+    fetchAnalyticsTimeseries({ type: 'player_registered', bucket: day }),
+    fetchAnalyticsTimeseries({ type: 'scout_subscribed', bucket: day }),
+    fetchAnalyticsTimeseries({ type: 'player_contacted', bucket: day }),
+    fetchAnalyticsTimeseries({ type: 'milestone_approved', bucket: week }),
+    fetchAnalyticsTotals(),
   ]);
 
-  const playersCumulative = buildCumulativeByFirstSeen(
-    playerRegistered,
-    (e) => e.playerId,
+  const playersCumulative = toCumulativeSeries(playerRegistered);
+  const scoutsCumulative = toCumulativeSeries(
+    mergeDailySeries(scoutSubscribed, playerContacted),
   );
+  const milestonesPerWeek = toWeeklySeries(milestoneApproved);
 
-  const scoutsCumulative = buildCumulativeByFirstSeen(
-    [...scoutSubscribed, ...playerContacted],
-    (e) => e.scout,
-  );
-
-  const milestonesPerWeekMap = new Map<string, number>();
-  for (const event of milestoneApproved) {
-    const week = weekStartKey(event.timestamp);
-    milestonesPerWeekMap.set(week, (milestonesPerWeekMap.get(week) ?? 0) + 1);
-  }
-  const milestonesPerWeek: WeeklyPoint[] = [...milestonesPerWeekMap.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([weekStart, count]) => ({ weekStart, count }));
-
-  return { playersCumulative, scoutsCumulative, milestonesPerWeek };
+  return {
+    playersCumulative,
+    scoutsCumulative,
+    milestonesPerWeek,
+    totals,
+  };
 }
 
 const PLATFORM_ANALYTICS_KEY = 'platform-analytics';
 
 /**
- * Fetches the full history of registration/milestone events from the indexer
- * and aggregates them into the three admin-panel analytics series. Date-range
+ * Fetches server-side aggregate timeseries (UTC day/week buckets) and headline
+ * totals from the indexer. No raw events are downloaded in the browser, so
+ * counts stay correct past the old 2,000-event-per-type cap. Date-range
  * "zooming" is applied by the consuming component over this full series
  * rather than re-fetched per range, so cumulative counts stay correct even
  * when the visible window starts mid-history.
@@ -167,5 +145,7 @@ export function usePlatformAnalytics() {
     loading: isValidating && !data,
     error: error?.message ?? null,
     refetch,
+    // Aggregates are computed server-side over full history; nothing is capped.
+    truncated: false,
   };
 }

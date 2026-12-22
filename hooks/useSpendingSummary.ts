@@ -2,7 +2,11 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useWallet } from '@/hooks/useWallet';
-import { fetchEvents, type IndexedEvent } from '@/lib/indexerClient';
+import {
+  fetchAnalyticsTimeseries,
+  fetchAnalyticsTotals,
+  type AnalyticsTimeseriesPoint,
+} from '@/lib/indexerClient';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -45,9 +49,10 @@ const TRAILING_MONTHS = 12;
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/** UTC 'YYYY-MM' month key. */
 function monthKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
 }
 
@@ -56,37 +61,50 @@ function monthLabel(date: Date): string {
 }
 
 /**
- * Generates the last N month key → label pairs so months with zero spend
+ * Generates the last N UTC month key → label pairs so months with zero spend
  * still appear in the breakdown.
  */
 function trailingMonthKeys(count: number): { key: string; label: string }[] {
   const now = new Date();
   const months: { key: string; label: string }[] = [];
   for (let i = 0; i < count; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     months.push({ key: monthKey(d), label: monthLabel(d) });
   }
   return months;
 }
 
+/** Start of the trailing window (UTC), inclusive. */
+function trailingWindowStart(count: number): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1), 1));
+}
+
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
 /**
- * Fetches a scout's historical payment events from the indexer and aggregates
- * them into a spending summary (totals + monthly breakdown).
+ * Fetches a scout's spending summary from the indexer's server-side aggregate
+ * endpoints (totals + monthly timeseries), scoped to the connected wallet.
  *
  * Only `scout_subscribed` and `player_contacted` events are included as they
- * represent actual XLM outflows from the scout's wallet.
+ * represent actual XLM outflows from the scout's wallet. Buckets are UTC.
  */
 export function useSpendingSummary(): {
   data: SpendingSummaryData | null;
   loading: boolean;
   error: string | null;
+  /** True when the server reported that the aggregate was capped. */
+  truncated: boolean;
 } {
   const { publicKey } = useWallet();
-  const [events, setEvents] = useState<IndexedEvent[]>([]);
+  const [summary, setSummary] = useState<{
+    totalContactFeesXlm: number;
+    totalSubscriptionsXlm: number;
+    byMonth: Map<string, { contactFeeXlm: number; subscriptionXlm: number }>;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
 
   useEffect(() => {
     if (!publicKey) return;
@@ -94,35 +112,66 @@ export function useSpendingSummary(): {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setTruncated(false);
 
-    // Fetch scout's events from the indexer. We fetch all pages to get a
-    // complete picture for the spending summary.
+    const from = trailingWindowStart(TRAILING_MONTHS).toISOString();
+    const to = new Date().toISOString();
+
     async function load() {
       try {
-        const allEvents: IndexedEvent[] = [];
-        let cursor: number | undefined;
+        const [contactTotals, subscriptionTotals, contactSeries, subscriptionSeries] =
+          await Promise.all([
+            fetchAnalyticsTotals({ type: 'player_contacted', scout: publicKey }),
+            fetchAnalyticsTotals({ type: 'scout_subscribed', scout: publicKey }),
+            fetchAnalyticsTimeseries({
+              type: 'player_contacted',
+              bucket: 'month',
+              from,
+              to,
+              scout: publicKey,
+            }),
+            fetchAnalyticsTimeseries({
+              type: 'scout_subscribed',
+              bucket: 'month',
+              from,
+              to,
+              scout: publicKey,
+            }),
+          ]);
 
-        // Fetch up to 10 pages (same cap as getMilestoneHistoryFromIndexer).
-        for (let page = 0; page < 10; page++) {
-          const params: { limit: number; before?: number } = { limit: 200 };
-          if (cursor !== undefined) params.before = cursor;
+        const byMonth = new Map<
+          string,
+          { contactFeeXlm: number; subscriptionXlm: number }
+        >();
 
-          const { events: batch, nextCursor } = await fetchEvents(params);
-          allEvents.push(...batch);
+        const addSeries = (
+          points: AnalyticsTimeseriesPoint[],
+          field: 'contactFeeXlm' | 'subscriptionXlm',
+        ) => {
+          for (const point of points) {
+            const key = monthKey(new Date(point.bucketStart));
+            if (!byMonth.has(key)) {
+              byMonth.set(key, { contactFeeXlm: 0, subscriptionXlm: 0 });
+            }
+            byMonth.get(key)![field] += point.sumXlm ?? 0;
+          }
+        };
 
-          if (nextCursor === null || batch.length === 0) break;
-          cursor = nextCursor;
-        }
-
-        // Filter to only this scout's spending events.
-        const scoutEvents = allEvents.filter(
-          (e) =>
-            e.scout === publicKey &&
-            (e.type === 'scout_subscribed' || e.type === 'player_contacted'),
-        );
+        addSeries(contactSeries, 'contactFeeXlm');
+        addSeries(subscriptionSeries, 'subscriptionXlm');
 
         if (!cancelled) {
-          setEvents(scoutEvents);
+          setSummary({
+            totalContactFeesXlm: contactTotals.sumXlm ?? 0,
+            totalSubscriptionsXlm: subscriptionTotals.sumXlm ?? 0,
+            byMonth,
+          });
+          setTruncated(
+            Boolean(contactTotals.truncated) ||
+              Boolean(subscriptionTotals.truncated) ||
+              contactSeries.some((p) => p.truncated) ||
+              subscriptionSeries.some((p) => p.truncated),
+          );
           setLoading(false);
         }
       } catch (e: unknown) {
@@ -140,7 +189,8 @@ export function useSpendingSummary(): {
   }, [publicKey]);
 
   const data = useMemo<SpendingSummaryData | null>(() => {
-    if (events.length === 0 && !loading) {
+    if (!summary) {
+      if (loading) return null;
       return {
         totalContactFeesXlm: 0,
         totalSubscriptionsXlm: 0,
@@ -155,44 +205,11 @@ export function useSpendingSummary(): {
       };
     }
 
-    if (events.length === 0) return null;
-
-    let totalContactFees = 0;
-    let totalSubscriptions = 0;
-
-    // Aggregate by month.
-    const byMonth = new Map<
-      string,
-      { contactFeeXlm: number; subscriptionXlm: number }
-    >();
-
-    for (const event of events) {
-      const ts = event.timestamp * 1000; // Unix seconds → ms
-      const date = new Date(ts);
-      const key = monthKey(date);
-
-      if (!byMonth.has(key)) {
-        byMonth.set(key, { contactFeeXlm: 0, subscriptionXlm: 0 });
-      }
-
-      const entry = byMonth.get(key)!;
-
-      if (event.type === 'player_contacted') {
-        const fee = resolveContactFee(event.data);
-        entry.contactFeeXlm += fee;
-        totalContactFees += fee;
-      } else if (event.type === 'scout_subscribed') {
-        const fee = resolveSubscriptionFee(event.data);
-        entry.subscriptionXlm += fee;
-        totalSubscriptions += fee;
-      }
-    }
-
-    // Build month breakdown — include trailing 12 months, fill zeroes for missing.
+    // Build month breakdown — include trailing 12 UTC months, fill zeroes for missing.
     const allMonths = trailingMonthKeys(TRAILING_MONTHS);
     const monthlyBreakdown: MonthlyBreakdown[] = [];
     for (const month of allMonths) {
-      const entry = byMonth.get(month.key);
+      const entry = summary.byMonth.get(month.key);
       const contactFeeXlm = entry?.contactFeeXlm ?? 0;
       const subscriptionXlm = entry?.subscriptionXlm ?? 0;
       monthlyBreakdown.push({
@@ -205,12 +222,12 @@ export function useSpendingSummary(): {
     }
 
     return {
-      totalContactFeesXlm: totalContactFees,
-      totalSubscriptionsXlm: totalSubscriptions,
-      totalXlm: totalContactFees + totalSubscriptions,
+      totalContactFeesXlm: summary.totalContactFeesXlm,
+      totalSubscriptionsXlm: summary.totalSubscriptionsXlm,
+      totalXlm: summary.totalContactFeesXlm + summary.totalSubscriptionsXlm,
       monthlyBreakdown,
     };
-  }, [events, loading]);
+  }, [summary, loading]);
 
-  return { data, loading, error };
+  return { data, loading, error, truncated };
 }

@@ -20,6 +20,10 @@ import {
   type EventRecord,
   type QueryFilter,
   type WalletApprovalWindow,
+  type AnalyticsBucket,
+  type AnalyticsTimeseriesPoint,
+  type AnalyticsTotals,
+  type ReindexJobRecord,
 } from './db/eventStore';
 import { closeStore, createPgPoolFromEnv, getStore, initStore } from './db';
 import { LeaderElector } from './leaderElection';
@@ -124,9 +128,42 @@ export function isMetricsAuthorised(req: http.IncomingMessage): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Reads the most recent reindex job (issue #1823) for /health and /metrics.
+ * Never throws: a missing table (pre-migration) or query failure must not
+ * take down the health endpoint.
+ */
+async function readLatestReindexJob(): Promise<ReindexJobRecord | null> {
+  try {
+    return await getStore().getLatestReindexJob();
+  } catch (err) {
+    logger.warn('Failed to read reindex job status', { err });
+    return null;
+  }
+}
+
+/** Compact reindex job summary exposed on /health. */
+function toHealthReindexJob(job: ReindexJobRecord | null) {
+  if (!job) return null;
+  const total = Math.max(0, job.toLedger - job.fromLedger + 1);
+  const processed = Math.max(0, job.lastLedger - job.fromLedger + 1);
+  return {
+    id: job.id,
+    state: job.state,
+    fromLedger: job.fromLedger,
+    toLedger: job.toLedger,
+    lastLedger: job.lastLedger,
+    progressPercent:
+      total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0,
+    updatedAt: job.updatedAt,
+    error: job.error,
+  };
+}
+
 async function handleHealth(res: http.ServerResponse): Promise<void> {
   const role = getRole();
   const now = Date.now();
+  const reindexJob = toHealthReindexJob(await readLatestReindexJob());
 
   if (role === 'follower') {
     // Followers don't poll; report the leader's progress from the shared
@@ -144,6 +181,7 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
         ? Math.max(0, checkpoint.networkLedger - checkpoint.lastLedger)
         : null,
       leaderCheckpointAgeMs: checkpointAgeMs,
+      reindexJob,
       uptime: Math.floor((now - startTime) / 1000),
     });
   }
@@ -167,14 +205,31 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
     ledgerLag,
     pollerRunning,
     lastError: pollerStartError ?? getLastPollError(),
+    reindexJob,
     uptime: Math.floor((now - startTime) / 1000),
   });
 }
 
-function handleMetrics(
+/** Numeric gauge value for a reindex job state (issue #1823). */
+function reindexStateValue(state: string): number {
+  switch (state) {
+    case 'running':
+      return 1;
+    case 'completed':
+      return 2;
+    case 'failed':
+      return 3;
+    case 'paused':
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+async function handleMetrics(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-): void {
+): Promise<void> {
   if (!isMetricsAuthorised(req)) {
     res.writeHead(401, {
       'WWW-Authenticate': 'Bearer realm="indexer-metrics"',
@@ -184,12 +239,19 @@ function handleMetrics(
     return;
   }
 
+  const reindexJob = await readLatestReindexJob();
+
   // Content negotiation: Accept: application/json → JSON snapshot.
   const accept = req.headers['accept'] ?? '';
   if (accept.includes('application/json')) {
     const snap = IndexerMetrics.getInstance().snapshot();
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(snap));
+    res.end(
+      JSON.stringify({
+        ...snap,
+        reindexJob: toHealthReindexJob(reindexJob),
+      }),
+    );
     return;
   }
 
@@ -233,6 +295,14 @@ function handleMetrics(
     '# HELP scoutoff_indexer_is_leader 1 if this replica holds the polling leader lock, 0 otherwise',
     '# TYPE scoutoff_indexer_is_leader gauge',
     `scoutoff_indexer_is_leader ${getRole() === 'leader' ? 1 : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_state Latest reindex job state (0=none, 1=running, 2=completed, 3=failed, 4=paused)',
+    '# TYPE scoutoff_indexer_reindex_job_state gauge',
+    `scoutoff_indexer_reindex_job_state ${reindexJob ? reindexStateValue(reindexJob.state) : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_progress_percent Progress of the latest reindex job as a percentage',
+    '# TYPE scoutoff_indexer_reindex_job_progress_percent gauge',
+    `scoutoff_indexer_reindex_job_progress_percent ${
+      toHealthReindexJob(reindexJob)?.progressPercent ?? 0
+    }`,
   ];
 
   res.writeHead(200, {
@@ -684,6 +754,186 @@ async function handleApprovalCountsQuery(
   }
 }
 
+/** Short-lived cache for aggregate analytics responses (issue #1821). */
+const ANALYTICS_CACHE_TTL_MS = 60_000;
+const ANALYTICS_CACHE_MAX_ENTRIES = 200;
+const analyticsCache = new Map<
+  string,
+  { expiresAt: number; body: unknown }
+>();
+
+function getCachedAnalytics(key: string): unknown | undefined {
+  const entry = analyticsCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    analyticsCache.delete(key);
+    return undefined;
+  }
+  return entry.body;
+}
+
+function setCachedAnalytics(key: string, body: unknown): void {
+  if (analyticsCache.size >= ANALYTICS_CACHE_MAX_ENTRIES) {
+    // Evict the oldest insertion (Map preserves insertion order).
+    const oldest = analyticsCache.keys().next().value;
+    if (oldest !== undefined) analyticsCache.delete(oldest);
+  }
+  analyticsCache.set(key, {
+    expiresAt: Date.now() + ANALYTICS_CACHE_TTL_MS,
+    body,
+  });
+}
+
+const VALID_ANALYTICS_BUCKETS: readonly AnalyticsBucket[] = [
+  'day',
+  'week',
+  'month',
+];
+
+function isAnalyticsBucket(value: string): value is AnalyticsBucket {
+  return (VALID_ANALYTICS_BUCKETS as readonly string[]).includes(value);
+}
+
+/**
+ * Parses a `from`/`to` query param into a unix-ms timestamp. Accepts either
+ * unix milliseconds or unix seconds (values below 1e12 are treated as
+ * seconds) so callers can pass either convention.
+ */
+function parseAnalyticsTimestamp(
+  raw: string,
+): { ok: true; value: number } | { ok: false; error: string } {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) {
+    return { ok: false, error: 'from/to must be non-negative timestamps' };
+  }
+  return { ok: true, value: n < 1e12 ? n * 1000 : n };
+}
+
+/**
+ * GET /analytics/timeseries?type=<eventType>&bucket=day|week|month&from=&to=
+ *
+ * Server-side aggregation (issue #1821): returns
+ * `[{ bucketStart, count, sumXlm? }]` computed in SQL so admin charts no
+ * longer page through the full event history in the browser. Buckets are
+ * UTC-aligned; `week` buckets start on Monday (ISO week). `from`/`to` are
+ * inclusive unix-ms (or unix-second) timestamps and are optional.
+ */
+async function handleAnalyticsTimeseriesQuery(
+  url: URL,
+  res: http.ServerResponse,
+): Promise<void> {
+  const type = url.searchParams.get('type');
+  if (type === null || !isEventType(type)) {
+    return sendJson(res, 400, {
+      error: `type must be one of the known event types${
+        type === null ? '' : `: ${type}`
+      }`,
+    });
+  }
+
+  const bucketParam = url.searchParams.get('bucket') ?? 'day';
+  if (!isAnalyticsBucket(bucketParam)) {
+    return sendJson(res, 400, {
+      error: 'bucket must be one of day, week, month',
+    });
+  }
+
+  let from: number | undefined;
+  const fromParam = url.searchParams.get('from');
+  if (fromParam !== null && fromParam !== '') {
+    const parsed = parseAnalyticsTimestamp(fromParam);
+    if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+    from = parsed.value;
+  }
+
+  let to: number | undefined;
+  const toParam = url.searchParams.get('to');
+  if (toParam !== null && toParam !== '') {
+    const parsed = parseAnalyticsTimestamp(toParam);
+    if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+    to = parsed.value;
+  }
+
+  if (from !== undefined && to !== undefined && from > to) {
+    return sendJson(res, 400, { error: 'from must be <= to' });
+  }
+
+  const cacheKey = `ts:${type}:${bucketParam}:${from ?? ''}:${to ?? ''}`;
+  const cached = getCachedAnalytics(cacheKey);
+  if (cached !== undefined) {
+    return sendJson(res, 200, cached);
+  }
+
+  try {
+    const points: AnalyticsTimeseriesPoint[] =
+      await getStore().getAnalyticsTimeseries({
+        type: type as EventType,
+        bucket: bucketParam,
+        from,
+        to,
+      });
+    const body = { type, bucket: bucketParam, timezone: 'UTC', points };
+    setCachedAnalytics(cacheKey, body);
+    return sendJson(res, 200, body);
+  } catch (err) {
+    return sendJson(res, 500, {
+      error: err instanceof Error ? err.message : 'Query failed',
+    });
+  }
+}
+
+/**
+ * GET /analytics/totals
+ *
+ * Headline KPIs (issue #1821): distinct players, distinct scouts, milestone
+ * approvals and fee totals, all computed in SQL. Optional `from`/`to` bound
+ * the window (unix-ms or unix-second, inclusive).
+ */
+async function handleAnalyticsTotalsQuery(
+  url: URL,
+  res: http.ServerResponse,
+): Promise<void> {
+  let from: number | undefined;
+  const fromParam = url.searchParams.get('from');
+  if (fromParam !== null && fromParam !== '') {
+    const parsed = parseAnalyticsTimestamp(fromParam);
+    if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+    from = parsed.value;
+  }
+
+  let to: number | undefined;
+  const toParam = url.searchParams.get('to');
+  if (toParam !== null && toParam !== '') {
+    const parsed = parseAnalyticsTimestamp(toParam);
+    if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
+    to = parsed.value;
+  }
+
+  if (from !== undefined && to !== undefined && from > to) {
+    return sendJson(res, 400, { error: 'from must be <= to' });
+  }
+
+  const cacheKey = `totals:${from ?? ''}:${to ?? ''}`;
+  const cached = getCachedAnalytics(cacheKey);
+  if (cached !== undefined) {
+    return sendJson(res, 200, cached);
+  }
+
+  try {
+    const totals: AnalyticsTotals = await getStore().getAnalyticsTotals({
+      from,
+      to,
+    });
+    const body = { timezone: 'UTC', ...totals };
+    setCachedAnalytics(cacheKey, body);
+    return sendJson(res, 200, body);
+  } catch (err) {
+    return sendJson(res, 500, {
+      error: err instanceof Error ? err.message : 'Query failed',
+    });
+  }
+}
+
 /** Decodes a percent-encoded path segment, returning null if it is malformed. */
 function safeDecode(s: string): string | null {
   try {
@@ -729,6 +979,12 @@ function route(
         return;
       }
       return handleMetrics(req, res);
+    }
+    if (req.method === 'GET' && url.pathname === '/analytics/timeseries') {
+      return handleAnalyticsTimeseriesQuery(url, res);
+    }
+    if (req.method === 'GET' && url.pathname === '/analytics/totals') {
+      return handleAnalyticsTotalsQuery(url, res);
     }
     if (req.method === 'GET' && url.pathname === '/events') {
       return handleEventsQuery(url, res);
@@ -786,7 +1042,8 @@ export const server = http.createServer(
 export const metricsServer: http.Server | null = METRICS_PORT
   ? http.createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/metrics') {
-        return handleMetrics(req, res);
+        handleMetrics(req, res).catch((err) => handleUnexpectedError(res, err));
+        return;
       }
       res.writeHead(404);
       res.end('Not Found');
