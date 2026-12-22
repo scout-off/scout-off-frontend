@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import TransactionStatus from '@/components/ui/TransactionStatus';
 import type { TxStatus } from '@/components/ui/TransactionStatus';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildAddValidator, buildRemoveValidator } from '@/lib/contract';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminConfirm } from '@/components/admin/useAdminConfirm';
@@ -47,15 +47,11 @@ export default function AdminValidatorsPage() {
         setAddTxStatus('pending');
         setAddTxHash(null);
         setAddTxError(null);
-        const txHash = await signAndSubmit(
-          await buildAddValidator(publicKey, address),
+        const txHash = await runAuditedAdminAction(
+          { actionType: 'validator_add', target: address },
+          async () =>
+            signAndSubmit(await buildAddValidator(publicKey, address)),
         );
-        recordAuditEntry({
-          actionType: 'validator_add',
-          target: address,
-          txHash,
-          status: 'submitted',
-        }).catch(() => {});
         setAddTxHash(txHash);
         setAddTxStatus('success');
         setValidators((v) => [
@@ -83,15 +79,11 @@ export default function AdminValidatorsPage() {
         setRemoveTxStatus('pending');
         setRemoveTxHash(null);
         setRemoveTxError(null);
-        const txHash = await signAndSubmit(
-          await buildRemoveValidator(publicKey, address),
+        const txHash = await runAuditedAdminAction(
+          { actionType: 'validator_remove', target: address },
+          async () =>
+            signAndSubmit(await buildRemoveValidator(publicKey, address)),
         );
-        recordAuditEntry({
-          actionType: 'validator_remove',
-          target: address,
-          txHash,
-          status: 'submitted',
-        }).catch(() => {});
         setRemoveTxHash(txHash);
         setRemoveTxStatus('success');
         setValidators((v) => v.filter((val) => val.address !== address));

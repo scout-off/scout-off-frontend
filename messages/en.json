@@ -71,7 +71,8 @@
     "select_language": "Select Language",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Hausa"
   },
   "scout_dashboard": {
     "title": "Scout Dashboard",
@@ -933,7 +934,8 @@
       "remove_member_confirm": "Remove {wallet} from this academy?",
       "add_signer": "Add Signer",
       "remove_signer": "Remove Signer"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {# audit log confirmation is still pending — retrying automatically. Keep this tab open.} other {# audit log confirmations are still pending — retrying automatically. Keep this tab open.}}"
   },
   "recovery": {
     "title": "Account Recovery",
@@ -1606,5 +1608,16 @@
     "save_error": "Could not save. Check the limits and try again.",
     "filter_label": "Filter by tag",
     "filter_all": "All tags"
+  },
+  "captions": {
+    "add_label": "Add captions (.vtt)",
+    "language_label": "Caption language",
+    "track_label": "Track label",
+    "uploading": "Uploading captions…",
+    "error_type": "Captions must be a WebVTT (.vtt) file.",
+    "error_too_large": "Caption file is too large (max 512 KB).",
+    "error_invalid": "This caption file is not valid WebVTT.",
+    "error_markup": "Captions can't contain HTML or scripts.",
+    "error_upload": "Couldn't upload captions. Please try again."
   }
 }

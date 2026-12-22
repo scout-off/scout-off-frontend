@@ -1,7 +1,7 @@
 import type { Locale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 
-const locales: Locale[] = ['en', 'fr', 'sw'];
+const locales: Locale[] = ['en', 'fr', 'sw', 'ha'];
 const defaultLocale: Locale = 'en';
 
 export default getRequestConfig(async ({ requestLocale }) => {

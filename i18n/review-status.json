@@ -2144,5 +2144,4072 @@
     "watchlist_notes.tag_placeholder": {
       "status": "machine"
     }
+  },
+  "ha": {
+    "app_title": {
+      "status": "placeholder_en"
+    },
+    "not_found.title": {
+      "status": "machine"
+    },
+    "not_found.heading": {
+      "status": "machine"
+    },
+    "not_found.body": {
+      "status": "machine"
+    },
+    "not_found.backToHome": {
+      "status": "machine"
+    },
+    "not_found.browsePlayers": {
+      "status": "machine"
+    },
+    "nav.scout_dashboard": {
+      "status": "machine"
+    },
+    "nav.player_dashboard": {
+      "status": "machine"
+    },
+    "nav.sponsorship": {
+      "status": "machine"
+    },
+    "nav.soon": {
+      "status": "machine"
+    },
+    "nav.maintenance_warning": {
+      "status": "placeholder_en"
+    },
+    "common.connect_wallet": {
+      "status": "machine"
+    },
+    "common.disconnect": {
+      "status": "machine"
+    },
+    "common.loading": {
+      "status": "machine"
+    },
+    "common.error": {
+      "status": "machine"
+    },
+    "common.success": {
+      "status": "machine"
+    },
+    "common.warning": {
+      "status": "machine"
+    },
+    "common.info": {
+      "status": "machine"
+    },
+    "common.close": {
+      "status": "machine"
+    },
+    "common.submit": {
+      "status": "machine"
+    },
+    "common.cancel": {
+      "status": "machine"
+    },
+    "common.save": {
+      "status": "machine"
+    },
+    "common.delete": {
+      "status": "machine"
+    },
+    "common.edit": {
+      "status": "machine"
+    },
+    "common.back": {
+      "status": "machine"
+    },
+    "common.next": {
+      "status": "machine"
+    },
+    "common.previous": {
+      "status": "machine"
+    },
+    "common.search": {
+      "status": "machine"
+    },
+    "common.filter": {
+      "status": "machine"
+    },
+    "common.sort": {
+      "status": "machine"
+    },
+    "common.clear": {
+      "status": "machine"
+    },
+    "common.skipToContent": {
+      "status": "machine"
+    },
+    "common.close_modal": {
+      "status": "placeholder_en"
+    },
+    "common.close_notification": {
+      "status": "placeholder_en"
+    },
+    "common.notification_label": {
+      "status": "placeholder_en"
+    },
+    "common.dismiss": {
+      "status": "machine"
+    },
+    "common.loading_status": {
+      "status": "placeholder_en"
+    },
+    "common.copy_address": {
+      "status": "placeholder_en"
+    },
+    "common.address_copied": {
+      "status": "placeholder_en"
+    },
+    "common.copy_address_full": {
+      "status": "placeholder_en"
+    },
+    "common.share_via_qr": {
+      "status": "placeholder_en"
+    },
+    "common.view_on_stellar_expert": {
+      "status": "placeholder_en"
+    },
+    "common.close_tour": {
+      "status": "placeholder_en"
+    },
+    "common.previous_step": {
+      "status": "placeholder_en"
+    },
+    "common.next_step": {
+      "status": "placeholder_en"
+    },
+    "common.scroll_to_top": {
+      "status": "placeholder_en"
+    },
+    "common.cookie_consent": {
+      "status": "placeholder_en"
+    },
+    "common.close_consent_banner": {
+      "status": "placeholder_en"
+    },
+    "common.confirm": {
+      "status": "machine"
+    },
+    "common.autoRedirect.countdown": {
+      "status": "placeholder_en"
+    },
+    "common.autoRedirect.cancelled": {
+      "status": "placeholder_en"
+    },
+    "common.autoRedirect.goNow": {
+      "status": "placeholder_en"
+    },
+    "common.autoRedirect.stayHere": {
+      "status": "placeholder_en"
+    },
+    "common.data_freshness.title": {
+      "status": "placeholder_en"
+    },
+    "common.data_freshness.updated": {
+      "status": "placeholder_en"
+    },
+    "common.data_freshness.updated_stale": {
+      "status": "placeholder_en"
+    },
+    "common.data_freshness.pending_write": {
+      "status": "placeholder_en"
+    },
+    "common.undo": {
+      "status": "machine"
+    },
+    "language.select_language": {
+      "status": "machine"
+    },
+    "language.english": {
+      "status": "placeholder_en"
+    },
+    "language.french": {
+      "status": "placeholder_en"
+    },
+    "language.swahili": {
+      "status": "placeholder_en"
+    },
+    "language.hausa": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.title": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.welcome": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.description": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.watchlist_preview.title": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.watchlist_preview.view_all": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.watchlist_preview.remove": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.watchlist_preview.remove_aria": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.recently_viewed_strip.title": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.recent_activity": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.players": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.trials": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.statistics": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.milestones": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.search_player": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.player_not_found": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.no_players": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.players_found": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.results_behind": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.all_regions": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.any_position": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.save_search_placeholder": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.rateLimited": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.rateLimitedNoRetry": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.rateLimitedCountdown": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.wallet_search.label": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.wallet_search.placeholder": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.wallet_search.searching": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.wallet_search.invalid": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.wallet_search.not_found_description": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.name_search.label": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.name_search.placeholder": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.name_search.no_match_description": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.sort_by": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.empty_state.title": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.empty_state.description": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.empty_state.reset_filters": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.compare.selected": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.compare.limit_reached": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.compare.action": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.compare.clear": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.nav_label": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.keyboard_hint": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.previous": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.previous_aria": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.next": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.next_aria": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.pagination.page_of": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.title": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.live": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.empty": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.fallback.player": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.fallback.scout": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.fallback.aPlayer": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.fallback.milestone": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.fallback.aMilestone": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.player_registered": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.profile_updated": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.milestone_approved": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.milestone_revoked": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.trial_offer_logged": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.scout_subscribed": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.scout_subscribed_tier": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.player_contacted": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.fees_withdrawn": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.fees_withdrawn_amount": {
+      "status": "placeholder_en"
+    },
+    "scout_dashboard.activityFeed.events.unknown": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.form_label": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.club_name": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.club_name_placeholder": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.club_name_required": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.offer_type": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.offer_type_trial": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.offer_type_loan": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.offer_type_transfer": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.message": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.optional": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.message_hint": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.submit": {
+      "status": "placeholder_en"
+    },
+    "trial_offer.submitting": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.title": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.new_count": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.apply": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.rename": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.remove": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.save": {
+      "status": "placeholder_en"
+    },
+    "saved_searches_menu.cancel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.back_to_scout_dashboard": {
+      "status": "placeholder_en"
+    },
+    "player_profile.verified_on_chain": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.report": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.title": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.thanks": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reason": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.details": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.ipfs_notice": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.request_failed": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.request_failed_status": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.sending": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.submit": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reasons.nudity": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reasons.violence": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reasons.impersonation": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reasons.copyright": {
+      "status": "placeholder_en"
+    },
+    "player_profile.media_report.reasons.other": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.first_milestone.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.first_milestone.description": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.milestone_collector.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.milestone_collector.description": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.milestone_master.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.milestone_master.description": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.profile_complete.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.profile_complete.description": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.elite_tier.label": {
+      "status": "placeholder_en"
+    },
+    "player_profile.achievement_badges.badges.elite_tier.description": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.timelineLabel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.levelAchieved": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.levelNotReached": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.expandAchieved": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.collapseAchieved": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.expandLevel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.collapseLevel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.badgeTooltip": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.notYetReached": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.detailsFor": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.profileCreated": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.approvedBy": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.verifiedBy": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.dateLabel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputePending": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputeUnderReview": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputeEscalated": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputeUpheld": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputeReversed": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.disputeMilestone": {
+      "status": "placeholder_en"
+    },
+    "player_profile.milestoneTimeline.noMilestoneData": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.removedLabel": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.removedText": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.playVideo": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.reconnecting": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.unavailableRetry": {
+      "status": "placeholder_en"
+    },
+    "player_profile.mediaGallery.imageAlt": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.title": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.load_error": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.no_data": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.contact_fees": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.subscriptions": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.total": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.monthly_breakdown": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.month": {
+      "status": "placeholder_en"
+    },
+    "spending_summary.no_payments": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.title": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.welcome": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.description": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.tab_register": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.tab_profile": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.register_prompt": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.profile": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.milestones": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.achievements": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.progress": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.stats": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.download_data": {
+      "status": "placeholder_en"
+    },
+    "player_dashboard.download_data_success": {
+      "status": "placeholder_en"
+    },
+    "subscription_status_banner.expired": {
+      "status": "placeholder_en"
+    },
+    "subscription_status_banner.renew": {
+      "status": "placeholder_en"
+    },
+    "subscription_status_banner.expires_in": {
+      "status": "placeholder_en"
+    },
+    "subscription_status_banner.days_remaining": {
+      "status": "placeholder_en"
+    },
+    "wallet.connect": {
+      "status": "placeholder_en"
+    },
+    "wallet.connecting": {
+      "status": "placeholder_en"
+    },
+    "wallet.connected": {
+      "status": "placeholder_en"
+    },
+    "wallet.disconnect": {
+      "status": "placeholder_en"
+    },
+    "wallet.selectProvider": {
+      "status": "placeholder_en"
+    },
+    "wallet.selectProviderHint": {
+      "status": "placeholder_en"
+    },
+    "wallet.install": {
+      "status": "placeholder_en"
+    },
+    "wallet.installMobile": {
+      "status": "placeholder_en"
+    },
+    "wallet.cancel": {
+      "status": "placeholder_en"
+    },
+    "wallet.noWalletDetected": {
+      "status": "placeholder_en"
+    },
+    "wallet.noWalletInstalledBanner": {
+      "status": "placeholder_en"
+    },
+    "wallet.notInstalled": {
+      "status": "placeholder_en"
+    },
+    "wallet.installLink": {
+      "status": "placeholder_en"
+    },
+    "wallet.balance": {
+      "status": "placeholder_en"
+    },
+    "wallet.address": {
+      "status": "placeholder_en"
+    },
+    "wallet.invalid_address": {
+      "status": "placeholder_en"
+    },
+    "wallet.connection_failed": {
+      "status": "placeholder_en"
+    },
+    "wallet.balanceError": {
+      "status": "placeholder_en"
+    },
+    "wallet.ledgerConnect": {
+      "status": "placeholder_en"
+    },
+    "wallet.ledgerInstructions": {
+      "status": "placeholder_en"
+    },
+    "wallet.comingSoon": {
+      "status": "placeholder_en"
+    },
+    "wallet.rememberDevice": {
+      "status": "placeholder_en"
+    },
+    "wallet.rememberDeviceHint": {
+      "status": "placeholder_en"
+    },
+    "wallet.accountSwitched": {
+      "status": "placeholder_en"
+    },
+    "wallet.accountSwitchFailed": {
+      "status": "placeholder_en"
+    },
+    "wallet.accountSwitchMismatch": {
+      "status": "placeholder_en"
+    },
+    "wallet.switchAccountTitle": {
+      "status": "placeholder_en"
+    },
+    "wallet.currentAccount": {
+      "status": "placeholder_en"
+    },
+    "wallet.accountSwitcherLabel": {
+      "status": "placeholder_en"
+    },
+    "wallet.forgetAllAccounts": {
+      "status": "placeholder_en"
+    },
+    "wallet.forgetAllConfirmTitle": {
+      "status": "placeholder_en"
+    },
+    "wallet.forgetAllConfirmMessage": {
+      "status": "placeholder_en"
+    },
+    "wallet.removeAccountConfirmTitle": {
+      "status": "placeholder_en"
+    },
+    "wallet.removeAccountConfirmMessage": {
+      "status": "placeholder_en"
+    },
+    "session_mismatch_warning.title": {
+      "status": "placeholder_en"
+    },
+    "session_mismatch_warning.body": {
+      "status": "placeholder_en"
+    },
+    "session_mismatch_warning.reauthenticate": {
+      "status": "placeholder_en"
+    },
+    "session_mismatch_warning.reauthenticating": {
+      "status": "placeholder_en"
+    },
+    "session_mismatch_warning.dismiss_aria": {
+      "status": "placeholder_en"
+    },
+    "errors.not_found": {
+      "status": "placeholder_en"
+    },
+    "errors.unauthorized": {
+      "status": "placeholder_en"
+    },
+    "errors.forbidden": {
+      "status": "placeholder_en"
+    },
+    "errors.internal_error": {
+      "status": "placeholder_en"
+    },
+    "errors.network_error": {
+      "status": "placeholder_en"
+    },
+    "errors.contract_error": {
+      "status": "placeholder_en"
+    },
+    "errors.wallet_error": {
+      "status": "placeholder_en"
+    },
+    "contract_status.paused_hint": {
+      "status": "placeholder_en"
+    },
+    "contract_status.incompatible_title": {
+      "status": "placeholder_en"
+    },
+    "contract_status.incompatible_message": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.character_count": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.submit": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.unsupported_type": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.too_large": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.submit_failed": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.submitted": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.add_more": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.validator_notice": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.file_label": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.required": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.file_size": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.allowed_formats": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.note_label": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.note_hint": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.placeholder_validator": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.placeholder_player": {
+      "status": "placeholder_en"
+    },
+    "dispute_modal.evidence.uploading": {
+      "status": "placeholder_en"
+    },
+    "actions.refresh": {
+      "status": "placeholder_en"
+    },
+    "actions.export": {
+      "status": "placeholder_en"
+    },
+    "actions.import": {
+      "status": "placeholder_en"
+    },
+    "actions.download": {
+      "status": "placeholder_en"
+    },
+    "actions.upload": {
+      "status": "placeholder_en"
+    },
+    "actions.view_details": {
+      "status": "placeholder_en"
+    },
+    "actions.view_more": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.badge": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.title": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.description": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.metaDescription": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.howItWorksTitle": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.howItWorksDescription": {
+      "status": "placeholder_en"
+    },
+    "sponsorship.notice": {
+      "status": "placeholder_en"
+    },
+    "footer.changelog": {
+      "status": "placeholder_en"
+    },
+    "footer.status": {
+      "status": "placeholder_en"
+    },
+    "footer.privacy": {
+      "status": "placeholder_en"
+    },
+    "footer.terms": {
+      "status": "placeholder_en"
+    },
+    "footer.cookie_settings": {
+      "status": "placeholder_en"
+    },
+    "changelog.back_to_home": {
+      "status": "placeholder_en"
+    },
+    "changelog.page_title": {
+      "status": "placeholder_en"
+    },
+    "changelog.page_description": {
+      "status": "placeholder_en"
+    },
+    "changelog.eyebrow": {
+      "status": "placeholder_en"
+    },
+    "changelog.english_notice": {
+      "status": "placeholder_en"
+    },
+    "changelog.added": {
+      "status": "placeholder_en"
+    },
+    "changelog.improved": {
+      "status": "placeholder_en"
+    },
+    "changelog.fixed": {
+      "status": "placeholder_en"
+    },
+    "changelog.empty_title": {
+      "status": "placeholder_en"
+    },
+    "changelog.empty_description": {
+      "status": "placeholder_en"
+    },
+    "status.back_to_home": {
+      "status": "placeholder_en"
+    },
+    "status.page_title": {
+      "status": "placeholder_en"
+    },
+    "status.page_description": {
+      "status": "placeholder_en"
+    },
+    "status.eyebrow": {
+      "status": "placeholder_en"
+    },
+    "status.dependencies_title": {
+      "status": "placeholder_en"
+    },
+    "status.dependency_frontend": {
+      "status": "placeholder_en"
+    },
+    "status.dependency_backend": {
+      "status": "placeholder_en"
+    },
+    "status.dependency_rpc": {
+      "status": "placeholder_en"
+    },
+    "status.live_status_title": {
+      "status": "placeholder_en"
+    },
+    "status.live_status_description": {
+      "status": "placeholder_en"
+    },
+    "status.live_status_cta": {
+      "status": "placeholder_en"
+    },
+    "status.incident_history_note": {
+      "status": "placeholder_en"
+    },
+    "status.empty_title": {
+      "status": "placeholder_en"
+    },
+    "status.empty_description": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.queued": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.queued_desc": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.processing": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.processing_desc": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.retry": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.retry_aria": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.failed": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.failed_desc": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.failed_action_label": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.discard": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.discard_aria": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.discard_all": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.conflict_action_label": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.conflict_desc": {
+      "status": "placeholder_en"
+    },
+    "offline_queue.conflict_discard_aria": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level0": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level1": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level2": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level3": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level0_label": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level1_label": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level2_label": {
+      "status": "placeholder_en"
+    },
+    "progress_levels.level3_label": {
+      "status": "placeholder_en"
+    },
+    "validator.title": {
+      "status": "placeholder_en"
+    },
+    "validator.verifying": {
+      "status": "placeholder_en"
+    },
+    "validator.access_only_title": {
+      "status": "placeholder_en"
+    },
+    "validator.access_only_description": {
+      "status": "placeholder_en"
+    },
+    "validator.find_player": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_title": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_empty_title": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_empty_description": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_error": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_retry": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_count_one": {
+      "status": "placeholder_en"
+    },
+    "validator.roster_count_other": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.loading": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.active": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.former": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.unknown": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.fetching": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.milestones_approved": {
+      "status": "placeholder_en"
+    },
+    "validator.chip.academy_affiliated": {
+      "status": "placeholder_en"
+    },
+    "admin.title": {
+      "status": "placeholder_en"
+    },
+    "admin.contract": {
+      "status": "placeholder_en"
+    },
+    "admin.copy_contract_id": {
+      "status": "placeholder_en"
+    },
+    "admin.copied": {
+      "status": "placeholder_en"
+    },
+    "admin.copy": {
+      "status": "placeholder_en"
+    },
+    "admin.circuit_breaker": {
+      "status": "placeholder_en"
+    },
+    "admin.paused": {
+      "status": "placeholder_en"
+    },
+    "admin.active": {
+      "status": "placeholder_en"
+    },
+    "admin.pause_contract": {
+      "status": "placeholder_en"
+    },
+    "admin.unpause_contract": {
+      "status": "placeholder_en"
+    },
+    "admin.pause_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.unpause_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.platform_fees": {
+      "status": "placeholder_en"
+    },
+    "admin.accumulated": {
+      "status": "placeholder_en"
+    },
+    "admin.withdraw_fees": {
+      "status": "placeholder_en"
+    },
+    "admin.withdraw_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.add_validator": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.add": {
+      "status": "placeholder_en"
+    },
+    "admin.validators": {
+      "status": "placeholder_en"
+    },
+    "admin.no_validators": {
+      "status": "placeholder_en"
+    },
+    "admin.remove": {
+      "status": "placeholder_en"
+    },
+    "admin.activity": {
+      "status": "placeholder_en"
+    },
+    "admin.loading": {
+      "status": "placeholder_en"
+    },
+    "admin.no_activity_title": {
+      "status": "placeholder_en"
+    },
+    "admin.no_activity_description": {
+      "status": "placeholder_en"
+    },
+    "admin.previous": {
+      "status": "placeholder_en"
+    },
+    "admin.next": {
+      "status": "placeholder_en"
+    },
+    "admin.page_of": {
+      "status": "placeholder_en"
+    },
+    "admin.referral_program": {
+      "status": "placeholder_en"
+    },
+    "admin.no_referral_title": {
+      "status": "placeholder_en"
+    },
+    "admin.no_referral_description": {
+      "status": "placeholder_en"
+    },
+    "admin.codes_generated": {
+      "status": "placeholder_en"
+    },
+    "admin.successful_referrals": {
+      "status": "placeholder_en"
+    },
+    "admin.top_referrers": {
+      "status": "placeholder_en"
+    },
+    "admin.referrals_singular": {
+      "status": "placeholder_en"
+    },
+    "admin.referrals_plural": {
+      "status": "placeholder_en"
+    },
+    "admin.code_singular": {
+      "status": "placeholder_en"
+    },
+    "admin.code_plural": {
+      "status": "placeholder_en"
+    },
+    "admin.recovery_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.retry": {
+      "status": "placeholder_en"
+    },
+    "admin.unauthorized_message": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.academies": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.disputes": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.fraud": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.moderation": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.audit": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.fees": {
+      "status": "placeholder_en"
+    },
+    "admin.pages.referrals": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.status": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.load_activity_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.contract_unpaused": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.contract_paused": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.player_registered": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.milestone_approved": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.milestone_revoked": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.scout_subscribed": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.player_contacted": {
+      "status": "placeholder_en"
+    },
+    "admin.overview.events.fees_withdrawn": {
+      "status": "placeholder_en"
+    },
+    "admin.fees.accumulated": {
+      "status": "placeholder_en"
+    },
+    "admin.fees.contract_paused": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.manage": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.authorized": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.remove_validator": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.add_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.remove_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.added": {
+      "status": "placeholder_en"
+    },
+    "admin.validators_page.removed": {
+      "status": "placeholder_en"
+    },
+    "admin.referrals_page.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.referrals_page.referrer_stats": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.reported_media_alt": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.blur": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.reveal": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.decision_success": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.decision_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.title": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.description": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.pending_reports": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.pending_reports_count": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.empty": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.report_count": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.view_player": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.reason_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.reason_aria": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.unpin": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.approve": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.deny": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.denylist": {
+      "status": "placeholder_en"
+    },
+    "admin.media_moderation.reinstate": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.ok": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.starting": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.degraded": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.unhealthy": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.unreachable": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.not_configured": {
+      "status": "placeholder_en"
+    },
+    "admin.health.status.loading": {
+      "status": "placeholder_en"
+    },
+    "admin.health.deps.sessionStore": {
+      "status": "placeholder_en"
+    },
+    "admin.health.deps.contract": {
+      "status": "placeholder_en"
+    },
+    "admin.health.latency": {
+      "status": "placeholder_en"
+    },
+    "admin.health.latency_ms": {
+      "status": "placeholder_en"
+    },
+    "admin.health.admin_session_required": {
+      "status": "placeholder_en"
+    },
+    "admin.health.request_failed_status": {
+      "status": "placeholder_en"
+    },
+    "admin.health.request_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.health.title": {
+      "status": "placeholder_en"
+    },
+    "admin.health.refreshing": {
+      "status": "placeholder_en"
+    },
+    "admin.health.last_checked": {
+      "status": "placeholder_en"
+    },
+    "admin.health.never": {
+      "status": "placeholder_en"
+    },
+    "admin.health.contract": {
+      "status": "placeholder_en"
+    },
+    "admin.health.circuit_breaker_engaged": {
+      "status": "placeholder_en"
+    },
+    "admin.health.contract_rpc_failing": {
+      "status": "placeholder_en"
+    },
+    "admin.health.indexer": {
+      "status": "placeholder_en"
+    },
+    "admin.health.last_ledger": {
+      "status": "placeholder_en"
+    },
+    "admin.health.uptime": {
+      "status": "placeholder_en"
+    },
+    "admin.health.uptime_seconds": {
+      "status": "placeholder_en"
+    },
+    "admin.health.ledger_lag": {
+      "status": "placeholder_en"
+    },
+    "admin.health.poller": {
+      "status": "placeholder_en"
+    },
+    "admin.health.running": {
+      "status": "placeholder_en"
+    },
+    "admin.health.stopped": {
+      "status": "placeholder_en"
+    },
+    "admin.health.last_error": {
+      "status": "placeholder_en"
+    },
+    "admin.health.backend": {
+      "status": "placeholder_en"
+    },
+    "admin.health.proxy_note": {
+      "status": "placeholder_en"
+    },
+    "admin.health.refresh": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.label": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.overview": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.validators": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.fees": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.academies": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.referrals": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.audit": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.moderation": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.fraud": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.disputes": {
+      "status": "placeholder_en"
+    },
+    "admin.nav.health": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.title": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.label": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.high": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.events": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.duration": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud_badge.stale": {
+      "status": "placeholder_en"
+    },
+    "admin.config.loading": {
+      "status": "placeholder_en"
+    },
+    "admin.config.unauthorized": {
+      "status": "placeholder_en"
+    },
+    "admin.config.title": {
+      "status": "placeholder_en"
+    },
+    "admin.config.variable": {
+      "status": "placeholder_en"
+    },
+    "admin.config.required": {
+      "status": "placeholder_en"
+    },
+    "admin.config.present_header": {
+      "status": "placeholder_en"
+    },
+    "admin.config.yes": {
+      "status": "placeholder_en"
+    },
+    "admin.config.no": {
+      "status": "placeholder_en"
+    },
+    "admin.config.mismatched": {
+      "status": "placeholder_en"
+    },
+    "admin.config.configured": {
+      "status": "placeholder_en"
+    },
+    "admin.config.unconfigured": {
+      "status": "placeholder_en"
+    },
+    "admin.config.present": {
+      "status": "placeholder_en"
+    },
+    "admin.config.missing": {
+      "status": "placeholder_en"
+    },
+    "admin.chart_table.show": {
+      "status": "placeholder_en"
+    },
+    "admin.chart_table.hide": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.title": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.description": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.periods.7": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.periods.30": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.periods.90": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.periods.all": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.contact_fees": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.subscriptions": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.total": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.xlm_amount": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.table_caption": {
+      "status": "placeholder_en"
+    },
+    "admin.fee_chart.date": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.title": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.description": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.from": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.to": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.clear": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.players_cumulative": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.scouts_cumulative": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.milestones_per_week": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.date": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.total": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.week_starting": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.approved": {
+      "status": "placeholder_en"
+    },
+    "admin.analytics.no_data": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.from": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.to": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.apply": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.export_csv": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.all": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.time": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.action": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.validator": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.player": {
+      "status": "placeholder_en"
+    },
+    "admin.logs.milestone": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.title": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.description": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.actions.approved": {
+      "status": "placeholder_en"
+    },
+    "admin.validator_log.actions.revoked": {
+      "status": "placeholder_en"
+    },
+    "admin.severity.high": {
+      "status": "placeholder_en"
+    },
+    "admin.severity.medium": {
+      "status": "placeholder_en"
+    },
+    "admin.severity.low": {
+      "status": "placeholder_en"
+    },
+    "admin.severity.unknown": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.title": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.entries": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.filter_severity": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.filter_user": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.user_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.refresh": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.loading": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.empty": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.severity": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.rule": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.user": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.thread": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.context": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.loading_more": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.load_more": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.footer": {
+      "status": "placeholder_en"
+    },
+    "admin.auto_moderation.back": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.title": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.description": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.mismatches": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.action_type": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.checking": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.run_reconciliation": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.last_checked": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.history": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.history_count": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.loading_history": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.no_runs": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.checked_at": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.mismatches_header": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.new": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.types": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.admin": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.target": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.amount": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.status": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.xlm_amount": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.load_more": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.statuses.submitted": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.statuses.confirmed": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.statuses.failed": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.validator_add": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.validator_remove": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.fee_withdrawal": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.pause": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.unpause": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.fraud_flag_dismiss": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.media_approve": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.media_deny": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.actions.media_reinstate": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.categories.referral": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.categories.pay_to_contact": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.categories.validator": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.remove_validator": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.dismiss": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.evidence": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.dismiss_note_label": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.dismiss_note_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.cancel": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.dismissing": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.confirm_dismiss": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.throttled": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lifted": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lifting": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lift_throttle": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.throttled_at": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lifted_at": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lifted_by": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lift_reason": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.throttle_lifted": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lift_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.flag_dismissed": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.dismiss_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.title": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.description": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.as_of": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.events_processed": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.duration": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.refreshing": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.refresh_cooldown": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.refresh": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.validator_compromised": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.throttles_title": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.throttles_description": {
+      "status": "placeholder_en"
+    },
+    "admin.fraud.lift_history": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.statuses.pending": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.statuses.under_review": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.statuses.escalated": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.statuses.upheld": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.statuses.reversed": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.opened": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.evidence_added": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.validator_response": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.admin_note": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.decided": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.events.escalated": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.evidence_alt": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.no_events": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.add_note": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.save_note": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.wallet_not_connected": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.admin_decision": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.note_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.uphold_decision": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.reverse_and_revoke": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.reverse_milestone": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.reverse_message": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.uphold_message": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.reverse": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.uphold": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.deadline": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.player_claim": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.player": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.validator": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.timeline": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.loading_timeline": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.decided_on": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.revoke_tx": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.tabs.all": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.tabs.pending": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.tabs.escalated": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.tabs.under_review": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.title": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.description": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.empty_title": {
+      "status": "placeholder_en"
+    },
+    "admin.disputes.empty_description": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.ranges.7": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.ranges.30": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.ranges.90": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.ranges.all": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.created": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.create_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.member_added": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add_member_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.member_removed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.remove_member_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.quorum_invalid": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.quorum_cleared": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.quorum_set": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.quorum_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.loading": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.load_failed": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.retry": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.create_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.create_description": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.name_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.owner_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.create": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.list_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.milestones_approved_label": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.counts_unavailable": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.empty": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.owner": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.signers": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.rollup_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.milestones_approved": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.quorum_label": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.not_configured": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.saving": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.save": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.signers_required": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.search_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.not_on_chain_only": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.not_on_chain_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.not_on_chain": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.remove": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.no_match": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add_member_placeholder": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add_member_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.remove_member_title": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add_member_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.remove_member_confirm": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.add_signer": {
+      "status": "placeholder_en"
+    },
+    "admin.academies.remove_signer": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_outbox_pending": {
+      "status": "placeholder_en"
+    },
+    "recovery.title": {
+      "status": "placeholder_en"
+    },
+    "recovery.subtitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.howItWorks": {
+      "status": "placeholder_en"
+    },
+    "recovery.step1": {
+      "status": "placeholder_en"
+    },
+    "recovery.step2": {
+      "status": "placeholder_en"
+    },
+    "recovery.step3": {
+      "status": "placeholder_en"
+    },
+    "recovery.noteLabel": {
+      "status": "placeholder_en"
+    },
+    "recovery.noteText": {
+      "status": "placeholder_en"
+    },
+    "recovery.primaryWalletLabel": {
+      "status": "placeholder_en"
+    },
+    "recovery.primaryWalletPlaceholder": {
+      "status": "placeholder_en"
+    },
+    "recovery.backToHome": {
+      "status": "placeholder_en"
+    },
+    "recovery.next": {
+      "status": "placeholder_en"
+    },
+    "recovery.connectBackupTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.connectBackupDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.primaryWalletToRecover": {
+      "status": "placeholder_en"
+    },
+    "recovery.connecting": {
+      "status": "placeholder_en"
+    },
+    "recovery.connectBackupButton": {
+      "status": "placeholder_en"
+    },
+    "recovery.back": {
+      "status": "placeholder_en"
+    },
+    "recovery.verifyTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.verifyDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.primaryWalletLost": {
+      "status": "placeholder_en"
+    },
+    "recovery.backupWalletConnected": {
+      "status": "placeholder_en"
+    },
+    "recovery.connected": {
+      "status": "placeholder_en"
+    },
+    "recovery.recoverButton": {
+      "status": "placeholder_en"
+    },
+    "recovery.verifying": {
+      "status": "placeholder_en"
+    },
+    "recovery.cancel": {
+      "status": "placeholder_en"
+    },
+    "recovery.successTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.successRedirect": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.troubleshooting": {
+      "status": "placeholder_en"
+    },
+    "recovery.troubleshootingTip1": {
+      "status": "placeholder_en"
+    },
+    "recovery.troubleshootingTip2": {
+      "status": "placeholder_en"
+    },
+    "recovery.troubleshootingTip3": {
+      "status": "placeholder_en"
+    },
+    "recovery.tryAgain": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorEmptyAddress": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorInvalidAddress": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorConnectFailed": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorNotConnected": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorNoAccountFound": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorRecoverFailed": {
+      "status": "placeholder_en"
+    },
+    "recovery.opensInNewTab": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrateDataTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrateDataDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.startDataMigration": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrateIntroTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrateIntroDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.fromOldWallet": {
+      "status": "placeholder_en"
+    },
+    "recovery.toCurrentWallet": {
+      "status": "placeholder_en"
+    },
+    "recovery.coolingOffLabel": {
+      "status": "placeholder_en"
+    },
+    "recovery.coolingOffDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.onChainNotTransferredLabel": {
+      "status": "placeholder_en"
+    },
+    "recovery.onChainNotTransferredDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.trackProgressHere": {
+      "status": "placeholder_en"
+    },
+    "recovery.skip": {
+      "status": "placeholder_en"
+    },
+    "recovery.submitting": {
+      "status": "placeholder_en"
+    },
+    "recovery.submitMigrationRequest": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrationSubmittedTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.coolingOffInProgress": {
+      "status": "placeholder_en"
+    },
+    "recovery.requestId": {
+      "status": "placeholder_en"
+    },
+    "recovery.executableAfter": {
+      "status": "placeholder_en"
+    },
+    "recovery.pendingNotice": {
+      "status": "placeholder_en"
+    },
+    "recovery.cancelMigration": {
+      "status": "placeholder_en"
+    },
+    "recovery.executeMigration": {
+      "status": "placeholder_en"
+    },
+    "recovery.availableAfter": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrationCompleteTitle": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrationCompleteDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrationNoteLabel": {
+      "status": "placeholder_en"
+    },
+    "recovery.migrationNoteDesc": {
+      "status": "placeholder_en"
+    },
+    "recovery.trackProgress": {
+      "status": "placeholder_en"
+    },
+    "recovery.goToDashboard": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorSubmitMigration": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorCancelMigration": {
+      "status": "placeholder_en"
+    },
+    "recovery.errorMigrationFailed": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.AlreadyInitialized": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.NotInitialized": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.PlayerNotFound": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.UnauthorizedValidator": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.InvalidMilestone": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.AlreadyAtLevel": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.InsufficientFee": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.SubscriptionExpired": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.ContractPaused": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.Unauthorized": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.NoFeesToWithdraw": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.Overflow": {
+      "status": "placeholder_en"
+    },
+    "contractErrors.unknown": {
+      "status": "placeholder_en"
+    },
+    "privacy.back_to_home": {
+      "status": "placeholder_en"
+    },
+    "privacy.page_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.page_description": {
+      "status": "placeholder_en"
+    },
+    "privacy.eyebrow": {
+      "status": "placeholder_en"
+    },
+    "privacy.last_updated": {
+      "status": "placeholder_en"
+    },
+    "privacy.section1_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section1_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section2_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section2_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section3_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section3_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section4_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section4_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section5_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section5_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section6_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section6_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section7_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section7_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section8_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section8_content": {
+      "status": "placeholder_en"
+    },
+    "privacy.section9_title": {
+      "status": "placeholder_en"
+    },
+    "privacy.section9_content": {
+      "status": "placeholder_en"
+    },
+    "terms.back_to_home": {
+      "status": "placeholder_en"
+    },
+    "terms.page_title": {
+      "status": "placeholder_en"
+    },
+    "terms.page_description": {
+      "status": "placeholder_en"
+    },
+    "terms.eyebrow": {
+      "status": "placeholder_en"
+    },
+    "terms.last_updated": {
+      "status": "placeholder_en"
+    },
+    "terms.section1_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section1_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section2_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section2_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section3_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section3_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section4_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section4_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section5_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section5_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section6_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section6_content": {
+      "status": "placeholder_en"
+    },
+    "terms.section7_title": {
+      "status": "placeholder_en"
+    },
+    "terms.section7_content": {
+      "status": "placeholder_en"
+    },
+    "settings.back_to_home": {
+      "status": "placeholder_en"
+    },
+    "settings.page_title": {
+      "status": "placeholder_en"
+    },
+    "settings.page_description": {
+      "status": "placeholder_en"
+    },
+    "settings.eyebrow": {
+      "status": "placeholder_en"
+    },
+    "settings.data_deletion_title": {
+      "status": "placeholder_en"
+    },
+    "settings.data_deletion_description": {
+      "status": "placeholder_en"
+    },
+    "settings.data_deletion_button": {
+      "status": "placeholder_en"
+    },
+    "settings.connect_wallet_to_request": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_title": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_description": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_button": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_exporting": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_error": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_success": {
+      "status": "placeholder_en"
+    },
+    "settings.data_export_onchain_note": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_title": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_description": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_button": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_in_progress": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_success": {
+      "status": "placeholder_en"
+    },
+    "settings.logout_all_error": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.connect_wallet": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.delete_button": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.delete_error": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.deleted": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.deleting": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.description": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.email_label": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.encryption_note": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.loading": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.need_one_channel": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.not_stored": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.paywall_note": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.phone_label": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.replace_hint": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.save_button": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.save_error": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.saved": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.saving": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.section_description": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.section_title": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.stored": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.stored_at": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.telegram_label": {
+      "status": "placeholder_en"
+    },
+    "settings.contact.too_long": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.modal_title": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.onchain_heading": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.onchain_description": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.offchain_heading": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.offchain_description": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.request_button": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.request_note": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.confirm_title": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.confirm_message": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.confirm_button": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.cancel": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.close": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.retry": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.success_title": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.success_message": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.success_toast": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.error_toast": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.error_message": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.submitting": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.done": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.pending_title": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.pending_message": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.pending_progress": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.step_completed": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.step_failed": {
+      "status": "placeholder_en"
+    },
+    "dataDeletion.step_pending": {
+      "status": "placeholder_en"
+    },
+    "cookieConsent.title": {
+      "status": "placeholder_en"
+    },
+    "cookieConsent.message": {
+      "status": "placeholder_en"
+    },
+    "cookieConsent.accept": {
+      "status": "placeholder_en"
+    },
+    "cookieConsent.decline": {
+      "status": "placeholder_en"
+    },
+    "cookieConsent.privacy_link": {
+      "status": "placeholder_en"
+    },
+    "og.site_tagline": {
+      "status": "placeholder_en"
+    },
+    "og.player_alt": {
+      "status": "placeholder_en"
+    },
+    "og.player_fallback_subtitle": {
+      "status": "placeholder_en"
+    },
+    "og.player_progress_level": {
+      "status": "placeholder_en"
+    },
+    "meta.title": {
+      "status": "placeholder_en"
+    },
+    "meta.description": {
+      "status": "placeholder_en"
+    },
+    "meta.og_image_alt": {
+      "status": "placeholder_en"
+    },
+    "offline.bannerMessage": {
+      "status": "placeholder_en"
+    },
+    "offline.fallback_heading": {
+      "status": "placeholder_en"
+    },
+    "offline.fallback_body": {
+      "status": "placeholder_en"
+    },
+    "offline.fallback_retry": {
+      "status": "placeholder_en"
+    },
+    "service_worker_update_banner.title": {
+      "status": "placeholder_en"
+    },
+    "service_worker_update_banner.message": {
+      "status": "placeholder_en"
+    },
+    "service_worker_update_banner.reload": {
+      "status": "placeholder_en"
+    },
+    "service_worker_update_banner.dismiss": {
+      "status": "placeholder_en"
+    },
+    "service_worker_update_banner.dismiss_aria": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.RATE_LIMITED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.INVALID_REQUEST": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.QUERY_TOO_LONG": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPSTREAM_FAILED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.INVALID_SIGNATURE": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_SESSION_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.CHUNK_INDEX_OUT_OF_RANGE": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_INCOMPLETE": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.DISPUTE_ALREADY_PENDING": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.MILESTONE_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UNKNOWN": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UNAUTHORIZED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.FORBIDDEN": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.SESSION_EXPIRED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.INVALID_JSON": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.MISSING_FIELDS": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.FIELD_TOO_LONG": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.INVALID_FIELD_VALUE": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.VALIDATION_FAILED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.PLAYER_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.DISPUTE_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.ACADEMY_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.THROTTLE_NOT_FOUND": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.ALREADY_MEMBER": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.ALREADY_EXISTS": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_SIZE_MISMATCH": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_TYPE_NOT_ALLOWED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_CONTENT_MISMATCH": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.IPFS_UPLOAD_FAILED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.IPFS_NOT_CONFIGURED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.UPLOAD_VERIFICATION_FAILED": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.INTERNAL_ERROR": {
+      "status": "placeholder_en"
+    },
+    "apiErrors.REAUTH_REQUIRED": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.title": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.intro": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.reasonLabel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.reasonPlaceholder": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.reasonTooShort": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.submitFailed": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.cancel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.dispute.submit": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.titleArchive": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.titleRestore": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.restoreBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.archiveBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.dataPreserved": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.directLinksNote": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.cancel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.archiveButton": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.restoreButton": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.confirmTitleArchive": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.confirmTitleRestore": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.confirmArchive": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.confirmRestore": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.goBack": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.processing": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.yesArchive": {
+      "status": "placeholder_en"
+    },
+    "player.modals.archive.yesRestore": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.title": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.protectsHeading": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.protectsLoss": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.protectsRegain": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.notProtectsHeading": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.notProtectsBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.currentLabel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.verifiedOn": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.close": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.remove": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.noneConfigured": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.linkButton": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.linkBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.inputLabel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.inputPlaceholder": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.errorRequired": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.errorInvalid": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.errorSameAsPrimary": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.back": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.continue": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.confirmTitle": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.primaryLabel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.backupLabel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.confirmBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.cancel": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.linkAndSign": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.removeTitle": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.removeBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.keep": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.confirmRemovalTitle": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.confirmRemovalBody": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.goBack": {
+      "status": "placeholder_en"
+    },
+    "player.modals.backupWallet.yesRemove": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.title": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.intro": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileLabel": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileHint": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.loaded": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.previewHeading": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.progressHeading": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.counts": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.resumeBanner": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.tableCaption": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.row": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.name": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.age": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.nationality": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.region": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.position": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.bio": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.columns.status": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.invalid": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.skipped": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.valid": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.waiting": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.signing": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.registered": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.viewTx": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.status.failed": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.REQUIRED": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.NAME_TOO_SHORT": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.NAME_TOO_LONG": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.INVALID_AGE": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.NATIONALITY_TOO_LONG": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.INVALID_REGION": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.INVALID_POSITION": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.rowErrors.BIO_TOO_LONG": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.INVALID_JSON": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.JSON_NOT_ARRAY": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.EMPTY_JSON": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.EMPTY_CSV": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.TOO_MANY_ROWS": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.PARSE_FAILED": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.fileErrors.READ_FAILED": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.walletNotConnected": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.transactionsDisabled": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.batchCancelled": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.done": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.pause": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.resume": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.cancel": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.contractPausedTitle": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.connectWalletTitle": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.paused": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.importing": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.importButton": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.importAnother": {
+      "status": "placeholder_en"
+    },
+    "academy.bulkImport.chooseAnother": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.loading": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.loadFailed": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.retry": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.noAcademy": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.heading": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.description": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.owner": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.signerCount": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.notOnChain": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.notOnChainTitle": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.remove": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addPlaceholder": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addInputLabel": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.add": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addDialogTitle": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.removeDialogTitle": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addDialogMessage": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.removeDialogMessage": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addConfirm": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.removeConfirm": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addSuccess": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.addFailed": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.removeSuccess": {
+      "status": "placeholder_en"
+    },
+    "academy.roster.removeFailed": {
+      "status": "placeholder_en"
+    },
+    "academy.rosterPage.title": {
+      "status": "placeholder_en"
+    },
+    "academy.rosterPage.subtitle": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.connect_prompt": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.loading": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.load_error": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.empty": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.this_device": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.signed_in": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.last_active": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.revoke": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.revoking": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.confirm_revoke_current": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.revoked_logged_out": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.revoked": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.revoke_error": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.device_label": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.unknown_device": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.unknown_browser": {
+      "status": "placeholder_en"
+    },
+    "account.sessions.unknown_os": {
+      "status": "placeholder_en"
+    },
+    "notifications.title": {
+      "status": "placeholder_en"
+    },
+    "notifications.bell_label": {
+      "status": "placeholder_en"
+    },
+    "notifications.mark_all_read": {
+      "status": "placeholder_en"
+    },
+    "notifications.loading": {
+      "status": "placeholder_en"
+    },
+    "notifications.empty": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.connect_prompt": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.loading": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saving": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.milestone_approvals_label": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.milestone_approvals_description": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.contact_unlocks_label": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.contact_unlocks_description": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saved_search_matches_label": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saved_search_matches_description": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saved_search_delivery_label": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saved_search_delivery_instant": {
+      "status": "placeholder_en"
+    },
+    "notifications.preferences.saved_search_delivery_daily": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.unsupported": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.denied": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.turned_off": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.title": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.description": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.turn_off": {
+      "status": "placeholder_en"
+    },
+    "notifications.push.enable": {
+      "status": "placeholder_en"
+    },
+    "stats.title": {
+      "status": "placeholder_en"
+    },
+    "stats.loading": {
+      "status": "placeholder_en"
+    },
+    "stats.goals": {
+      "status": "placeholder_en"
+    },
+    "stats.assists": {
+      "status": "placeholder_en"
+    },
+    "stats.appearances": {
+      "status": "placeholder_en"
+    },
+    "stats.clean_sheets": {
+      "status": "placeholder_en"
+    },
+    "scout.back_to_dashboard": {
+      "status": "placeholder_en"
+    },
+    "scout.watchlist.title": {
+      "status": "placeholder_en"
+    },
+    "scout.watchlist.empty_title": {
+      "status": "placeholder_en"
+    },
+    "scout.watchlist.empty_description": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.title": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.select_prompt": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.load_error": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.no_players": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.partial_failure": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.vitals": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.vitals_label": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.age": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.position": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.region": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.nationality": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.stats": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.stats_label": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.progress": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.progress_label": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.milestones": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.milestones_label": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.milestone_count": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.best": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.best_progress": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.copy_link": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.link_copied": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.link_copy_failed": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.download_csv": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.csv_downloaded": {
+      "status": "placeholder_en"
+    },
+    "scout.compare.attribute": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.title": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.description": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.not_found_title": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.not_found_description": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.meta_title": {
+      "status": "placeholder_en"
+    },
+    "scout.profile.meta_description": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.title": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.subtitle": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.status_loading": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.status_none": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.status_expired": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.status_active": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.cta_confirming": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.cta_processing": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.cta_renew": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.cta_upgrade": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.cta_subscribe": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.success": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.active_banner_label": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.active_until": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.days_remaining": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.referral_notice": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.active_subscription": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.plan_name": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.expires": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.change_title": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.change_description": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.notice_title": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.notice_body": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.notice_replace": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.confirm_change": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.current_plan": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.recommended": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.paused": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.basic.title": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.basic.description": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.basic.features.browse": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.basic.features.connect": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.basic.features.pay_to_contact": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.pro.title": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.pro.description": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.pro.features.all_basic": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.pro.features.priority_discovery": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.pro.features.faster_contact": {
+      "status": "placeholder_en"
+    },
+    "scout.subscribe.tiers.elite.title": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.title": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.confirming": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.no_details": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.email": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.phone": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.telegram": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.copy": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.processing": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.pending_swap": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.retry_payment": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.usdc_intro": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.getting_quote": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.quote_summary": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.quote_limit_valid": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.quote_limit_expired": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.max_slippage": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.refresh_quote": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.pay_with_usdc": {
+      "status": "placeholder_en"
+    },
+    "scout.contact_modal.quote_error": {
+      "status": "placeholder_en"
+    },
+    "scout.export_csv.label": {
+      "status": "placeholder_en"
+    },
+    "scout.export_csv.exporting": {
+      "status": "placeholder_en"
+    },
+    "scout.export_csv.error": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.title": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.statsError": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.generateError": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.limitReached": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.loadingStats": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.referralCount": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.description": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.generating": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.generate": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.exportCsv": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.loadingCodes": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.emptyCodes": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.copyLabel": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.copy": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.copied": {
+      "status": "placeholder_en"
+    },
+    "scout.referralPanel.showMore": {
+      "status": "placeholder_en"
+    },
+    "dataTable.sorted_ascending": {
+      "status": "placeholder_en"
+    },
+    "dataTable.sorted_descending": {
+      "status": "placeholder_en"
+    },
+    "dataTable.scroll_region": {
+      "status": "placeholder_en"
+    },
+    "session.expiringSoonTitle": {
+      "status": "placeholder_en"
+    },
+    "session.expiringSoonMessage": {
+      "status": "placeholder_en"
+    },
+    "session.dismiss": {
+      "status": "placeholder_en"
+    },
+    "session.reauthenticate": {
+      "status": "placeholder_en"
+    },
+    "session.renewedSuccess": {
+      "status": "placeholder_en"
+    },
+    "session.renewFailed": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.edit": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.no_note": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.note_label": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.note_counter": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.tag_placeholder": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.remove_tag": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.save": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.clear": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.cancel": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.save_error": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.filter_label": {
+      "status": "placeholder_en"
+    },
+    "watchlist_notes.filter_all": {
+      "status": "placeholder_en"
+    },
+    "captions.add_label": {
+      "status": "machine"
+    },
+    "captions.language_label": {
+      "status": "machine"
+    },
+    "captions.track_label": {
+      "status": "machine"
+    },
+    "captions.uploading": {
+      "status": "machine"
+    },
+    "captions.error_type": {
+      "status": "machine"
+    },
+    "captions.error_too_large": {
+      "status": "machine"
+    },
+    "captions.error_invalid": {
+      "status": "machine"
+    },
+    "captions.error_markup": {
+      "status": "machine"
+    },
+    "captions.error_upload": {
+      "status": "machine"
+    }
   }
 }

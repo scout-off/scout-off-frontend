@@ -281,6 +281,31 @@ need: once any scoped-admin-role work lands (making `decidedBy` meaningful
 across more than one possible wallet), no retrofit is required — the field
 has been captured since the dispute flow first shipped.
 
+## Two-phase capture for on-chain admin actions (issue #1813)
+
+Pause and unpause, validator add and remove, and fee withdrawal used to call `recordAuditEntry(...).catch(() => {})` after submission. Because of that, a network blip or a 5xx left an on-chain action with no audit row, and nobody was told. These actions now go through `runAuditedAdminAction` in `lib/adminAuditOutbox.ts`.
+
+```
+POST  /api/admin/audit-log   { status: 'pending', idempotencyKey, actionType, target?, amountStroops? }
+      ── signature requested only after this succeeds ──
+PATCH /api/admin/audit-log   { idempotencyKey, status: 'submitted', txHash }      (or 'failed' + data.error)
+```
+
+1. **Pending first.** The `pending` row is written before the wallet is asked to sign. If that write fails, the action is not started.
+2. **Confirm.** After submission, the row is PATCHed to `submitted` with the tx hash. If the signature is rejected or submission throws, it is PATCHed to `failed`.
+3. **Outbox.** If the PATCH fails, the confirm is stored in the outbox (`localStorage`, key `scoutoff:admin-audit-outbox`). It is retried with exponential backoff, from 2 s up to a cap of 60 s, and also on the next admin page load.
+   - `AdminAuditOutboxBanner`, rendered by `AdminShell`, shows a non-dismissable notice until the outbox drains.
+4. **Idempotency.** `idempotency_key` (migration v2) has a partial unique index.
+   - A replayed POST returns the original row (status 200 instead of 201).
+   - A replayed PATCH is a no-op.
+   - Only the wallet that created a row can confirm it.
+5. **Reconciliation.**
+   - `pending` rows are excluded from the validator and pause replays, because they record intent, not completed actions.
+   - A `pending` row older than 15 minutes is reported as `unconfirmed_pending_entry` (see `lib/adminAuditPending.ts`). This means the browser died between signing and confirming. A human should check on-chain whether the action happened.
+   - The existing `missing_audit_entry` checks still catch actions that never touched the frontend.
+
+**Compatibility.** The existing row schema is unchanged: the new column is nullable and additive. Single-phase `POST`s without an idempotency key keep working.
+
 ## What this doesn't do
 
 - No automatic remediation — a detected mismatch is surfaced for a human to

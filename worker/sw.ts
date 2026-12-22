@@ -297,6 +297,8 @@ interface PushPayload {
   messageKey?: string;
   params?: Record<string, unknown>;
   url?: unknown;
+  /** UI locale of the subscriber (issue #1812); falls back to English. */
+  locale?: string;
 }
 
 const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
@@ -318,6 +320,35 @@ const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
   },
 };
 
+/**
+ * Per-locale overrides of PUSH_MESSAGES (issue #1812). Keys missing for a
+ * locale fall back to the English entry above, so adding a message never
+ * breaks a locale that hasn't translated it yet.
+ */
+const LOCALIZED_PUSH_MESSAGES: Record<
+  string,
+  Record<string, { title: string; body: string }>
+> = {
+  ha: {
+    'push.milestoneApproved': {
+      title: 'An amince da mataki',
+      body: 'An amince da matakinka “{milestone}”.',
+    },
+    'push.playerContacted': {
+      title: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka',
+      body: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka game da bayananka.',
+    },
+    'push.disputeUpdate': {
+      title: 'Sabon labari kan rikici',
+      body: 'Akwai sabon labari game da rikicinka.',
+    },
+    'push.subscriptionExpiring': {
+      title: 'Biyan kuɗin shiga na gab da ƙarewa',
+      body: 'Biyan kuɗin shigarka zai ƙare nan ba da jimawa ba — sabunta shi don ci gaba da samun dama.',
+    },
+  },
+};
+
 function interpolate(
   template: string,
   params: Record<string, unknown> | undefined,
@@ -329,7 +360,12 @@ function interpolate(
 }
 
 function localizePush(payload: PushPayload): { title: string; body: string } {
-  const entry = payload.messageKey ? PUSH_MESSAGES[payload.messageKey] : null;
+  const key = payload.messageKey;
+  const base = payload.locale?.toLowerCase().split('-')[0];
+  const entry = key
+    ? ((base ? LOCALIZED_PUSH_MESSAGES[base]?.[key] : undefined) ??
+      PUSH_MESSAGES[key])
+    : null;
   if (!entry) return { title: 'Player Scout', body: '' };
   return { title: entry.title, body: interpolate(entry.body, payload.params) };
 }

@@ -5,7 +5,7 @@ import { useWallet } from '@/hooks/useWallet';
 import TransactionStatus from '@/components/ui/TransactionStatus';
 import type { TxStatus } from '@/components/ui/TransactionStatus';
 import XlmFiatDisplay from '@/components/ui/XlmFiatDisplay';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildWithdrawFees, getPlatformFees } from '@/lib/contract';
 import { formatXlm } from '@/lib/formatXlm';
 import type { Locale } from '@/lib/locales';
@@ -53,13 +53,10 @@ export default function AdminFeesPage() {
         const amountStroops = fees ?? undefined;
         const xdr = await buildWithdrawFees(publicKey);
         setWithdrawTxStatus('pending');
-        const txHash = await signAndSubmit(xdr);
-        recordAuditEntry({
-          actionType: 'fee_withdrawal',
-          amountStroops,
-          txHash,
-          status: 'submitted',
-        }).catch(() => {});
+        const txHash = await runAuditedAdminAction(
+          { actionType: 'fee_withdrawal', amountStroops },
+          () => signAndSubmit(xdr),
+        );
         setWithdrawTxHash(txHash);
         setWithdrawTxStatus('success');
         setFees((await getPlatformFees()) as number);

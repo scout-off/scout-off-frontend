@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import EmptyState from '@/components/ui/EmptyState';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildPauseContract, buildUnpauseContract } from '@/lib/contract';
 import {
   fetchActivityEvents,
@@ -112,14 +112,9 @@ export default function AdminOverviewPage() {
         label: t('unpause_contract'),
         message: t('unpause_confirm'),
         run: async () => {
-          const txHash = await signAndSubmit(
-            await buildUnpauseContract(publicKey),
+          await runAuditedAdminAction({ actionType: 'unpause' }, async () =>
+            signAndSubmit(await buildUnpauseContract(publicKey)),
           );
-          recordAuditEntry({
-            actionType: 'unpause',
-            txHash,
-            status: 'submitted',
-          }).catch(() => {});
           setPaused(false);
           show({
             message: t('overview.contract_unpaused'),
@@ -132,14 +127,9 @@ export default function AdminOverviewPage() {
         label: t('pause_contract'),
         message: t('pause_confirm'),
         run: async () => {
-          const txHash = await signAndSubmit(
-            await buildPauseContract(publicKey),
+          await runAuditedAdminAction({ actionType: 'pause' }, async () =>
+            signAndSubmit(await buildPauseContract(publicKey)),
           );
-          recordAuditEntry({
-            actionType: 'pause',
-            txHash,
-            status: 'submitted',
-          }).catch(() => {});
           setPaused(true);
           show({ message: t('overview.contract_paused'), variant: 'warning' });
         },

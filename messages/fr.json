@@ -65,7 +65,8 @@
     "select_language": "Sélectionner la langue",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Haoussa"
   },
   "offline_queue": {
     "queued": "{count} {count, plural, one {action} other {actions}} en attente — sera envoyé une fois la connexion rétablie",
@@ -927,7 +928,8 @@
       "remove_member_confirm": "Retirer {wallet} de cette académie ?",
       "add_signer": "Ajouter le signataire",
       "remove_signer": "Retirer le signataire"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {# confirmation du journal d'audit est en attente — nouvelle tentative automatique. Gardez cet onglet ouvert.} other {# confirmations du journal d'audit sont en attente — nouvelle tentative automatique. Gardez cet onglet ouvert.}}"
   },
   "recovery": {
     "title": "Récupération de compte",
@@ -1600,5 +1602,16 @@
     "save_error": "Impossible d'enregistrer. Vérifiez les limites et réessayez.",
     "filter_label": "Filtrer par tag",
     "filter_all": "Tous les tags"
+  },
+  "captions": {
+    "add_label": "Ajouter des sous-titres (.vtt)",
+    "language_label": "Langue des sous-titres",
+    "track_label": "Nom de la piste",
+    "uploading": "Envoi des sous-titres…",
+    "error_type": "Les sous-titres doivent être un fichier WebVTT (.vtt).",
+    "error_too_large": "Le fichier de sous-titres est trop volumineux (512 Ko max).",
+    "error_invalid": "Ce fichier de sous-titres n'est pas un WebVTT valide.",
+    "error_markup": "Les sous-titres ne peuvent pas contenir de HTML ni de scripts.",
+    "error_upload": "Impossible d'envoyer les sous-titres. Veuillez réessayer."
   }
 }

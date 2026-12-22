@@ -462,7 +462,8 @@
       "remove_member_confirm": "Ondoa {wallet} kutoka kwa akademia hii?",
       "add_signer": "Ongeza Mtia Saini",
       "remove_signer": "Ondoa Mtia Saini"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {Uthibitisho # wa kumbukumbu ya ukaguzi bado unasubiri — unajaribiwa tena kiotomatiki. Acha kichupo hiki wazi.} other {Uthibitisho # wa kumbukumbu ya ukaguzi bado unasubiri — unajaribiwa tena kiotomatiki. Acha kichupo hiki wazi.}}"
   },
   "app_title": "ScoutOff",
   "nav": {
@@ -523,7 +524,8 @@
     "select_language": "Chagua Lugha",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Kihausa"
   },
   "offline_queue": {
     "queued": "{count} {count, plural, one {kitendo} other {vitendo}} vimewekwa foleni — vitatumwa mtandao ukirejea",
@@ -1600,5 +1602,16 @@
     "save_error": "Imeshindwa kuhifadhi. Angalia vikomo kisha ujaribu tena.",
     "filter_label": "Chuja kwa lebo",
     "filter_all": "Lebo zote"
+  },
+  "captions": {
+    "add_label": "Ongeza manukuu (.vtt)",
+    "language_label": "Lugha ya manukuu",
+    "track_label": "Jina la wimbo",
+    "uploading": "Inapakia manukuu…",
+    "error_type": "Manukuu lazima yawe faili ya WebVTT (.vtt).",
+    "error_too_large": "Faili ya manukuu ni kubwa mno (KB 512 juu kabisa).",
+    "error_invalid": "Faili hii ya manukuu si WebVTT halali.",
+    "error_markup": "Manukuu hayawezi kuwa na HTML au hati.",
+    "error_upload": "Imeshindwa kupakia manukuu. Tafadhali jaribu tena."
   }
 }
