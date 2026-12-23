@@ -221,22 +221,26 @@ export async function runSorobanTx(
     const raw = await fn();
     const hash = extractTxHash(raw);
     if (!hash) {
-      // fn resolved but we couldn't extract a hash — treat as an error so
-      // callers don't silently end up with a null hash in a "success" state.
-      const txError: SorobanTxError = {
-        message: 'Transaction completed but no hash was returned.',
+      // fn resolved but no hash could be extracted — treat as a failure so
+      // callers never receive `{ success: true, hash: '' }`.
+      const err: SorobanTxError = {
+        message: 'Transaction submitted but no transaction hash was returned',
         i18nKey: null,
         onChainFailure: false,
         timeout: false,
         hash: null,
       };
-      opts.onError?.(txError);
-      return { success: false, hash: null, error: txError.message };
+      opts.onError?.(err);
+      return { success: false, hash: null, error: err.message };
     }
     return { success: true, hash, error: null };
   } catch (err) {
-    const txError = classifySorobanError(err);
-    opts.onError?.(txError);
-    return { success: false, hash: txError.hash, error: txError.message };
+    const classified = classifySorobanError(err);
+    opts.onError?.(classified);
+    return {
+      success: false,
+      hash: classified.hash,
+      error: classified.message,
+    };
   }
 }

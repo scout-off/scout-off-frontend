@@ -112,6 +112,40 @@
     "save_search_placeholder": "ex. attaquants de Lagos",
     "rateLimited": "Recherches trop rapides — veuillez patienter {seconds, plural, one {# seconde} other {# secondes}} et réessayer.",
     "rateLimitedNoRetry": "Recherches trop rapides — veuillez ralentir et réessayer.",
+    "rateLimitedCountdown": "Trop de recherches. Réessayez dans {seconds, plural, one {# seconde} other {# secondes}}.",
+    "wallet_search": {
+      "label": "Rechercher par adresse de portefeuille",
+      "placeholder": "G... (clé publique Stellar de 56 caractères)",
+      "searching": "Recherche…",
+      "invalid": "Adresse Stellar invalide — doit être une clé de 56 caractères commençant par G.",
+      "not_found_description": "Aucun joueur n’est inscrit avec cette adresse de portefeuille."
+    },
+    "name_search": {
+      "label": "Rechercher par nom de joueur",
+      "placeholder": "ex. Amara Diallo",
+      "no_match_description": "Aucun joueur ne correspond à « {query} »."
+    },
+    "sort_by": "Trier par",
+    "empty_state": {
+      "title": "Aucun joueur trouvé",
+      "description": "Essayez d’ajuster vos filtres.",
+      "reset_filters": "Réinitialiser les filtres"
+    },
+    "compare": {
+      "selected": "{count, plural, one {# joueur sélectionné pour la comparaison} other {# joueurs sélectionnés pour la comparaison}}",
+      "limit_reached": "Limite atteinte : jusqu’à {max, plural, one {# joueur} other {# joueurs}} peuvent être comparés.",
+      "action": "Comparer",
+      "clear": "Effacer"
+    },
+    "pagination": {
+      "nav_label": "Pagination de la liste des joueurs",
+      "keyboard_hint": "Pagination au clavier — utilisez ces boutons si vous préférez ne pas faire défiler",
+      "previous": "Précédent",
+      "previous_aria": "Page précédente",
+      "next": "Suivant",
+      "next_aria": "Page suivante",
+      "page_of": "Page {current} sur {total}"
+    },
     "activityFeed": {
       "title": "Fil d’activité",
       "live": "En direct",
@@ -935,7 +969,40 @@
     "errorConnectFailed": "Échec de la connexion au portefeuille",
     "errorNotConnected": "Portefeuille de secours non connecté",
     "errorNoAccountFound": "Aucun compte trouvé avec ce portefeuille de secours. Assurez-vous d'avoir saisi la bonne adresse de portefeuille principal.",
-    "errorRecoverFailed": "Échec de la récupération du compte. Veuillez vérifier vos adresses de portefeuille et réessayer."
+    "errorRecoverFailed": "Échec de la récupération du compte. Veuillez vérifier vos adresses de portefeuille et réessayer.",
+    "opensInNewTab": "(s'ouvre dans un nouvel onglet)",
+    "migrateDataTitle": "Migrer vos données hors chaîne",
+    "migrateDataDesc": "Déplacez votre liste de suivi, vos recherches enregistrées, vos préférences de notification et votre état de lecture de votre ancien portefeuille vers celui-ci. Une période de rétractation de {hours} heures s'applique.",
+    "startDataMigration": "Démarrer la migration des données",
+    "migrateIntroTitle": "Migrer les données hors chaîne",
+    "migrateIntroDesc": "Cela déplacera votre liste de suivi, vos recherches enregistrées, vos préférences de notification, votre état de lecture et les joueurs récemment consultés de votre ancien portefeuille vers le nouveau.",
+    "fromOldWallet": "De (ancien portefeuille)",
+    "toCurrentWallet": "Vers (votre portefeuille actuel)",
+    "coolingOffLabel": "Rétractation de {hours} heures :",
+    "coolingOffDesc": "Après l'envoi, le propriétaire du portefeuille d'origine dispose de {hours} heures pour annuler cette demande. La migration ne s'exécutera pas avant la fin de cette période.",
+    "onChainNotTransferredLabel": "Identité on-chain non transférée :",
+    "onChainNotTransferredDesc": "Votre profil on-chain (inscription, jalons, abonnements) reste lié à la clé du portefeuille d'origine. Le contrat ScoutOff ne prend pas encore en charge le transfert de propriété.",
+    "trackProgressHere": "Suivez l'avancement ici.",
+    "skip": "Passer",
+    "submitting": "Envoi…",
+    "submitMigrationRequest": "Envoyer la demande de migration",
+    "migrationSubmittedTitle": "Demande de migration envoyée",
+    "coolingOffInProgress": "Période de rétractation en cours",
+    "requestId": "ID de la demande",
+    "executableAfter": "Exécutable après",
+    "pendingNotice": "Le propriétaire du portefeuille d'origine a été notifié. Si personne n'annule cette demande dans les {hours} heures, vous pourrez exécuter la migration.",
+    "cancelMigration": "Annuler la migration",
+    "executeMigration": "Exécuter la migration",
+    "availableAfter": "Disponible après {date}",
+    "migrationCompleteTitle": "Migration terminée",
+    "migrationCompleteDesc": "Vos données hors chaîne ont été déplacées vers votre nouveau portefeuille.",
+    "migrationNoteLabel": "Remarque :",
+    "migrationNoteDesc": "Votre identité on-chain (inscription, jalons) reste sur le portefeuille d'origine. Le transfert au niveau du contrat n'est pas encore pris en charge.",
+    "trackProgress": "Suivre l'avancement.",
+    "goToDashboard": "Aller au tableau de bord",
+    "errorSubmitMigration": "Échec de l'envoi de la demande de migration",
+    "errorCancelMigration": "Échec de l'annulation de la migration",
+    "errorMigrationFailed": "Échec de la migration"
   },
   "contractErrors": {
     "AlreadyInitialized": "Ce joueur est déjà inscrit.",
@@ -1081,6 +1148,12 @@
     "accept": "Accepter",
     "decline": "Refuser",
     "privacy_link": "Politique de confidentialité"
+  },
+  "og": {
+    "site_tagline": "Recrutement footballistique décentralisé sur Stellar",
+    "player_alt": "Profil de joueur ScoutOff",
+    "player_fallback_subtitle": "Profils de joueurs vérifiés",
+    "player_progress_level": "Niveau de progression {level}"
   },
   "meta": {
     "title": "ScoutOff — Recrutement footballistique décentralisé",

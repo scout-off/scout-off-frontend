@@ -1,5 +1,7 @@
 'use client';
 
+import { logger } from '@/lib/clientLogger';
+
 /**
  * useIPFSVideoMSE — Media Source Extensions hook for IPFS video playback.
  *
@@ -324,9 +326,9 @@ export function useIPFSVideoMSE(
         }
 
         consecutiveErrors += 1;
-        console.warn(
-          `[ipfs] MSE chunk fetch failed (gateway ${gateway}, offset ${offset}):`,
-          err,
+        logger.warn(
+          `[ipfs] MSE chunk fetch failed (gateway ${gateway}, offset ${offset})`,
+          { error: String(err) },
         );
 
         if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {

@@ -1,10 +1,10 @@
-import api from '@/lib/api';
+import { backendClient as api } from '@/lib/api/playersApi';
 
 /**
  * Canonical client for the Node.js off-chain chat/comments API referenced in
  * CONTRIBUTING.md and the architecture diagram — persists message history
  * for a scout/player thread once pay-to-contact has been unlocked. Reuses the
- * shared axios instance from lib/api.ts (base URL resolution + interceptors).
+ * shared axios instance from lib/api/playersApi.ts (base URL resolution + interceptors).
  * The sender is always derived server-side from the session; never send it.
  */
 const chatApi = api;

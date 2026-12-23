@@ -230,6 +230,63 @@ describe('middleware unsupported locale prefixes (issue #1687)', () => {
   });
 });
 
+describe('admin API pass-through (issue #1836)', () => {
+  const { checkRateLimit, getClientIp } = jest.requireMock('@/lib/rateLimit') as {
+    checkRateLimit: jest.Mock;
+    getClientIp: jest.Mock;
+  };
+
+  beforeEach(() => {
+    checkRateLimit.mockReset();
+    getClientIp.mockReset();
+    getClientIp.mockReturnValue('203.0.113.7');
+    checkRateLimit.mockResolvedValue({ limited: false });
+  });
+
+  it('passes /api/admin/health through without a locale redirect', async () => {
+    const res = await middleware(
+      new NextRequest('https://x/api/admin/health'),
+    );
+
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('content-security-policy')).toBeNull();
+  });
+
+  it('passes the bare /api/admin path through as well', async () => {
+    const res = await middleware(new NextRequest('https://x/api/admin'));
+
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('returns 429 application/problem+json with Retry-After when limited', async () => {
+    checkRateLimit.mockResolvedValue({ limited: true, retryAfterSec: 42 });
+
+    const res = await middleware(
+      new NextRequest('https://x/api/admin/health'),
+    );
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get('content-type')).toContain(
+      'application/problem+json',
+    );
+    expect(res.headers.get('retry-after')).toBe('42');
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('normalises dynamic admin segments to [id] in the rate-limit bucket', async () => {
+    await middleware(new NextRequest('https://x/api/admin/academies/42/members'));
+
+    expect(checkRateLimit).toHaveBeenCalledWith(
+      'admin-api:/api/admin/academies/[id]/members:203.0.113.7',
+      expect.objectContaining({ limit: expect.any(Number) }),
+    );
+  });
+});
+
 describe('top-level route guard (issue #1687)', () => {
   it('has no two-letter top-level route under app/[locale]', () => {
     const fs = require('fs');

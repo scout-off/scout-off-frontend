@@ -132,7 +132,13 @@ function getSocketOrUnknown(req: ClientIpRequest): string {
   if (process.env.NODE_ENV === 'production' && !hasWarnedUnknownIp) {
     hasWarnedUnknownIp = true;
     console.warn(
-      '[clientIp] Unable to determine client IP address; falling back to "unknown". Check proxy configuration.',
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        route: 'clientIp',
+        message:
+          'Unable to determine client IP address; falling back to "unknown". Check proxy configuration.',
+      }),
     );
   }
   return 'unknown';

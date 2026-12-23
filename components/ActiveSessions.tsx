@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Laptop, ShieldCheck } from 'lucide-react';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { ActiveSessionSummary } from '@/app/api/auth/sessions/route';
 import { formatDateTime, formatRelativeTime } from '@/lib/localeFormat';
 import type { Locale } from '@/lib/locales';
@@ -47,6 +48,8 @@ export default function ActiveSessions() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<ActiveSessionSummary | null>(null);
+  const revokeButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,12 +70,7 @@ export default function ActiveSessions() {
     if (isAuthenticated) load();
   }, [isAuthenticated, load]);
 
-  const handleRevoke = async (session: ActiveSessionSummary) => {
-    if (session.isCurrent) {
-      const confirmed = window.confirm(t('confirm_revoke_current'));
-      if (!confirmed) return;
-    }
-
+  const revokeSession = async (session: ActiveSessionSummary) => {
     setRevokingId(session.id);
     try {
       const res = await fetchWithSessionRefresh(
@@ -104,6 +102,28 @@ export default function ActiveSessions() {
     } finally {
       setRevokingId(null);
     }
+  };
+
+  const handleRevoke = (session: ActiveSessionSummary) => {
+    if (session.isCurrent) {
+      setPendingRevoke(session);
+      return;
+    }
+    void revokeSession(session);
+  };
+
+  const handleCancelRevoke = () => {
+    const pending = pendingRevoke;
+    setPendingRevoke(null);
+    if (pending) {
+      revokeButtonRefs.current[pending.id]?.focus();
+    }
+  };
+
+  const handleConfirmRevoke = () => {
+    const pending = pendingRevoke;
+    setPendingRevoke(null);
+    if (pending) void revokeSession(pending);
   };
 
   const deviceLabel = (session: ActiveSessionSummary): string => {
@@ -166,6 +186,9 @@ export default function ActiveSessions() {
                 </div>
               </div>
               <button
+                ref={(el) => {
+                  revokeButtonRefs.current[session.id] = el;
+                }}
                 type="button"
                 onClick={() => handleRevoke(session)}
                 disabled={revokingId === session.id}
@@ -177,6 +200,16 @@ export default function ActiveSessions() {
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={pendingRevoke !== null}
+        title={t('confirm_revoke_current')}
+        message={t('confirm_revoke_current')}
+        confirmLabel={t('revoke')}
+        cancelLabel={t('cancel')}
+        variant="danger"
+        onConfirm={handleConfirmRevoke}
+        onCancel={handleCancelRevoke}
+      />
     </div>
   );
 }
