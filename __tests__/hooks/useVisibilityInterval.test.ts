@@ -63,4 +63,27 @@ describe('useVisibilityInterval', () => {
     });
     expect(callback).toHaveBeenCalledTimes(3);
   });
+
+  it('does not reset the timer when the callback identity changes', () => {
+    const first = jest.fn();
+    const second = jest.fn();
+
+    const { rerender } = renderHook(
+      ({ cb }) => useVisibilityInterval(cb, 1000),
+      { initialProps: { cb: first } },
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+
+    rerender({ cb: second });
+
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
 });

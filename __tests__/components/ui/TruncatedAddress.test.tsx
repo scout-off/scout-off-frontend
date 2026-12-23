@@ -133,4 +133,41 @@ describe('TruncatedAddress', () => {
       jest.useRealTimers();
     }
   });
+
+  // ── #1906 ────────────────────────────────────────────────────────────────
+  it('shows a localized failure message and announces it when copying fails', async () => {
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: jest.fn().mockRejectedValue(new Error('denied')),
+      },
+    });
+    render(<TruncatedAddress address={mockAddress} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Failed to copy address',
+    );
+    expect(screen.getByRole('button')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Failed to copy address'),
+    );
+  });
+
+  it('falls back to selecting the full address when copying fails', async () => {
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: jest.fn().mockRejectedValue(new Error('denied')),
+      },
+    });
+    const selectSpy = jest.spyOn(
+      HTMLInputElement.prototype,
+      'select',
+    ).mockImplementation(() => {});
+    render(<TruncatedAddress address={mockAddress} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Failed to copy address',
+    );
+    expect(selectSpy).toHaveBeenCalled();
+    selectSpy.mockRestore();
+  });
 });

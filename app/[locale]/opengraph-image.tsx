@@ -7,9 +7,28 @@ import path from 'node:path';
 // Raster (PNG) Open Graph image for every page under [locale] that doesn't
 // define its own. Facebook, LinkedIn, X, WhatsApp and Slack don't render SVG
 // OG images, so this replaces the old /og-image.svg reference.
-export const alt = 'ScoutOff — Decentralized Football Scouting on Stellar';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+
+export async function generateImageMetadata({
+  params,
+}: {
+  params: { locale: string };
+}) {
+  const t = await getTranslations({
+    locale: params.locale as Locale,
+    namespace: 'og',
+  });
+
+  return [
+    {
+      id: 'site',
+      alt: `ScoutOff — ${t('site_tagline')}`,
+      size,
+      contentType,
+    },
+  ];
+}
 
 export default async function Image({
   params,
@@ -18,7 +37,7 @@ export default async function Image({
 }) {
   const t = await getTranslations({
     locale: params.locale as Locale,
-    namespace: 'meta',
+    namespace: 'og',
   });
 
   // Noto Sans covers Latin Extended and African-language glyphs that the

@@ -3,6 +3,7 @@ import { getSessionWallet } from '@/lib/session';
 import { NotificationReadStore } from '@/lib/notificationReadStore';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
+import { publishUserEvent } from '@/lib/userEventBus';
 
 export const runtime = 'nodejs';
 
@@ -65,6 +66,8 @@ export async function POST(req: NextRequest) {
 
   try {
     NotificationReadStore.getInstance().markRead(wallet, ids);
+    // Updates the unread count in the wallet's other tabs and devices.
+    await publishUserEvent(wallet, 'notification', { kind: 'read', ids });
     return privateJson({ ok: true });
   } catch (err) {
     log.error('Failed to mark notifications read', {

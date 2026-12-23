@@ -5,7 +5,7 @@ import {
   fetchFraudThrottles,
   liftFraudThrottle,
   dismissFraudFlag,
-} from '@/lib/api';
+} from '@/lib/api/fraudApi';
 import EmptyState from '@/components/ui/EmptyState';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
 import { useToast } from '@/components/ui/Toast';

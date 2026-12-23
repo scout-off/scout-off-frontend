@@ -146,14 +146,22 @@
       "name": "UPSTASH_REDIS_REST_TOKEN",
       "requiredIn": ["production"],
       "secret": true,
-      "usedBy": ["lib/chunkedUploadStore.ts", "lib/rateLimit.ts"],
+      "usedBy": [
+        "lib/chunkedUploadStore.ts",
+        "lib/rateLimit.ts",
+        "lib/userEventBus.ts"
+      ],
       "description": "Bearer token for the Upstash Redis REST API. Server-side only — never expose to the client or commit to version control."
     },
     {
       "name": "UPSTASH_REDIS_REST_URL",
       "requiredIn": ["production"],
       "secret": false,
-      "usedBy": ["lib/chunkedUploadStore.ts", "lib/rateLimit.ts"],
+      "usedBy": [
+        "lib/chunkedUploadStore.ts",
+        "lib/rateLimit.ts",
+        "lib/userEventBus.ts"
+      ],
       "description": "Full REST URL of your Upstash Redis database (e.g. https://<db>.upstash.io)."
     },
     {
@@ -730,8 +738,13 @@
       "name": "BACKEND_SERVICE_TOKEN",
       "requiredIn": [],
       "secret": true,
-      "usedBy": ["lib/backendUserData.ts", "server/src/routes/users.js"],
-      "description": "Shared secret the Next server sends to the Express backend /users/me export and deletion endpoints. Set the same value in the backend environment. Server-only."
+      "usedBy": [
+        "app/api/internal/user-events/route.ts",
+        "app/api/me/stream/route.ts",
+        "lib/backendUserData.ts",
+        "server/src/routes/users.js"
+      ],
+      "description": "Shared secret the Next server sends to the Express backend /users/me export and deletion endpoints, and the backend sends to /api/internal/user-events to push chat updates. Set the same value in the backend environment. Server-only."
     },
     {
       "name": "NEXT_PUBLIC_USDC_ISSUER",
