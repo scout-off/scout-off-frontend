@@ -6,6 +6,14 @@
     "backToHome": "Rudi kwenye ukurasa wa nyumbani",
     "browsePlayers": "Tafuta wachezaji"
   },
+  "common": {
+    "scan_qr": "Changanua QR",
+    "qr_scan_preview": "Onyesho la kamera kwa kuchanganua QR",
+    "qr_scan_hint": "Elekeza kamera yako kwenye msimbo wa QR wa wasifu wa ScoutOff.",
+    "qr_scan_invalid": "Msimbo huo wa QR si kiungo cha wasifu wa mchezaji wa ScoutOff.",
+    "qr_scan_unsupported": "Uchanganuzi wa QR hauhimiliwi kwenye kifaa hiki au kivinjari hiki.",
+    "qr_scan_permission_denied": "Ufikiaji wa kamera umekataliwa. Ruhusu kamera ili kuchanganua msimbo wa QR."
+  },
   "admin": {
     "title": "Dashibodi ya Msimamizi",
     "contract": "Mkataba",
