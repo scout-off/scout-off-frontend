@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { getMilestoneHistory, getPlayer } from '@/lib/contract';
 import { buildCvContent, canonicalizeCvContent } from '@/lib/cvVerification';
 import { hashCanonicalCvContent, verifyCvToken } from '@/lib/cvSigning';
@@ -20,10 +21,12 @@ function Result({
   title,
   message,
   tone,
+  label,
 }: {
   title: string;
   message: string;
   tone: 'valid' | 'outdated' | 'invalid';
+  label: string;
 }) {
   const colors = {
     valid: 'border-green-500/40 bg-green-500/10 text-green-300',
@@ -33,7 +36,7 @@ function Result({
 
   return (
     <main className="mx-auto mt-20 max-w-xl px-6">
-      <p className="mb-3 text-sm text-gray-400">ScoutOff CV verification</p>
+      <p className="mb-3 text-sm text-gray-400">{label}</p>
       <section className={`rounded-xl border p-6 ${colors[tone]}`}>
         <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="mt-3 text-sm leading-6">{message}</p>
@@ -45,13 +48,19 @@ function Result({
 
 export default async function VerifyPage(props: VerifyPageProps) {
   const params = await props.params;
+  const t = await getTranslations({
+    locale: params.locale,
+    namespace: 'verify_cv',
+  });
+  const label = t('label');
   const signed = verifyCvToken(params.token);
   if (!signed) {
     return (
       <Result
         tone="invalid"
-        title="Invalid CV"
-        message="This verification token is not authentic or has been altered."
+        label={label}
+        title={t('invalid_title')}
+        message={t('invalid_token_message')}
       />
     );
   }
@@ -68,8 +77,11 @@ export default async function VerifyPage(props: VerifyPageProps) {
       return (
         <Result
           tone="valid"
-          title="Matches chain"
-          message={`This CV is an authentic snapshot of ${player.vitals.name}'s on-chain player data.`}
+          label={label}
+          title={t('matches_chain_title')}
+          message={t('matches_chain_message', {
+            name: player.vitals.name,
+          })}
         />
       );
     }
@@ -86,8 +98,9 @@ export default async function VerifyPage(props: VerifyPageProps) {
       return (
         <Result
           tone="outdated"
-          title="Signed but outdated"
-          message={`The signature is authentic, but ${player.vitals.name} has newer on-chain milestones than this CV.`}
+          label={label}
+          title={t('outdated_title')}
+          message={t('outdated_message', { name: player.vitals.name })}
         />
       );
     }
@@ -95,8 +108,9 @@ export default async function VerifyPage(props: VerifyPageProps) {
     return (
       <Result
         tone="invalid"
-        title="Unable to verify"
-        message="The signed data could not be checked against the current chain state."
+        label={label}
+        title={t('unable_to_verify_title')}
+        message={t('unable_to_verify_message')}
       />
     );
   }
@@ -104,8 +118,9 @@ export default async function VerifyPage(props: VerifyPageProps) {
   return (
     <Result
       tone="invalid"
-      title="Invalid CV"
-      message="The signed player data no longer matches the on-chain record."
+      label={label}
+      title={t('invalid_title')}
+      message={t('invalid_record_message')}
     />
   );
 }
