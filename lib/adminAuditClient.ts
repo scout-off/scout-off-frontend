@@ -46,15 +46,17 @@ export interface RecordAuditEntryInput {
   target?: string;
   amountStroops?: number;
   txHash?: string;
-  status: 'submitted' | 'confirmed' | 'failed';
+  status: 'pending' | 'submitted' | 'confirmed' | 'failed';
   data?: Record<string, unknown>;
+  /** Issue #1813: makes the POST idempotent; required for `pending`. */
+  idempotencyKey?: string;
 }
 
 /**
- * Records one admin action right after it's signed and submitted. Errors
- * are deliberately swallowed by callers (see app/[locale]/admin/page.tsx) —
- * a failure to *log* an action must never block or roll back the action
- * itself, which has already gone on-chain by the time this is called.
+ * Records one admin action in a single write. On-chain admin actions
+ * (pause/unpause, validators, fees) no longer use this directly: they go
+ * through lib/adminAuditOutbox.ts's two-phase `runAuditedAdminAction`
+ * (issue #1813), which never swallows a failed write.
  *
  * Deliberately fetchWithTimeout (no retry): this is a POST with no
  * idempotency key, so an automatic retry after a lost response risks writing

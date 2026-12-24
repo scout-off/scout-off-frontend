@@ -538,7 +538,7 @@ export interface StreamedAssembly {
  *
  * Throws 400-class errors for unknown/incomplete sessions, performs the
  * issue-#1294 size-mismatch cleanup, and does NOT clean up on success —
- * the caller cleans up only after Pinata + verification succeed.
+ * the caller cleans up only after pinning + verification succeed.
  */
 export async function prepareStreamedAssembly(
   sessionId: string,

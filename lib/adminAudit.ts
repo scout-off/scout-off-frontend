@@ -28,7 +28,25 @@ export function isAdminAuditActionType(
   );
 }
 
-export type AdminAuditStatus = 'submitted' | 'confirmed' | 'failed';
+/**
+ * `pending` (issue #1813) is written *before* the admin signs, so a browser
+ * crash between signing and confirming still leaves evidence of the intent.
+ */
+export type AdminAuditStatus = 'pending' | 'submitted' | 'confirmed' | 'failed';
+
+export const ADMIN_AUDIT_STATUSES: readonly AdminAuditStatus[] = [
+  'pending',
+  'submitted',
+  'confirmed',
+  'failed',
+];
+
+export function isAdminAuditStatus(value: unknown): value is AdminAuditStatus {
+  return (
+    typeof value === 'string' &&
+    (ADMIN_AUDIT_STATUSES as readonly string[]).includes(value)
+  );
+}
 
 export interface AdminAuditEntry {
   id: number;
@@ -46,6 +64,8 @@ export interface AdminAuditEntry {
   timestamp: number;
   /** Any extra context (e.g. contract error message on a failed submit). */
   data: Record<string, unknown>;
+  /** Client-generated key for two-phase writes (issue #1813); null for legacy rows. */
+  idempotencyKey?: string | null;
 }
 
 export interface AdminAuditQueryFilter {
@@ -82,7 +102,11 @@ export interface ReconciliationMismatch {
   actionType: AdminAuditActionType;
   /** 'missing_audit_entry': on-chain reality has no matching audit log record (e.g. a direct CLI call). */
   /** 'missing_onchain_effect': audit log recorded an action that isn't reflected on-chain. */
-  kind: 'missing_audit_entry' | 'missing_onchain_effect';
+  /** 'unconfirmed_pending_entry': a pre-sign `pending` row was never confirmed (issue #1813). */
+  kind:
+    | 'missing_audit_entry'
+    | 'missing_onchain_effect'
+    | 'unconfirmed_pending_entry';
   description: string;
   target?: string;
 }

@@ -14,11 +14,17 @@ const MAX_PAGES = 10;
  * the indexer (paginated), then deduplicates to unique player IDs and fetches
  * the corresponding Player profiles.
  */
+interface ApprovedPlayersResult {
+  players: Player[];
+  truncated: boolean;
+}
+
 async function fetchApprovedPlayers(
   validatorAddress: string,
-): Promise<Player[]> {
+): Promise<ApprovedPlayersResult> {
   const allEvents: IndexedEvent[] = [];
   let cursor: number | undefined;
+  let truncated = false;
 
   // 1. Fetch all milestone_approved events by this validator
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -33,6 +39,9 @@ async function fetchApprovedPlayers(
 
     allEvents.push(...events);
     if (nextCursor === null) break;
+    if (page === MAX_PAGES - 1) {
+      truncated = true;
+    }
     cursor = nextCursor;
   }
 
@@ -45,7 +54,7 @@ async function fetchApprovedPlayers(
     ),
   ];
 
-  if (playerIds.length === 0) return [];
+  if (playerIds.length === 0) return { players: [], truncated };
 
   // 3. Fetch player profiles (with individual error tolerance)
   const players: Player[] = [];
@@ -58,7 +67,7 @@ async function fetchApprovedPlayers(
     }
   }
 
-  return players;
+  return { players, truncated };
 }
 
 /**
@@ -78,7 +87,7 @@ export function approvedPlayersKey(
  * player IDs, and fetches the corresponding Player profiles via the backend API.
  */
 export function useApprovedPlayers(validatorAddress: string | null) {
-  const { data, error, isValidating, mutate } = useSWR<Player[]>(
+  const { data, error, isValidating, mutate } = useSWR<ApprovedPlayersResult>(
     approvedPlayersKey(validatorAddress),
     () => fetchApprovedPlayers(validatorAddress!),
     {
@@ -89,11 +98,12 @@ export function useApprovedPlayers(validatorAddress: string | null) {
   );
 
   const refetch = useCallback(() => {
-    if (validatorAddress) mutate(undefined, { revalidate: true });
+    if (validatorAddress) void mutate(undefined, { revalidate: true });
   }, [validatorAddress, mutate]);
 
   return {
-    players: data ?? [],
+    players: data?.players ?? [],
+    truncated: data?.truncated ?? false,
     loading: isValidating && !data,
     error: error?.message ?? null,
     refetch,

@@ -26,7 +26,7 @@ import {
   fetchAcademyForWallet,
   fetchMilestoneEndorsements,
   endorseMilestone,
-} from '@/lib/api';
+} from '@/lib/api/academiesApi';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import type { Academy, Milestone } from '@/types';
 

@@ -3,6 +3,9 @@
 Player CV exports are signed snapshots of on-chain player data. The browser
 never receives the platform private key.
 
+For portable W3C Verifiable Credentials for individual approved milestones,
+see [verifiable-credentials.md](./verifiable-credentials.md).
+
 ## Scheme
 
 1. The client creates a deterministic JSON payload containing the player ID,

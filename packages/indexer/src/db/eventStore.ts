@@ -26,6 +26,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { EventType } from '../metrics/IndexerMetrics';
 import type { DecodedEvent } from '../eventPoller';
+import {
+  MIN_SEARCH_SCORE,
+  normalizeForSearch,
+  scorePlayerName,
+} from './searchRanking';
+import type { LedgerGap, LedgerGapStatus } from '../ledgerTracker';
 
 const DEFAULT_DB_PATH = path.join(__dirname, '..', '..', 'data', 'indexer.db');
 
@@ -53,6 +59,16 @@ CREATE TABLE IF NOT EXISTS checkpoint (
   network_ledger INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ledger_gaps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gap_start INTEGER NOT NULL,
+  gap_end INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  detected_at INTEGER NOT NULL,
+  resolved_at INTEGER,
+  UNIQUE(gap_start, gap_end)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_gaps_status ON ledger_gaps(status, gap_start);
 `;
 
 /**
@@ -63,6 +79,15 @@ CREATE TABLE IF NOT EXISTS checkpoint (
  */
 const VALIDATOR_TIMESTAMP_INDEX = `
 CREATE INDEX IF NOT EXISTS idx_events_validator_type_timestamp ON events(validator, event_type, timestamp);
+`;
+
+/**
+ * Supports server-side analytics aggregation (`getAnalyticsTimeseries` and
+ * `getAnalyticsTotals`, issue #1821) by indexing `(event_type, timestamp)` so
+ * time-bounded bucket queries avoid full table scans.
+ */
+const TYPE_TIMESTAMP_INDEX = `
+CREATE INDEX IF NOT EXISTS idx_events_type_timestamp ON events(event_type, timestamp);
 `;
 
 /**
@@ -109,6 +134,7 @@ CREATE TABLE IF NOT EXISTS players (
   player_id TEXT PRIMARY KEY,
   wallet TEXT,
   name TEXT,
+  name_normalized TEXT,
   age INTEGER,
   position TEXT,
   region TEXT,
@@ -123,6 +149,20 @@ CREATE INDEX IF NOT EXISTS idx_players_cursor ON players(created_ledger DESC, pl
 CREATE INDEX IF NOT EXISTS idx_players_region ON players(region);
 CREATE INDEX IF NOT EXISTS idx_players_position ON players(position);
 CREATE INDEX IF NOT EXISTS idx_players_level ON players(progress_level);
+`;
+
+/**
+ * Supports diacritic-insensitive, ranked server-side name search (issue #1832):
+ * a B-tree index on `name_normalized` for prefix lookups plus an FTS5 trigram
+ * virtual table for fast substring/token candidate retrieval at 10k+ players.
+ */
+const PLAYERS_SEARCH_SCHEMA = `
+CREATE INDEX IF NOT EXISTS idx_players_name_normalized ON players(name_normalized);
+CREATE VIRTUAL TABLE IF NOT EXISTS players_fts USING fts5(
+  player_id UNINDEXED,
+  name_normalized,
+  tokenize = 'trigram'
+);
 `;
 
 export interface EventRecord {
@@ -160,6 +200,47 @@ export interface Checkpoint {
  * `PgEventStore` (multi-replica prod), hence the `T | Promise<T>` returns —
  * callers always `await`.
  */
+export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+export interface AnalyticsTimeseriesParams {
+  /** One or more event types to aggregate together. */
+  types: EventType[];
+  bucket: AnalyticsBucket;
+  /** Inclusive lower bound (unix seconds, UTC). */
+  from?: number;
+  /** Inclusive upper bound (unix seconds, UTC). */
+  to?: number;
+  /** Optional scout wallet filter (e.g. per-scout spending summary). */
+  scout?: string;
+  /**
+   * When `'first_seen'`, each distinct entity (`player_id` for
+   * `player_registered`, `scout` for scout activity events) is counted once in
+   * the bucket of its earliest matching event.
+   */
+  distinct?: 'first_seen';
+}
+
+export interface AnalyticsTimeseriesPoint {
+  /** UTC bucket start: `'YYYY-MM-DD'` for day/week (Monday), `'YYYY-MM'` for month. */
+  bucketStart: string;
+  count: number;
+  /** Present for fee-bearing event types (`player_contacted`, `scout_subscribed`). */
+  sumXlm?: number;
+}
+
+export interface AnalyticsTotals {
+  playersTotal: number;
+  scoutsTotal: number;
+  milestonesApprovedTotal: number;
+  milestonesRevokedTotal: number;
+  contactsTotal: number;
+  subscriptionsTotal: number;
+  totalContactFeesXlm: number;
+  totalSubscriptionsXlm: number;
+  totalRevenueXlm: number;
+  eventCounts: Record<string, number>;
+}
+
 export interface IndexerStore {
   insertBatch(
     events: DecodedEvent[],
@@ -175,6 +256,22 @@ export interface IndexerStore {
     range: { start: number; end: number },
     wallets: WalletApprovalWindow[],
   ): ApprovalCountsByWallet | Promise<ApprovalCountsByWallet>;
+  getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): AnalyticsTimeseriesPoint[] | Promise<AnalyticsTimeseriesPoint[]>;
+  getAnalyticsTotals(): AnalyticsTotals | Promise<AnalyticsTotals>;
+  recordGap?(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt?: number,
+  ): LedgerGap | Promise<LedgerGap>;
+  getGaps?(status?: LedgerGapStatus): LedgerGap[] | Promise<LedgerGap[]>;
+  updateGapStatus?(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt?: number | null,
+  ): void | Promise<void>;
 }
 
 export interface QueryFilter {
@@ -209,6 +306,8 @@ export const MAX_PLAYERS_LIMIT = 50;
 
 /** Filter + cursor for the materialized players query (GET /players). */
 export interface PlayerQueryFilter {
+  /** Free-text player name query (diacritic-insensitive, ranked exact > prefix > token > fuzzy; issue #1832). */
+  q?: string;
   /** Exact-match region; empty/omitted = all regions. */
   region?: string;
   /** Exact-match position; empty/omitted = all positions. */
@@ -217,7 +316,7 @@ export interface PlayerQueryFilter {
   minLevel?: number;
   /** Only players created strictly after this unix-seconds timestamp — powers the saved-search "new since last viewed" badge. */
   createdAfter?: number;
-  /** Opaque keyset cursor from a previous page's `nextCursor`. */
+  /** Opaque keyset or ranked-search cursor from a previous page's `nextCursor`. */
   cursor?: string;
   /** Page size, capped at MAX_PLAYERS_LIMIT. */
   limit?: number;
@@ -254,6 +353,34 @@ export interface PlayersQueryResult {
  */
 export function encodePlayerCursor(ledger: number, playerId: string): string {
   return Buffer.from(`${ledger}:${playerId}`, 'utf8').toString('base64url');
+}
+
+/** Opaque cursor for ranked search (`q` present) encoding the next result offset. */
+export function encodeRankedSearchCursor(offset: number): string {
+  return Buffer.from(`rank:${offset}`, 'utf8').toString('base64url');
+}
+
+/** Decodes a ranked search cursor; null when malformed or not a ranked cursor. */
+export function decodeRankedSearchCursor(
+  cursor: string,
+): { offset: number } | null {
+  if (
+    typeof cursor !== 'string' ||
+    cursor.length === 0 ||
+    cursor.length > 512
+  ) {
+    return null;
+  }
+  let raw: string;
+  try {
+    raw = Buffer.from(cursor, 'base64url').toString('utf8');
+  } catch {
+    return null;
+  }
+  if (!raw.startsWith('rank:')) return null;
+  const offset = Number(raw.slice('rank:'.length));
+  if (!Number.isInteger(offset) || offset < 0) return null;
+  return { offset };
 }
 
 /** Decodes a cursor produced by encodePlayerCursor; null when malformed. */
@@ -342,6 +469,7 @@ interface PlayerRow {
   player_id: string;
   wallet: string | null;
   name: string | null;
+  name_normalized?: string | null;
   age: number | null;
   position: string | null;
   region: string | null;
@@ -453,7 +581,58 @@ export class EventStore implements IndexerStore {
     this.migrateContractVersionColumn();
     this.db.exec(UNIQUE_EVENT_ID_INDEX);
     this.db.exec(VALIDATOR_TIMESTAMP_INDEX);
+    this.db.exec(TYPE_TIMESTAMP_INDEX);
     this.db.exec(PLAYERS_SCHEMA);
+    this.migratePlayersSearchColumn();
+  }
+
+  /**
+   * Adds `name_normalized` and the FTS5 trigram index to pre-existing DBs and
+   * backfills normalized names for any rows populated before issue #1832.
+   */
+  private migratePlayersSearchColumn(): void {
+    const columns = this.db.prepare('PRAGMA table_info(players)').all() as {
+      name: string;
+    }[];
+    if (!columns.some((c) => c.name === 'name_normalized')) {
+      this.db.exec('ALTER TABLE players ADD COLUMN name_normalized TEXT');
+    }
+    this.db.exec(PLAYERS_SEARCH_SCHEMA);
+
+    const missing = this.db
+      .prepare(
+        `SELECT player_id, name FROM players WHERE name IS NOT NULL AND name_normalized IS NULL`,
+      )
+      .all() as { player_id: string; name: string }[];
+    if (missing.length > 0) {
+      const updateStmt = this.db.prepare(
+        `UPDATE players SET name_normalized = @name_normalized WHERE player_id = @player_id`,
+      );
+      const tx = this.db.transaction(() => {
+        for (const row of missing) {
+          const normalized = normalizeForSearch(row.name);
+          updateStmt.run({
+            player_id: row.player_id,
+            name_normalized: normalized,
+          });
+          this.syncPlayerFts(row.player_id, normalized);
+        }
+      });
+      tx();
+    }
+  }
+
+  private syncPlayerFts(playerId: string, nameNormalized: string | null): void {
+    this.db
+      .prepare(`DELETE FROM players_fts WHERE player_id = @player_id`)
+      .run({ player_id: playerId });
+    if (nameNormalized) {
+      this.db
+        .prepare(
+          `INSERT INTO players_fts (player_id, name_normalized) VALUES (@player_id, @name_normalized)`,
+        )
+        .run({ player_id: playerId, name_normalized: nameNormalized });
+    }
   }
 
   /**
@@ -668,13 +847,16 @@ export class EventStore implements IndexerStore {
     const playerId = fieldAsString(decoded.data, 'player_id');
     if (!playerId) return;
     const vitals = extractVitals(decoded.data);
+    const nameNormalized =
+      vitals.name !== null ? normalizeForSearch(vitals.name) : null;
     this.db
       .prepare(
-        `INSERT INTO players (player_id, wallet, name, age, position, region, nationality, ipfs_hash, progress_level, created_ledger, created_at, updated_ledger)
-         VALUES (@player_id, @wallet, @name, @age, @position, @region, @nationality, @ipfs_hash, 0, @ledger, @timestamp, @ledger)
+        `INSERT INTO players (player_id, wallet, name, name_normalized, age, position, region, nationality, ipfs_hash, progress_level, created_ledger, created_at, updated_ledger)
+         VALUES (@player_id, @wallet, @name, @name_normalized, @age, @position, @region, @nationality, @ipfs_hash, 0, @ledger, @timestamp, @ledger)
          ON CONFLICT(player_id) DO UPDATE SET
            wallet = COALESCE(excluded.wallet, players.wallet),
            name = COALESCE(excluded.name, players.name),
+           name_normalized = COALESCE(excluded.name_normalized, players.name_normalized),
            age = COALESCE(excluded.age, players.age),
            position = COALESCE(excluded.position, players.position),
            region = COALESCE(excluded.region, players.region),
@@ -688,6 +870,7 @@ export class EventStore implements IndexerStore {
         player_id: playerId,
         wallet: fieldAsString(decoded.data, 'wallet'),
         name: vitals.name,
+        name_normalized: nameNormalized,
         age: vitals.age,
         position: vitals.position,
         region: vitals.region,
@@ -696,6 +879,9 @@ export class EventStore implements IndexerStore {
         ledger: decoded.ledger,
         timestamp: decoded.timestamp,
       });
+    if (nameNormalized !== null) {
+      this.syncPlayerFts(playerId, nameNormalized);
+    }
   }
 
   /**
@@ -707,12 +893,15 @@ export class EventStore implements IndexerStore {
     const playerId = fieldAsString(decoded.data, 'player_id');
     if (!playerId) return;
     const vitals = extractVitals(decoded.data);
+    const nameNormalized =
+      vitals.name !== null ? normalizeForSearch(vitals.name) : null;
     this.ensurePlayerSkeleton(playerId, decoded);
     this.db
       .prepare(
         `UPDATE players SET
            ipfs_hash = COALESCE(@ipfs_hash, ipfs_hash),
            name = COALESCE(@name, name),
+           name_normalized = COALESCE(@name_normalized, name_normalized),
            age = COALESCE(@age, age),
            position = COALESCE(@position, position),
            region = COALESCE(@region, region),
@@ -724,12 +913,16 @@ export class EventStore implements IndexerStore {
         player_id: playerId,
         ipfs_hash: fieldAsString(decoded.data, 'ipfs_hash'),
         name: vitals.name,
+        name_normalized: nameNormalized,
         age: vitals.age,
         position: vitals.position,
         region: vitals.region,
         nationality: vitals.nationality,
         ledger: decoded.ledger,
       });
+    if (nameNormalized !== null) {
+      this.syncPlayerFts(playerId, nameNormalized);
+    }
   }
 
   /**
@@ -826,6 +1019,17 @@ export class EventStore implements IndexerStore {
       params.createdAfter = filter.createdAfter;
     }
 
+    const qNorm = filter.q ? normalizeForSearch(filter.q) : '';
+    if (qNorm.length > 0) {
+      return this.searchPlayersRanked(
+        qNorm,
+        clauses,
+        params,
+        limit,
+        filter.cursor,
+      );
+    }
+
     const filterWhere =
       clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
 
@@ -866,6 +1070,138 @@ export class EventStore implements IndexerStore {
         hasMore && last
           ? encodePlayerCursor(last.created_ledger, last.player_id)
           : null,
+      total,
+    };
+  }
+
+  /**
+   * Server-side diacritic-insensitive, ranked player search (issue #1832).
+   *
+   * Uses the FTS5 trigram index (`players_fts`) and normalized B-tree index
+   * (`idx_players_name_normalized`) for fast candidate retrieval at 10k+
+   * players, falling back to a filtered scan only when needed to catch
+   * single-character typos that miss trigram boundaries. Candidates are
+   * scored with `scorePlayerName` (exact > prefix > token > substring > fuzzy)
+   * and paginated with an opaque ranked cursor.
+   */
+  private searchPlayersRanked(
+    qNorm: string,
+    filterClauses: string[],
+    filterParams: Record<string, unknown>,
+    limit: number,
+    cursor?: string,
+  ): PlayersQueryResult {
+    let offset = 0;
+    if (cursor !== undefined) {
+      const decoded = decodeRankedSearchCursor(cursor);
+      if (!decoded) throw new Error('invalid cursor');
+      offset = decoded.offset;
+    }
+
+    const candidatesById = new Map<string, PlayerRow>();
+    const addRows = (rows: PlayerRow[]) => {
+      for (const row of rows) {
+        if (!candidatesById.has(row.player_id)) {
+          candidatesById.set(row.player_id, row);
+        }
+      }
+    };
+
+    const qualifiedClauses = filterClauses.map((c) => `p.${c}`);
+    const filterSuffix =
+      qualifiedClauses.length > 0
+        ? ` AND ${qualifiedClauses.join(' AND ')}`
+        : '';
+
+    // 1. Fast FTS5 trigram candidate lookup.
+    //    First try the full normalized phrase when >= 3 chars (FTS5 trigram
+    //    indexes spaces too, so "player 42" hits only ~100 rows instead of
+    //    fanning out to every "player" row). If that finds no candidates (e.g.
+    //    reordered words "diallo amara" or a typo in one word "amara dialo"),
+    //    fall back to AND, then OR across >= 3-char tokens.
+    const ftsQuery = (matchExpr: string) =>
+      this.db
+        .prepare(
+          `SELECT p.*
+           FROM players_fts f
+           JOIN players p ON p.player_id = f.player_id
+           WHERE players_fts MATCH @ftsMatch${filterSuffix}`,
+        )
+        .all({ ...filterParams, ftsMatch: matchExpr }) as PlayerRow[];
+
+    if (qNorm.length >= 3) {
+      addRows(ftsQuery(`"${qNorm.replace(/"/g, '""')}"`));
+    }
+
+    const ftsTokens = qNorm
+      .split(' ')
+      .filter((t) => t.length >= 3)
+      .map((t) => `"${t.replace(/"/g, '""')}"`);
+
+    if (candidatesById.size === 0 && ftsTokens.length > 1) {
+      addRows(ftsQuery(ftsTokens.join(' AND ')));
+    }
+    if (candidatesById.size === 0 && ftsTokens.length > 0) {
+      addRows(ftsQuery(ftsTokens.join(' OR ')));
+    }
+
+    // 2. Indexed prefix lookup on name_normalized (handles 1–2 char queries and fast prefix hits).
+    const prefixRows = this.db
+      .prepare(
+        `SELECT p.* FROM players p
+         WHERE p.name_normalized >= @prefixStart
+           AND p.name_normalized < @prefixEnd${filterSuffix}`,
+      )
+      .all({
+        ...filterParams,
+        prefixStart: qNorm,
+        prefixEnd: `${qNorm}\uffff`,
+      }) as PlayerRow[];
+    addRows(prefixRows);
+
+    // 3. Typo-tolerant fallback: if trigram/prefix yielded zero candidates (e.g.
+    //    "samata" -> "samatta" or short 2-char token inside a surname), run a
+    //    filtered scan over players with normalized names so close Levenshtein
+    //    matches are still discovered.
+    if (candidatesById.size === 0) {
+      const allFiltered = this.db
+        .prepare(
+          `SELECT p.* FROM players p
+           WHERE p.name_normalized IS NOT NULL${filterSuffix}`,
+        )
+        .all(filterParams) as PlayerRow[];
+      addRows(allFiltered);
+    }
+
+    const scored: { row: PlayerRow; score: number }[] = [];
+    for (const row of candidatesById.values()) {
+      const normalized =
+        row.name_normalized ?? (row.name ? normalizeForSearch(row.name) : '');
+      const score = scorePlayerName(qNorm, normalized);
+      if (score >= MIN_SEARCH_SCORE) {
+        scored.push({ row, score });
+      }
+    }
+
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.row.created_ledger - a.row.created_ledger ||
+        (b.row.player_id > a.row.player_id
+          ? 1
+          : b.row.player_id < a.row.player_id
+            ? -1
+            : 0),
+    );
+
+    const total = scored.length;
+    const slice = scored.slice(offset, offset + limit);
+    const nextOffset = offset + slice.length;
+
+    return {
+      players: slice.map(({ row }) => rowToPlayerRecord(row)),
+      nextCursor:
+        nextOffset < total ? encodeRankedSearchCursor(nextOffset) : null,
       total,
     };
   }
@@ -919,6 +1255,105 @@ export class EventStore implements IndexerStore {
           updatedAt: row.updated_at,
         }
       : null;
+  }
+
+  /**
+   * Persists a retention-window gap `[gapStart, gapEnd]` (issue #1827).
+   * Idempotent on `(gap_start, gap_end)`.
+   */
+  recordGap(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt = Date.now(),
+  ): LedgerGap {
+    this.db
+      .prepare(
+        `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+         VALUES (@gapStart, @gapEnd, 'open', @detectedAt, NULL)
+         ON CONFLICT(gap_start, gap_end) DO UPDATE SET
+           status = CASE WHEN ledger_gaps.status = 'closed' THEN 'open' ELSE ledger_gaps.status END,
+           resolved_at = CASE WHEN ledger_gaps.status = 'closed' THEN NULL ELSE ledger_gaps.resolved_at END`,
+      )
+      .run({ gapStart, gapEnd, detectedAt });
+    const row = this.db
+      .prepare(
+        `SELECT gap_start, gap_end, status, detected_at, resolved_at
+         FROM ledger_gaps
+         WHERE gap_start = @gapStart AND gap_end = @gapEnd`,
+      )
+      .get({ gapStart, gapEnd }) as {
+      gap_start: number;
+      gap_end: number;
+      status: LedgerGapStatus;
+      detected_at: number;
+      resolved_at: number | null;
+    };
+    return {
+      gap_start: row.gap_start,
+      gap_end: row.gap_end,
+      status: row.status,
+      detectedAt: row.detected_at,
+      resolvedAt: row.resolved_at,
+    };
+  }
+
+  /** Returns persisted retention-window gaps, optionally filtered by status. */
+  getGaps(status?: LedgerGapStatus): LedgerGap[] {
+    const rows = (
+      status
+        ? this.db
+            .prepare(
+              `SELECT gap_start, gap_end, status, detected_at, resolved_at
+               FROM ledger_gaps
+               WHERE status = @status
+               ORDER BY gap_start ASC, gap_end ASC`,
+            )
+            .all({ status })
+        : this.db
+            .prepare(
+              `SELECT gap_start, gap_end, status, detected_at, resolved_at
+               FROM ledger_gaps
+               ORDER BY gap_start ASC, gap_end ASC`,
+            )
+            .all()
+    ) as Array<{
+      gap_start: number;
+      gap_end: number;
+      status: LedgerGapStatus;
+      detected_at: number;
+      resolved_at: number | null;
+    }>;
+    return rows.map((row) => ({
+      gap_start: row.gap_start,
+      gap_end: row.gap_end,
+      status: row.status,
+      detectedAt: row.detected_at,
+      resolvedAt: row.resolved_at,
+    }));
+  }
+
+  /** Transitions a persisted retention-window gap's status (`open` -> `backfilling` -> `closed`). */
+  updateGapStatus(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt: number | null = status === 'closed' ? Date.now() : null,
+  ): void {
+    this.db
+      .prepare(
+        `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+         VALUES (@gapStart, @gapEnd, @status, @now, @resolvedAt)
+         ON CONFLICT(gap_start, gap_end) DO UPDATE SET
+           status = excluded.status,
+           resolved_at = excluded.resolved_at`,
+      )
+      .run({
+        gapStart,
+        gapEnd,
+        status,
+        now: Date.now(),
+        resolvedAt,
+      });
   }
 
   /** General event query, optionally filtered by type and/or player. */
@@ -1059,6 +1494,224 @@ export class EventStore implements IndexerStore {
       counts,
     });
     return counts;
+  }
+
+  /**
+   * Server-side UTC time-bucketed analytics aggregation (issue #1821).
+   * Replaces client-side 2,000-event pagination with indexed SQL grouping over
+   * the full event history.
+   */
+  getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): AnalyticsTimeseriesPoint[] {
+    if (params.types.length === 0) return [];
+
+    const bucketExpr = (col: string): string => {
+      switch (params.bucket) {
+        case 'day':
+          return `strftime('%Y-%m-%d', ${col}, 'unixepoch')`;
+        case 'week':
+          // ISO Monday-start UTC week. Subtracting 6 days then advancing to
+          // 'weekday 1' (Monday) maps every day Mon..Sun to that week's Monday.
+          return `date(${col}, 'unixepoch', '-6 days', 'weekday 1')`;
+        case 'month':
+          return `strftime('%Y-%m', ${col}, 'unixepoch')`;
+      }
+    };
+
+    const typePlaceholders = params.types.map((_, i) => `@type${i}`).join(', ');
+    const sqlParams: Record<string, unknown> = {};
+    params.types.forEach((t, i) => {
+      sqlParams[`type${i}`] = t;
+    });
+
+    if (params.distinct === 'first_seen') {
+      const allScoutTypes = params.types.every(
+        (t) => t === 'scout_subscribed' || t === 'player_contacted',
+      );
+      const entityCol = allScoutTypes ? 'scout' : 'player_id';
+      const innerWhere = [
+        `event_type IN (${typePlaceholders})`,
+        `${entityCol} IS NOT NULL`,
+      ];
+      if (params.scout) {
+        innerWhere.push('scout = @scout');
+        sqlParams.scout = params.scout;
+      }
+
+      const outerWhere: string[] = [];
+      if (params.from !== undefined) {
+        outerWhere.push('first_ts >= @from');
+        sqlParams.from = params.from;
+      }
+      if (params.to !== undefined) {
+        outerWhere.push('first_ts <= @to');
+        sqlParams.to = params.to;
+      }
+      const outerWhereClause =
+        outerWhere.length > 0 ? `WHERE ${outerWhere.join(' AND ')}` : '';
+
+      const rows = this.db
+        .prepare(
+          `WITH first_seen AS (
+             SELECT ${entityCol} AS entity_id, MIN(timestamp) AS first_ts
+             FROM events
+             WHERE ${innerWhere.join(' AND ')}
+             GROUP BY ${entityCol}
+           )
+           SELECT ${bucketExpr('first_ts')} AS bucketStart, COUNT(*) AS count
+           FROM first_seen
+           ${outerWhereClause}
+           GROUP BY bucketStart
+           ORDER BY bucketStart ASC`,
+        )
+        .all(sqlParams) as { bucketStart: string; count: number }[];
+
+      return rows.map((r) => ({
+        bucketStart: r.bucketStart,
+        count: Number(r.count),
+      }));
+    }
+
+    const where = [`event_type IN (${typePlaceholders})`];
+    if (params.from !== undefined) {
+      where.push('timestamp >= @from');
+      sqlParams.from = params.from;
+    }
+    if (params.to !== undefined) {
+      where.push('timestamp <= @to');
+      sqlParams.to = params.to;
+    }
+    if (params.scout) {
+      where.push('scout = @scout');
+      sqlParams.scout = params.scout;
+    }
+
+    const includeFeeSum = params.types.every(
+      (t) => t === 'player_contacted' || t === 'scout_subscribed',
+    );
+
+    const feeExtractSql = (jsonPath: string) =>
+      `CASE
+         WHEN typeof(json_extract(data, '${jsonPath}')) IN ('integer', 'real')
+           THEN CAST(json_extract(data, '${jsonPath}') AS REAL)
+         WHEN typeof(json_extract(data, '${jsonPath}')) = 'text'
+           AND TRIM(json_extract(data, '${jsonPath}')) != ''
+           AND (CAST(json_extract(data, '${jsonPath}') AS REAL) != 0
+                OR TRIM(json_extract(data, '${jsonPath}')) IN ('0', '0.0', '-0', '+0'))
+           THEN CAST(json_extract(data, '${jsonPath}') AS REAL)
+         ELSE NULL
+       END`;
+
+    const feeCaseSql = `CASE event_type
+      WHEN 'player_contacted' THEN COALESCE(
+        ${feeExtractSql('$.fee_xlm')},
+        ${feeExtractSql('$.amount_xlm')},
+        ${feeExtractSql('$.contact_fee_xlm')},
+        ${feeExtractSql('$.fee')},
+        ${feeExtractSql('$.amount')},
+        1.0
+      )
+      WHEN 'scout_subscribed' THEN COALESCE(
+        ${feeExtractSql('$.fee_xlm')},
+        ${feeExtractSql('$.amount_xlm')},
+        ${feeExtractSql('$.subscription_fee_xlm')},
+        ${feeExtractSql('$.fee')},
+        ${feeExtractSql('$.amount')},
+        CASE json_extract(data, '$.tier')
+          WHEN 'basic' THEN 5.0
+          WHEN 'pro' THEN 12.0
+          WHEN 'elite' THEN 20.0
+          ELSE 5.0
+        END
+      )
+      ELSE 0.0
+    END`;
+
+    const selectFee = includeFeeSum
+      ? `, ROUND(SUM(${feeCaseSql}), 7) AS sumXlm`
+      : '';
+
+    const rows = this.db
+      .prepare(
+        `SELECT ${bucketExpr('timestamp')} AS bucketStart, COUNT(*) AS count${selectFee}
+         FROM events
+         WHERE ${where.join(' AND ')}
+         GROUP BY bucketStart
+         ORDER BY bucketStart ASC`,
+      )
+      .all(sqlParams) as {
+      bucketStart: string;
+      count: number;
+      sumXlm?: number;
+    }[];
+
+    return rows.map((r) => ({
+      bucketStart: r.bucketStart,
+      count: Number(r.count),
+      ...(includeFeeSum ? { sumXlm: Number(r.sumXlm ?? 0) } : {}),
+    }));
+  }
+
+  /**
+   * Headline platform KPI totals computed directly in SQL (issue #1821).
+   */
+  getAnalyticsTotals(): AnalyticsTotals {
+    const countRows = this.db
+      .prepare(
+        `SELECT event_type, COUNT(*) AS count FROM events GROUP BY event_type`,
+      )
+      .all() as { event_type: string; count: number }[];
+
+    const eventCounts: Record<string, number> = {};
+    for (const r of countRows) {
+      eventCounts[r.event_type] = Number(r.count);
+    }
+
+    const playersRow = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT player_id) AS cnt FROM events
+         WHERE event_type = 'player_registered' AND player_id IS NOT NULL`,
+      )
+      .get() as { cnt: number };
+
+    const scoutsRow = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT scout) AS cnt FROM events
+         WHERE event_type IN ('scout_subscribed', 'player_contacted') AND scout IS NOT NULL`,
+      )
+      .get() as { cnt: number };
+
+    const contactBuckets = this.getAnalyticsTimeseries({
+      types: ['player_contacted'],
+      bucket: 'month',
+    });
+    const subBuckets = this.getAnalyticsTimeseries({
+      types: ['scout_subscribed'],
+      bucket: 'month',
+    });
+
+    const totalContactFeesXlm = Number(
+      contactBuckets.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+    const totalSubscriptionsXlm = Number(
+      subBuckets.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+
+    return {
+      playersTotal: Number(playersRow?.cnt ?? 0),
+      scoutsTotal: Number(scoutsRow?.cnt ?? 0),
+      milestonesApprovedTotal: eventCounts['milestone_approved'] ?? 0,
+      milestonesRevokedTotal: eventCounts['milestone_revoked'] ?? 0,
+      contactsTotal: eventCounts['player_contacted'] ?? 0,
+      subscriptionsTotal: eventCounts['scout_subscribed'] ?? 0,
+      totalContactFeesXlm,
+      totalSubscriptionsXlm,
+      totalRevenueXlm: Number(
+        (totalContactFeesXlm + totalSubscriptionsXlm).toFixed(7),
+      ),
+      eventCounts,
+    };
   }
 
   /** Runs `fn` inside a single SQLite transaction (rolled back if it throws). */

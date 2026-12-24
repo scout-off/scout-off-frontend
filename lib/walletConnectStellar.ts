@@ -22,6 +22,17 @@ const STELLAR_METHODS = ['stellar_signXDR'];
 
 let providerPromise: Promise<Provider> | null = null;
 
+/**
+ * Test seam: lets unit tests inject a mocked provider instead of loading
+ * `@walletconnect/universal-provider` (which would touch the relay network).
+ * Pass `null` to reset the cached provider.
+ */
+export function __setProviderForTests(
+  provider: Provider | null | undefined,
+): void {
+  providerPromise = provider ? Promise.resolve(provider) : null;
+}
+
 export function walletConnectProjectId(): string | undefined {
   return process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || undefined;
 }

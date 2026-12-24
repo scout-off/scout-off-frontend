@@ -6,10 +6,10 @@ import { privateJson } from '@/lib/httpResponses';
 import { createRequestLogger } from '@/lib/logger';
 import { apiError, ApiErrorCode } from '@/lib/apiErrors';
 import {
-  getPinataCredentials,
-  getMissingPinataEnvVars,
-  PINATA_NOT_CONFIGURED_ERROR,
-} from '@/lib/pinataConfig';
+  describePinningConfigProblems,
+  isPinningConfigured,
+  PINNING_NOT_CONFIGURED_ERROR,
+} from '@/lib/pinning';
 
 export const runtime = 'nodejs';
 
@@ -34,11 +34,14 @@ const MAX_CHUNKS = 5000;
 
 export async function POST(req: NextRequest) {
   const log = createRequestLogger(req);
-  if (!getPinataCredentials()) {
-    log.error('Pinata credentials missing; IPFS uploads disabled', {
-      missing: getMissingPinataEnvVars().join(', '),
+  if (!isPinningConfigured()) {
+    log.error('No IPFS pinning provider configured; uploads disabled', {
+      reason: describePinningConfigProblems(),
     });
-    return privateJson({ error: PINATA_NOT_CONFIGURED_ERROR }, { status: 503 });
+    return privateJson(
+      { error: PINNING_NOT_CONFIGURED_ERROR },
+      { status: 503 },
+    );
   }
   const wallet = getSessionWallet(req);
   const ip = getClientIp(req);

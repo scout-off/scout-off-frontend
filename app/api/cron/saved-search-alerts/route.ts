@@ -6,6 +6,7 @@ import { fetchEvents } from '@/lib/indexerClient';
 import { getPlayer, getSubscription } from '@/lib/contract';
 import { runSavedSearchAlerts } from '@/lib/savedSearchAlertsRunner';
 import type { Player, Subscription } from '@/types';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -14,7 +15,7 @@ export const runtime = 'nodejs';
  * Authorized like the other cron routes: `Authorization: Bearer ${CRON_SECRET}`.
  * Resumable: the indexer event cursor is persisted after every page.
  */
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const authError = verifyCronRequest(req);
   if (authError) return authError;
 
@@ -40,3 +41,8 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRouteTelemetry(
+  handleGet,
+  '/api/cron/saved-search-alerts',
+);

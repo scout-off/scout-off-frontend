@@ -122,7 +122,7 @@ export async function httpRequest<T = unknown>(
         );
       }
       res = await send(url, options);
-    } else {
+    } else if (!options.skipReauth) {
       // Standard access-token expiry: refresh once, then retry.
       const refreshed = await refreshSession();
       if (refreshed.authenticated) {
@@ -138,7 +138,12 @@ export async function httpRequest<T = unknown>(
 
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return text as unknown as T;
+  }
 }
 
 export const reauthHttpClient = {

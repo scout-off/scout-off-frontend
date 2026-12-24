@@ -104,6 +104,7 @@ describe('collectUserData', () => {
     expect(data.sections.milestoneDisputes).toHaveLength(1);
     expect(data.sections.activeUploadSessions).toHaveLength(1);
     expect(data.sections.activeUploadSessions[0].filename).toBe('clip.mp4');
+    expect(data.sections.contactAccessLog).toEqual([]);
 
     expect(data.onChainExcluded.explorerUrl).toContain(WALLET);
     expect(data.onChainExcluded.explanation).toMatch(/on-chain/i);
@@ -287,5 +288,57 @@ describe('saved-search alerts (issue #1705)', () => {
     expect(
       NotificationPreferencesStore.getInstance().getSavedSearchAlerts(WALLET),
     ).toEqual({ enabled: true, delivery: 'instant' });
+  });
+
+  it('includes contactAccessLog in data export from player_contacted on-chain events', async () => {
+    const { collectOnChainData } = jest.requireMock(
+      '@/lib/onChainDataCollection',
+    ) as { collectOnChainData: jest.Mock };
+    collectOnChainData.mockResolvedValueOnce({
+      publicLedgerData: true,
+      player: { status: 'ok', data: null },
+      events: {
+        asPlayer: {
+          status: 'ok',
+          data: [
+            {
+              type: 'player_contacted',
+              ledger: 120,
+              timestamp: 1735700000,
+              playerId: WALLET,
+              scout: 'GSCOUT1',
+              validator: null,
+              data: {},
+              txHash: 'tx120',
+              explorerUrl: 'https://stellar.expert/explorer/testnet/tx/tx120',
+            },
+            {
+              type: 'milestone_approved',
+              ledger: 110,
+              timestamp: 1735600000,
+              playerId: WALLET,
+              scout: null,
+              validator: 'GVAL1',
+              data: {},
+              txHash: null,
+              explorerUrl: 'https://stellar.expert/explorer/testnet/ledger/110',
+            },
+          ],
+        },
+        asValidator: { status: 'ok', data: [] },
+        asScout: { status: 'ok', data: [] },
+      },
+    });
+
+    const data = await collectUserData(WALLET);
+    expect(data.sections.contactAccessLog).toEqual([
+      {
+        scoutWallet: 'GSCOUT1',
+        unlockedAt: 1735700000,
+        ledger: 120,
+        txHash: 'tx120',
+        explorerUrl: 'https://stellar.expert/explorer/testnet/tx/tx120',
+      },
+    ]);
   });
 });

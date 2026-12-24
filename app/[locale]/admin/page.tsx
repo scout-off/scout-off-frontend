@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import EmptyState from '@/components/ui/EmptyState';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildPauseContract, buildUnpauseContract } from '@/lib/contract';
 import {
   fetchActivityEvents,
@@ -20,6 +20,8 @@ import { useAdminContractState } from '@/hooks/useAdminContractState';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatDateTime } from '@/lib/localeFormat';
 import type { Locale } from '@/lib/locales';
+import TransactionPreview from '@/components/admin/TransactionPreview';
+import type { TransactionPreviewDetails } from '@/lib/transactionSimulation';
 
 // Admin-only components lazy-loaded to avoid bundling into shared chunks
 // for the much larger player/scout user base (issue #967).
@@ -71,6 +73,10 @@ export default function AdminOverviewPage() {
   const [activityTotal, setActivityTotal] = useState(0);
   const [activityPage, setActivityPage] = useState(1);
   const [activityLoading, setActivityLoading] = useState(false);
+  const [pendingContractAction, setPendingContractAction] = useState<{
+    xdr: string;
+    action: 'pause' | 'unpause';
+  } | null>(null);
 
   const [contractIdCopied, setContractIdCopied] = useState(false);
   const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,18 +118,9 @@ export default function AdminOverviewPage() {
         label: t('unpause_contract'),
         message: t('unpause_confirm'),
         run: async () => {
-          const txHash = await signAndSubmit(
-            await buildUnpauseContract(publicKey),
-          );
-          recordAuditEntry({
-            actionType: 'unpause',
-            txHash,
-            status: 'submitted',
-          }).catch(() => {});
-          setPaused(false);
-          show({
-            message: t('overview.contract_unpaused'),
-            variant: 'success',
+          setPendingContractAction({
+            xdr: await buildUnpauseContract(publicKey),
+            action: 'unpause',
           });
         },
       });
@@ -132,19 +129,31 @@ export default function AdminOverviewPage() {
         label: t('pause_contract'),
         message: t('pause_confirm'),
         run: async () => {
-          const txHash = await signAndSubmit(
-            await buildPauseContract(publicKey),
-          );
-          recordAuditEntry({
-            actionType: 'pause',
-            txHash,
-            status: 'submitted',
-          }).catch(() => {});
-          setPaused(true);
-          show({ message: t('overview.contract_paused'), variant: 'warning' });
+          setPendingContractAction({
+            xdr: await buildPauseContract(publicKey),
+            action: 'pause',
+          });
         },
       });
     }
+  }
+
+  async function submitContractAction(preview: TransactionPreviewDetails) {
+    if (!pendingContractAction) return;
+    const { xdr, action } = pendingContractAction;
+    const txHash = await runAuditedAdminAction(
+      { actionType: action, data: { preview } },
+      () => signAndSubmit(xdr),
+    );
+    setPaused(action === 'pause');
+    show({
+      message:
+        action === 'pause'
+          ? t('overview.contract_paused')
+          : t('overview.contract_unpaused'),
+      variant: action === 'pause' ? 'warning' : 'success',
+    });
+    setPendingContractAction(null);
   }
 
   if (loading) return <AdminDashboardSkeleton />;
@@ -167,6 +176,7 @@ export default function AdminOverviewPage() {
             {CONTRACT_ID}
           </code>
           <button
+            type="button"
             onClick={handleCopyContractId}
             aria-label={t('copy_contract_id')}
             className="shrink-0 rounded px-2 py-1 text-xs font-medium transition bg-gray-700 text-gray-300 hover:bg-gray-600"
@@ -194,6 +204,7 @@ export default function AdminOverviewPage() {
           </span>
         </p>
         <button
+          type="button"
           onClick={togglePause}
           className={`w-fit px-5 py-2 rounded-lg font-semibold transition ${paused ? 'bg-brand-green text-black hover:opacity-90' : 'bg-red-600 text-white hover:bg-red-700'}`}
         >
@@ -277,6 +288,31 @@ export default function AdminOverviewPage() {
 
       <PlatformAnalyticsCharts />
 
+      {pendingContractAction && (
+        <TransactionPreview
+          transactionXdr={pendingContractAction.xdr}
+          description={t(
+            pendingContractAction.action === 'pause'
+              ? 'transaction_preview.pause_description'
+              : 'transaction_preview.unpause_description',
+          )}
+          affectedState={[
+            t(
+              pendingContractAction.action === 'pause'
+                ? 'transaction_preview.pause_state'
+                : 'transaction_preview.unpause_state',
+            ),
+          ]}
+          warnings={
+            pendingContractAction.action === 'pause'
+              ? [t('transaction_preview.pause_warning')]
+              : []
+          }
+          highRisk={pendingContractAction.action === 'pause'}
+          onApprove={submitContractAction}
+          onCancel={() => setPendingContractAction(null)}
+        />
+      )}
       {dialog}
     </div>
   );

@@ -12,6 +12,8 @@ API route spans are created by `withRouteTelemetry` in `lib/telemetry.ts`. Each 
 
 Sentry Performance provides the route duration and child-span distributions. Filter transactions by the normalized route name and use the `http.status_class` tag for RED error-rate calculations. The media gateway read-ahead span records `http.ttfb_ms`, so gateway fallback behavior and time to first byte can be compared independently from total route duration.
 
+See [request-tracing.md](request-tracing.md) to follow one request through the Next.js app, the backend and the indexer.
+
 ## Sampling and operations
 
 Sentry traces are sampled at 10% in production and 100% in non-production environments where Sentry is enabled. Error events remain unsampled. Alerts should use the SLO windows above and group by normalized route, never by a URL containing a CID, wallet address, email, or other user-controlled identifier.

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { resolveAcademyRole } from '@/lib/academyAuth';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // GET /api/admin/academies/mine
 //
@@ -15,7 +16,7 @@ import { privateJson } from '@/lib/httpResponses';
 // empty array here (by design) rather than the full admin list — this
 // route answers "what can *this* wallet self-serve," not "what can the
 // super-admin see."
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const role = await resolveAcademyRole(req);
   if (!role) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -27,3 +28,5 @@ export async function GET(req: NextRequest) {
 
   return privateJson(role.academies);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/academies/mine');

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { logger } from '@/lib/clientLogger';
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -65,7 +66,9 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
   }, []);
 
   useEffect(() => {
-    console.error('[ScoutOff] Unhandled root layout error:', error);
+    logger.error('[ScoutOff] Unhandled root layout error', {
+      error: String(error),
+    });
     reportToSentry(error);
   }, [error]);
 

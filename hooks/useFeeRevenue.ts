@@ -44,11 +44,23 @@ export function useFeeRevenue() {
   }, []);
 
   if (cache.loading) {
-    return { data: null, loading: true, error: null, refetch };
+    return {
+      data: null,
+      loading: true,
+      error: null,
+      truncated: false,
+      refetch,
+    };
   }
 
   if (cache.error) {
-    return { data: null, loading: false, error: cache.error, refetch };
+    return {
+      data: null,
+      loading: false,
+      error: cache.error,
+      truncated: false,
+      refetch,
+    };
   }
 
   const byDay = new Map<
@@ -84,6 +96,7 @@ export function useFeeRevenue() {
     data: { daily } satisfies FeeRevenueData,
     loading: false,
     error: null,
+    truncated: Boolean(cache.truncated),
     refetch,
   };
 }

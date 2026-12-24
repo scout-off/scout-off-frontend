@@ -1,9 +1,11 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
-import axios from 'axios';
-
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
+import {
+  installFakePinningBackends,
+  setPinningEnv,
+  type FakePinningBackends,
+} from '@/test-utils/fakePinningBackends';
+import { UploadTrackingStore } from '@/lib/uploadTrackingStore';
 
 // The route now delegates rate limiting to the shared lib/rateLimit.ts
 // (issue #658 — see lib/rateLimit.ts and __tests__/lib/rateLimit.test.ts
@@ -70,15 +72,21 @@ function makeRequest(
 }
 
 describe('POST /api/ipfs/upload', () => {
+  const ORIGINAL_ENV = process.env;
+  const originalFetch = global.fetch;
+  let backends: FakePinningBackends;
+
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env.PINATA_API_KEY = 'test-api-key';
-    process.env.PINATA_SECRET = 'test-secret';
+    process.env = { ...ORIGINAL_ENV };
+    setPinningEnv();
+    backends = installFakePinningBackends();
   });
 
   afterEach(() => {
-    delete process.env.PINATA_API_KEY;
-    delete process.env.PINATA_SECRET;
+    process.env = ORIGINAL_ENV;
+    global.fetch = originalFetch;
+    UploadTrackingStore.resetInstance();
     jest.restoreAllMocks();
   });
 
@@ -88,7 +96,7 @@ describe('POST /api/ipfs/upload', () => {
     const form = new FormData();
     form.append('caption', 'hello');
     const res = await POST(makeRequest({ form, ip: 'ip-upload-nocreds' }));
-    expect(mockedAxios.post).not.toHaveBeenCalled();
+    expect(backends.fetch).not.toHaveBeenCalled();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
       error: 'IPFS uploads are not configured',
@@ -165,32 +173,53 @@ describe('POST /api/ipfs/upload', () => {
   });
 
   it('uploads a valid image to Pinata and returns the CID', async () => {
-    mockedAxios.post.mockResolvedValue({ data: { IpfsHash: 'QmTestCid123' } });
-    mockedAxios.get.mockResolvedValue({ data: JPEG_HEADER.buffer });
-
-    const file = makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg');
     const form = new FormData();
-    form.append('file', file);
-    const req = makeRequest({ form, ip: 'ip-success' });
+    form.append('file', makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg'));
 
-    const res = await POST(req);
+    const res = await POST(makeRequest({ form, ip: 'ip-success' }));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ cid: 'QmTestCid123' });
-    expect(mockedAxios.post).toHaveBeenCalledWith(
-      'https://api.pinata.cloud/pinning/pinFileToIPFS',
-      expect.any(FormData),
-      expect.objectContaining({
-        headers: {
-          pinata_api_key: 'test-api-key',
-          pinata_secret_api_key: 'test-secret',
-        },
-      }),
+    const { cid } = await res.json();
+    expect(backends.pins.pinata.get(cid)!.toString('hex')).toBe(
+      Buffer.from([...JPEG_HEADER]).toString('hex'),
     );
+    expect(backends.calls[0]).toBe('pinata POST /pinning/pinFileToIPFS');
+    expect(backends.lastHeaders.pinata).toMatchObject({
+      pinata_api_key: 'test-api-key',
+      pinata_secret_api_key: 'test-secret',
+    });
+    expect(backends.lastFilePart.pinata).toContain('Content-Type: image/jpeg');
+  });
+
+  it('falls over to the next provider when Pinata is down', async () => {
+    process.env.PINNING_PROVIDERS = 'pinata,kubo';
+    backends.fail.pinata = 503;
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const form = new FormData();
+    form.append('file', makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg'));
+
+    const res = await POST(makeRequest({ form, ip: 'ip-failover' }));
+
+    expect(res.status).toBe(200);
+    const { cid } = await res.json();
+    expect(backends.pins.kubo.has(cid)).toBe(true);
+    expect(UploadTrackingStore.getInstance().getPinProviders(cid)).toEqual([
+      'kubo',
+    ]);
+  });
+
+  it('returns 504 when the provider times out', async () => {
+    backends.fail.pinata = new DOMException('Timed out', 'TimeoutError');
+    const form = new FormData();
+    form.append('file', makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg'));
+
+    const res = await POST(makeRequest({ form, ip: 'ip-timeout' }));
+
+    expect(res.status).toBe(504);
   });
 
   it('returns 502 when the Pinata upload fails', async () => {
-    mockedAxios.post.mockRejectedValue(new Error('pinata unreachable'));
+    backends.fail.pinata = new Error('pinata unreachable');
 
     const file = makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg');
     const form = new FormData();
@@ -206,9 +235,6 @@ describe('POST /api/ipfs/upload', () => {
   });
 
   it('sanitizes text fields present alongside the file', async () => {
-    mockedAxios.post.mockResolvedValue({ data: { IpfsHash: 'QmSanitized' } });
-    mockedAxios.get.mockResolvedValue({ data: JPEG_HEADER.buffer });
-
     const file = makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg');
     const form = new FormData();
     form.append('caption', '<script>alert(1)</script>hello');
@@ -222,11 +248,7 @@ describe('POST /api/ipfs/upload', () => {
 
   describe('post-upload integrity verification (issue #699)', () => {
     it('returns 502 when the gateway serves content that does not match what was uploaded', async () => {
-      mockedAxios.post.mockResolvedValue({ data: { IpfsHash: 'QmMismatch' } });
-      // Gateway returns different bytes than what we uploaded.
-      mockedAxios.get.mockResolvedValue({
-        data: new Uint8Array([0, 1, 2, 3]).buffer,
-      });
+      backends.corruptReads = true;
 
       const file = makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg');
       const form = new FormData();
@@ -241,10 +263,11 @@ describe('POST /api/ipfs/upload', () => {
     });
 
     it('returns 502 with a retryable error when the gateway cannot be reached for verification', async () => {
-      mockedAxios.post.mockResolvedValue({
-        data: { IpfsHash: 'QmGatewayDown' },
+      const pin = backends.fetch.getMockImplementation()!;
+      backends.fetch.mockImplementation(async (url: string, init) => {
+        if (url.includes('/ipfs/')) throw new Error('gateway timeout');
+        return pin(url, init);
       });
-      mockedAxios.get.mockRejectedValue(new Error('gateway timeout'));
 
       const file = makeFile(JPEG_HEADER, 'photo.jpg', 'image/jpeg');
       const form = new FormData();
@@ -260,7 +283,6 @@ describe('POST /api/ipfs/upload', () => {
   });
 
   it('rate limits after exceeding 10 requests from the same IP within the window', async () => {
-    mockedAxios.post.mockResolvedValue({ data: { IpfsHash: 'QmRateLimit' } });
     const ip = 'ip-rate-limited';
 
     let lastRes;

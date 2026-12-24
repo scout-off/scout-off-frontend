@@ -225,6 +225,7 @@ export default function PlatformAnalyticsCharts() {
       <div>
         <h2 className="text-lg font-semibold text-white">{t('title')}</h2>
         <p className="text-sm text-gray-400 mt-1">{t('description')}</p>
+        <p className="text-xs text-gray-500 mt-1">{t('utc_buckets_note')}</p>
         <DataFreshnessBadge className="mt-2" />
       </div>
 
@@ -249,6 +250,7 @@ export default function PlatformAnalyticsCharts() {
         </label>
         {(fromInput || toInput) && (
           <button
+            type="button"
             onClick={() => {
               setFromInput('');
               setToInput('');

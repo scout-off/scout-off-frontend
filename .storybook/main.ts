@@ -50,40 +50,8 @@ const config: StorybookConfig = {
         dirname,
         './mocks/spending-hooks.ts',
       ),
-      // Admin dashboard data hooks — see .storybook/mocks/admin-hooks.ts.
-      '@/hooks/useAdminDashboard': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useAdminAuditLog': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useFraudFlags': path.resolve(dirname, './mocks/admin-hooks.ts'),
-      '@/hooks/useConfigStatus': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useValidatorActionLog': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useAutomatedModerationLog': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useDisputedMilestones': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/useFeeRevenue': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
-      '@/hooks/usePlatformAnalytics': path.resolve(
-        dirname,
-        './mocks/admin-hooks.ts',
-      ),
+      // Wallet context behind ReferralPanel — see .storybook/mocks/use-wallet.ts.
+      '@/hooks/useWallet': path.resolve(dirname, './mocks/use-wallet.ts'),
     };
     return config;
   },

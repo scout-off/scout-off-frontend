@@ -1,11 +1,11 @@
 /**
- * pinJson — Pin a JSON metadata object to IPFS via Pinata, with an
- * in-memory deduplication cache.
+ * pinJson — Pin a JSON metadata object to IPFS through lib/pinning,
+ * with an in-memory deduplication cache.
  *
- * Hashing the metadata object before every Pinata call lets us detect
+ * Hashing the metadata object before every pin lets us detect
  * duplicate submissions (e.g. a client retrying after a network timeout
  * when the server already completed the pin) and return the cached CID
- * immediately without making a second Pinata API call.
+ * immediately without making a second API call.
  *
  * ## Cache design
  *
@@ -21,13 +21,12 @@
  */
 
 import crypto from 'crypto';
-import axios from 'axios';
-import { pinTimeoutMs } from './httpClient';
+import { pinJsonDocument } from './pinning';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface PinJsonOptions {
-  /** Pinata-compatible metadata name tag (optional). */
+  /** Label shown in the pinning provider's dashboard (optional). */
   name?: string;
 }
 
@@ -73,17 +72,17 @@ export function hashMetadata(metadata: unknown): string {
 // ── Public API ───────────────────────────────────────────────────────────────
 
 /**
- * Pin a JSON metadata object to IPFS via Pinata.
+ * Pin a JSON metadata object to IPFS.
  *
  * Identical metadata submitted within the TTL window is deduplicated: the
- * function returns the cached CID without making a second Pinata API call.
+ * function returns the cached CID without making a second API call.
  * Different metadata (or the same metadata submitted after TTL expiry)
  * always triggers a fresh pin.
  *
  * @param metadata - Any JSON-serialisable object.
- * @param options  - Optional Pinata name tag.
- * @returns The IPFS CID string assigned by Pinata.
- * @throws When Pinata is unreachable or returns an unexpected response.
+ * @param options  - Optional name tag.
+ * @returns The IPFS CID string of the pinned document.
+ * @throws When every configured provider fails.
  */
 export async function pinJson(
   metadata: unknown,
@@ -99,24 +98,8 @@ export async function pinJson(
     return entry.cid;
   }
 
-  // Cache miss (or TTL expired) — pin via Pinata
-  const { data } = await axios.post(
-    'https://api.pinata.cloud/pinning/pinJSONToIPFS',
-    {
-      pinataContent: metadata,
-      ...(options.name ? { pinataMetadata: { name: options.name } } : {}),
-    },
-    {
-      headers: {
-        pinata_api_key: process.env.PINATA_API_KEY!,
-        pinata_secret_api_key: process.env.PINATA_SECRET!,
-        'Content-Type': 'application/json',
-      },
-      timeout: pinTimeoutMs(0),
-    },
-  );
-
-  const cid = data.IpfsHash as string;
+  // Cache miss (or TTL expired) — pin it
+  const { cid } = await pinJsonDocument(metadata, options);
 
   // Populate cache with fresh entry
   cache.set(hash, { cid, pinnedAt: now });
