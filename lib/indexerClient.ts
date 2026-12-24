@@ -22,7 +22,7 @@ function indexerBaseUrl(): string {
   );
 }
 
-const indexerApi = createClient('indexer', {
+const indexerApi = createClient({
   timeoutMs: BACKEND_READ_TIMEOUT_MS,
   baseURL: indexerBaseUrl(),
   headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { AsyncResource } from 'async_hooks';
 import * as crypto from 'crypto';
 import * as http from 'http';
 import { IndexerMetrics } from './metrics/IndexerMetrics';
@@ -40,6 +41,9 @@ import {
   withTraceContext,
   makeChildTraceparent,
   TRACEPARENT_HEADER,
+  REQUEST_ID_HEADER,
+  loggableRoute,
+  resolveRequestId,
 } from './logger';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3001;
@@ -1003,66 +1007,114 @@ function route(
     newTraceContext();
   res.setHeader(TRACEPARENT_HEADER, makeChildTraceparent(traceCtx));
 
-  return withTraceContext(traceCtx, () => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+  // Issue #1819: reuse the caller's request id and echo it back.
+  const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]);
+  res.setHeader(REQUEST_ID_HEADER, requestId);
 
-    if (req.method === 'GET' && url.pathname === '/health') {
-      return handleHealth(res);
-    }
-    if (req.method === 'GET' && url.pathname === '/metrics') {
-      if (METRICS_PORT !== null) {
-        res.writeHead(404);
-        res.end('Not Found');
-        return;
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const scope = { requestId, route: loggableRoute(url.pathname) };
+
+  return withTraceContext(
+    traceCtx,
+    async () => {
+      logCompletion(req, res, url.pathname);
+      try {
+        await dispatch(req, res, url);
+      } catch (err) {
+        // Handled in here so the error line carries the request id.
+        handleUnexpectedError(res, err);
       }
-      return handleMetrics(req, res);
-    }
-    if (req.method === 'GET' && url.pathname === '/events') {
-      return handleEventsQuery(url, res);
-    }
-    if (req.method === 'GET' && url.pathname === '/analytics/timeseries') {
-      return handleAnalyticsTimeseries(url, res);
-    }
-    if (req.method === 'GET' && url.pathname === '/analytics/totals') {
-      return handleAnalyticsTotals(res);
-    }
-    if (req.method === 'GET' && url.pathname === '/stream') {
-      return handleStream(req, res, url);
-    }
-    // Exact match — must precede the /players/:id/events regex below (which
-    // wouldn't match it anyway, but the ordering documents the intent).
-    if (req.method === 'GET' && url.pathname === '/players') {
-      return handlePlayersQuery(url, res);
-    }
-    if (
-      req.method === 'POST' &&
-      url.pathname === '/validators/approval-counts'
-    ) {
-      handleApprovalCountsQuery(req, res).catch((err) =>
-        handleUnexpectedError(res, err),
-      );
+    },
+    scope,
+  );
+}
+
+/**
+ * One line per request, so a request id can be followed into this service even
+ * when nothing went wrong. Probes and scrapes arrive every few seconds, so
+ * those are logged at debug level.
+ */
+function logCompletion(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+): void {
+  const startedAt = Date.now();
+  const level =
+    pathname === '/health' || pathname === '/metrics' ? 'debug' : 'info';
+  // 'close' also fires when the caller disconnects, as SSE clients do.
+  // AsyncResource.bind keeps the request's log context inside the listener.
+  res.on(
+    'close',
+    AsyncResource.bind(() => {
+      logger[level]('Request completed', {
+        method: req.method,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+        ...(res.writableFinished ? {} : { aborted: true }),
+      });
+    }),
+  );
+}
+
+function dispatch(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: URL,
+): void | Promise<void> {
+  if (req.method === 'GET' && url.pathname === '/health') {
+    return handleHealth(res);
+  }
+  if (req.method === 'GET' && url.pathname === '/metrics') {
+    if (METRICS_PORT !== null) {
+      res.writeHead(404);
+      res.end('Not Found');
       return;
     }
-    const playerMatch = url.pathname.match(PLAYER_EVENTS_PATH);
-    if (req.method === 'GET' && playerMatch) {
-      const playerId = safeDecode(playerMatch[1]);
-      if (playerId === null) {
-        return sendJson(res, 400, { error: 'invalid path encoding' });
-      }
-      return handleEventsQuery(url, res, playerId);
+    return handleMetrics(req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/events') {
+    return handleEventsQuery(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/analytics/timeseries') {
+    return handleAnalyticsTimeseries(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/analytics/totals') {
+    return handleAnalyticsTotals(res);
+  }
+  if (req.method === 'GET' && url.pathname === '/stream') {
+    return handleStream(req, res, url);
+  }
+  // Exact match — must precede the /players/:id/events regex below (which
+  // wouldn't match it anyway, but the ordering documents the intent).
+  if (req.method === 'GET' && url.pathname === '/players') {
+    return handlePlayersQuery(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/validators/approval-counts') {
+    handleApprovalCountsQuery(req, res).catch((err) =>
+      handleUnexpectedError(res, err),
+    );
+    return;
+  }
+  const playerMatch = url.pathname.match(PLAYER_EVENTS_PATH);
+  if (req.method === 'GET' && playerMatch) {
+    const playerId = safeDecode(playerMatch[1]);
+    if (playerId === null) {
+      return sendJson(res, 400, { error: 'invalid path encoding' });
     }
-    const validatorMatch = url.pathname.match(VALIDATOR_EVENTS_PATH);
-    if (req.method === 'GET' && validatorMatch) {
-      const validatorId = safeDecode(validatorMatch[1]);
-      if (validatorId === null) {
-        return sendJson(res, 400, { error: 'invalid path encoding' });
-      }
-      return handleValidatorEventsQuery(url, res, validatorId);
+    return handleEventsQuery(url, res, playerId);
+  }
+  const validatorMatch = url.pathname.match(VALIDATOR_EVENTS_PATH);
+  if (req.method === 'GET' && validatorMatch) {
+    const validatorId = safeDecode(validatorMatch[1]);
+    if (validatorId === null) {
+      return sendJson(res, 400, { error: 'invalid path encoding' });
     }
+    return handleValidatorEventsQuery(url, res, validatorId);
+  }
 
-    res.writeHead(404);
-    res.end('Not Found');
-  });
+  res.writeHead(404);
+  res.end('Not Found');
 }
 
 export const server = http.createServer(

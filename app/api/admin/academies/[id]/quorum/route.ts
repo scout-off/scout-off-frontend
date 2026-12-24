@@ -4,6 +4,7 @@ import { requireAdminWallet } from '@/lib/adminAuth';
 import { privateJson } from '@/lib/httpResponses';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { upstreamStatus } from '@/lib/httpClient';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * PATCH /api/admin/academies/:id/quorum
@@ -13,7 +14,7 @@ import { upstreamStatus } from '@/lib/httpClient';
  * app/api/admin/academies/** route (see docs/academy-validator-model.md's
  * "Admin flow" section), proxied straight through to the server/ service.
  */
-export async function PATCH(
+async function handlePatch(
   req: NextRequest,
   props: { params: Promise<{ id: string }> },
 ) {
@@ -42,3 +43,8 @@ export async function PATCH(
     return privateJson({ error: message }, { status });
   }
 }
+
+export const PATCH = withRouteTelemetry(
+  handlePatch,
+  '/api/admin/academies/[id]/quorum',
+);

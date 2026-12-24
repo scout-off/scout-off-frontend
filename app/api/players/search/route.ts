@@ -27,7 +27,7 @@ const PLAYER_SEARCH_NAME_MAX = 100;
 const RATE_LIMIT = 20;
 const WINDOW_MS = 10 * 1000;
 
-const indexer = createClient('players-search', {
+const indexer = createClient({
   timeoutMs: SEARCH_TIMEOUT_MS,
   baseURL:
     process.env.INDEXER_API_URL_INTERNAL ??

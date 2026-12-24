@@ -1,4 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { outboundHeaders } from '@/lib/requestContext';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Public, read-only freshness probe for indexer-backed views (see #1357).
 // Proxies the indexer's own /health server-side (like app/api/admin/health)
@@ -44,7 +46,7 @@ function isGap(value: unknown): value is IndexerGap {
   );
 }
 
-export async function GET() {
+async function handleGet(req: NextRequest) {
   const baseUrl =
     process.env.INDEXER_API_URL_INTERNAL ??
     process.env.NEXT_PUBLIC_INDEXER_API_URL;
@@ -59,6 +61,7 @@ export async function GET() {
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, {
+      headers: outboundHeaders(req, baseUrl),
       signal: controller.signal,
       cache: 'no-store',
     });
@@ -107,3 +110,5 @@ export async function GET() {
     clearTimeout(timer);
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/indexer/health');

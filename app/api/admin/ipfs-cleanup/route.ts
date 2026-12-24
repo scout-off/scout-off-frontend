@@ -36,6 +36,7 @@ import {
 import { getPlayer } from '@/lib/contract';
 import { privateJson } from '@/lib/httpResponses';
 import { unpinCid } from '@/lib/pinning';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * Collects every CID currently referenced by a player's on-chain record:
@@ -63,7 +64,7 @@ async function getReferencedCids(playerId: string): Promise<Set<string>> {
 
 // ─── GET ─────────────────────────────────────────────────────────────────────
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -80,7 +81,7 @@ export interface CleanupResponse {
   errors: Array<{ cid: string; error: string }>;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -137,3 +138,6 @@ export async function POST(req: NextRequest) {
   const response: CleanupResponse = { unpinned, skipped, errors };
   return privateJson(response);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/ipfs-cleanup');
+export const POST = withRouteTelemetry(handlePost, '/api/admin/ipfs-cleanup');

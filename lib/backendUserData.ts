@@ -10,7 +10,7 @@ import {
  * with a service credential plus the wallet already verified from the
  * session cookie — never call this from the browser.
  */
-const backend = createClient('backend-user-data', {
+const backend = createClient({
   timeoutMs: BACKEND_READ_TIMEOUT_MS,
   writeTimeoutMs: BACKEND_WRITE_TIMEOUT_MS,
   baseURL:

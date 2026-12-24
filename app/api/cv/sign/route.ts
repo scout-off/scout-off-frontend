@@ -5,6 +5,7 @@ import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import { buildCvContent, canonicalizeCvContent } from '@/lib/cvVerification';
 import { createCvToken, hashCanonicalCvContent } from '@/lib/cvSigning';
 import type { Milestone, Player } from '@/types';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -42,7 +43,7 @@ async function getLedgerReferences(playerId: string, milestones: Milestone[]) {
     .sort((left, right) => left.milestoneId.localeCompare(right.milestoneId));
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const limited = await applyRateLimit(req, POLICIES.cvSign);
   if (limited) return limited;
 
@@ -107,3 +108,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRouteTelemetry(handlePost, '/api/cv/sign');

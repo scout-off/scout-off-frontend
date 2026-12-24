@@ -2,8 +2,10 @@ import { NextRequest } from 'next/server';
 import { requireAdminWallet } from '@/lib/adminAuth';
 import { getSessionWallet } from '@/lib/session';
 import { privateJson } from '@/lib/httpResponses';
+import { outboundHeaders } from '@/lib/requestContext';
 import { runDependencyChecks, type DependencyCheck } from '@/lib/healthChecks';
 import { getRateLimitHealthSnapshot } from '@/lib/rateLimit';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Proxies the indexer's and backend API's own /health endpoints server-side
 // (see packages/indexer/src/server.ts's handleHealth, server/src/app.js's
@@ -69,6 +71,7 @@ export interface AggregateHealthResponse {
 }
 
 async function checkEndpoint(
+  req: NextRequest,
   baseUrl: string | undefined,
 ): Promise<SubsystemHealth> {
   if (!baseUrl) {
@@ -80,6 +83,7 @@ async function checkEndpoint(
 
   try {
     const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, {
+      headers: outboundHeaders(req, baseUrl),
       signal: controller.signal,
       cache: 'no-store',
     });
@@ -108,7 +112,7 @@ async function checkEndpoint(
   }
 }
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   if (!requireAdminWallet(req)) {
     return getSessionWallet(req)
       ? privateJson({ error: 'Forbidden' }, { status: 403 })
@@ -120,10 +124,12 @@ export async function GET(req: NextRequest) {
   // not a throwing await chain).
   const [indexer, backend, checks] = await Promise.all([
     checkEndpoint(
+      req,
       process.env.INDEXER_API_URL_INTERNAL ??
         process.env.NEXT_PUBLIC_INDEXER_API_URL,
     ),
     checkEndpoint(
+      req,
       process.env.API_URL_INTERNAL ?? process.env.NEXT_PUBLIC_API_URL,
     ),
     runDependencyChecks(),
@@ -139,3 +145,5 @@ export async function GET(req: NextRequest) {
 
   return privateJson(response);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/health');

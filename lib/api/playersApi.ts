@@ -13,7 +13,7 @@ import {
 import type { Player } from '@/types';
 import { fetchWithRetry } from '../fetchWithRetry';
 
-const api = createClient('backend', {
+const api = createClient({
   timeoutMs: BACKEND_READ_TIMEOUT_MS,
   writeTimeoutMs: BACKEND_WRITE_TIMEOUT_MS,
   baseURL:
