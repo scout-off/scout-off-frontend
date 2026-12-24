@@ -2,17 +2,20 @@
 
 import { useCallback } from 'react';
 import useSWR from 'swr';
-import { fetchValidatorEvents } from '@/lib/indexerClient';
+import { fetchValidatorApprovedPlayerIds } from '@/lib/indexerClient';
 import { fetchPlayerProfile } from '@/lib/api';
 import type { Player } from '@/types';
-import type { IndexedEvent } from '@/lib/indexerClient';
 
-const MAX_PAGES = 10;
+interface ApprovedPlayersResult {
+  players: Player[];
+  truncated: boolean;
+}
 
 /**
- * Fetches all `milestone_approved` events for a given validator address from
- * the indexer (paginated), then deduplicates to unique player IDs and fetches
- * the corresponding Player profiles.
+ * Fetches the distinct player IDs whose `milestone_approved` events were
+ * emitted by the given validator using the indexer's server-side aggregate
+ * endpoint (no client-side event paging), then fetches the corresponding
+ * Player profiles.
  */
 interface ApprovedPlayersResult {
   players: Player[];
@@ -56,7 +59,7 @@ async function fetchApprovedPlayers(
 
   if (playerIds.length === 0) return { players: [], truncated };
 
-  // 3. Fetch player profiles (with individual error tolerance)
+  // 2. Fetch player profiles (with individual error tolerance)
   const players: Player[] = [];
   for (const id of playerIds) {
     try {

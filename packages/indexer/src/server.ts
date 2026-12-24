@@ -30,6 +30,10 @@ import {
   type EventRecord,
   type QueryFilter,
   type WalletApprovalWindow,
+  type AnalyticsBucket,
+  type AnalyticsTimeseriesPoint,
+  type AnalyticsTotals,
+  type ReindexJobRecord,
 } from './db/eventStore';
 import { closeStore, createPgPoolFromEnv, getStore, initStore } from './db';
 import { LeaderElector } from './leaderElection';
@@ -354,6 +358,14 @@ async function handleMetrics(
     '# HELP scoutoff_indexer_is_leader 1 if this replica holds the polling leader lock, 0 otherwise',
     '# TYPE scoutoff_indexer_is_leader gauge',
     `scoutoff_indexer_is_leader ${getRole() === 'leader' ? 1 : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_state Latest reindex job state (0=none, 1=running, 2=completed, 3=failed, 4=paused)',
+    '# TYPE scoutoff_indexer_reindex_job_state gauge',
+    `scoutoff_indexer_reindex_job_state ${reindexJob ? reindexStateValue(reindexJob.state) : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_progress_percent Progress of the latest reindex job as a percentage',
+    '# TYPE scoutoff_indexer_reindex_job_progress_percent gauge',
+    `scoutoff_indexer_reindex_job_progress_percent ${
+      toHealthReindexJob(reindexJob)?.progressPercent ?? 0
+    }`,
   ];
 
   res.writeHead(200, {

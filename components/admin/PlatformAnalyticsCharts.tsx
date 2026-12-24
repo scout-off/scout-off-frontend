@@ -189,7 +189,7 @@ function MilestonesPerWeekChart({ data }: { data: WeeklyPoint[] }) {
 export default function PlatformAnalyticsCharts() {
   const t = useTranslations('admin.analytics');
   const tAdmin = useTranslations('admin');
-  const { data, loading, error } = usePlatformAnalytics();
+  const { data, loading, error, truncated } = usePlatformAnalytics();
   const [fromInput, setFromInput] = useState('');
   const [toInput, setToInput] = useState('');
 

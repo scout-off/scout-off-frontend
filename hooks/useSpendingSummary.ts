@@ -89,11 +89,14 @@ export function useSpendingSummary(): {
   data: SpendingSummaryData | null;
   loading: boolean;
   error: string | null;
+  /** True when the server reported that the aggregate was capped. */
+  truncated: boolean;
 } {
   const { publicKey } = useWallet();
   const [buckets, setBuckets] = useState<RawSpendingBuckets | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
 
   useEffect(() => {
     if (!publicKey) return;
@@ -101,6 +104,10 @@ export function useSpendingSummary(): {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setTruncated(false);
+
+    const from = trailingWindowStart(TRAILING_MONTHS).toISOString();
+    const to = new Date().toISOString();
 
     async function load() {
       try {
@@ -187,12 +194,12 @@ export function useSpendingSummary(): {
     });
 
     return {
-      totalContactFeesXlm: totalContactFees,
-      totalSubscriptionsXlm: totalSubscriptions,
-      totalXlm: totalContactFees + totalSubscriptions,
+      totalContactFeesXlm: summary.totalContactFeesXlm,
+      totalSubscriptionsXlm: summary.totalSubscriptionsXlm,
+      totalXlm: summary.totalContactFeesXlm + summary.totalSubscriptionsXlm,
       monthlyBreakdown,
     };
   }, [buckets]);
 
-  return { data, loading, error };
+  return { data, loading, error, truncated };
 }

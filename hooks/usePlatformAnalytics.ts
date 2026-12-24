@@ -31,6 +31,8 @@ export interface PlatformAnalyticsData {
   scoutsCumulative: DailyPoint[];
   /** Milestones approved, bucketed per ISO week (Monday start, UTC). */
   milestonesPerWeek: WeeklyPoint[];
+  /** Headline KPIs from the server-side totals endpoint. */
+  totals: AnalyticsTotals;
 }
 
 function toCumulativeDaily(series: AnalyticsTimeseriesPoint[]): DailyPoint[] {
@@ -105,5 +107,7 @@ export function usePlatformAnalytics() {
     loading: isValidating && !data,
     error: error?.message ?? null,
     refetch,
+    // Aggregates are computed server-side over full history; nothing is capped.
+    truncated: false,
   };
 }

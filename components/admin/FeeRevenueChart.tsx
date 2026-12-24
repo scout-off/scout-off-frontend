@@ -266,7 +266,7 @@ export default function FeeRevenueChart() {
               rowKey={(d) => d.date}
               columns={[
                 {
-                  header: t('date'),
+                  header: t('date_utc'),
                   render: (d) => formatBucketLabel(d.date, locale),
                 },
                 {
