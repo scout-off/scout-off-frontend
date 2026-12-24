@@ -113,7 +113,7 @@ export const ROOT_COPY = {
 } as const;
 
 function isRootCopyLocale(value: string | null | undefined): boolean {
-  return !!value && (locales as readonly string[]).includes(value);
+  return !!value && locales.includes(value);
 }
 
 /** Reads the `NEXT_LOCALE` cookie from `document.cookie` (browser only). */
@@ -150,10 +150,10 @@ export function detectRootLocale(pathname?: string | null): RootCopyLocale {
         ? (navigator.languages?.join(',') ?? navigator.language)
         : null;
     const negotiated = negotiateLocale(header, locales, defaultLocale);
-    return (isRootCopyLocale(negotiated)
-      ? negotiated
-      : defaultLocale) as RootCopyLocale;
+    return (
+      isRootCopyLocale(negotiated) ? negotiated : defaultLocale
+    ) as RootCopyLocale;
   } catch {
-    return defaultLocale as RootCopyLocale;
+    return defaultLocale;
   }
 }
