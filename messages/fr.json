@@ -71,7 +71,8 @@
     "select_language": "Sélectionner la langue",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Haoussa"
   },
   "offline_queue": {
     "queued": "{count} {count, plural, one {action} other {actions}} en attente — sera envoyé une fois la connexion rétablie",

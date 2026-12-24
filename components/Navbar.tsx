@@ -54,6 +54,7 @@ export default function Navbar() {
     { code: 'en', label: t('language.english') },
     { code: 'fr', label: t('language.french') },
     { code: 'sw', label: t('language.swahili') },
+    { code: 'ha', label: t('language.hausa') },
   ];
 
   const handleLanguageChange = (locale: string) => {
@@ -128,7 +129,7 @@ export default function Navbar() {
         </div>
       )}
       <nav
-        aria-label="Main navigation"
+        aria-label={t('nav.main_navigation')}
         className="border-b border-gray-200 dark:border-gray-800 bg-brand-dark"
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
@@ -212,8 +213,8 @@ export default function Navbar() {
                 type="button"
                 aria-haspopup="listbox"
                 aria-expanded={currencyOpen}
-                aria-label="Select currency"
-                title={`Current currency: ${currency}`}
+                aria-label={t('nav.select_currency')}
+                title={t('nav.current_currency', { currency })}
               >
                 {currency}
                 <span className="text-xs" aria-hidden="true">
@@ -223,31 +224,45 @@ export default function Navbar() {
               {currencyOpen && (
                 <div
                   role="listbox"
-                  aria-label="Select currency"
-                  className="absolute right-0 mt-2 w-52 bg-brand-dark border border-gray-200 dark:border-gray-800 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto"
+                  aria-label={t('nav.select_currency')}
+                  className="absolute right-0 mt-2 w-40 bg-brand-dark border border-gray-200 dark:border-gray-800 rounded-lg shadow-lg z-50"
                 >
-                  {supported.map((c) => (
+                  {supported.map((code) => (
                     <button
-                      key={c.code}
+                      key={code}
                       type="button"
                       role="option"
-                      aria-selected={currency === c.code}
+                      aria-selected={currency === code}
                       onClick={() => {
-                        setCurrency(c.code);
+                        setCurrency(code);
                         setCurrencyOpen(false);
                       }}
                       className={`w-full text-left px-4 py-2 text-sm hover:bg-brand-green hover:text-black transition ${
-                        currency === c.code
+                        currency === code
                           ? 'bg-brand-green/20 text-brand-green'
                           : ''
                       }`}
                     >
-                      {getCurrencyLabel(c.code, currentLocale)}
+                      {getCurrencyLabel(code)}
                     </button>
                   ))}
                 </div>
               )}
             </div>
+
+            <ThemeToggle />
+
+            {isAuthenticated && (
+              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                {isLoadingBalance ? (
+                  <span>{t('nav.loading')}</span>
+                ) : (
+                  <span>
+                    {xlmBalance} {t('nav.xlm')}
+                  </span>
+                )}
+              </div>
+            )}
 
             <NotificationBell />
 
@@ -257,7 +272,7 @@ export default function Navbar() {
                 onClick={() => setScanOpen(true)}
                 aria-label={t('common.scan_qr')}
                 title={t('common.scan_qr')}
-                className="hidden sm:inline-flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded px-1"
+                className="inline-flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded px-1 whitespace-nowrap"
               >
                 <svg
                   aria-hidden="true"
@@ -278,179 +293,165 @@ export default function Navbar() {
               </button>
             )}
 
-            {/* XLM balance — hidden below md */}
-            {isAuthenticated && (
-              <span className="hidden md:inline text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                {isLoadingBalance ? (
-                  <span
-                    className="text-gray-500 dark:text-gray-400"
-                    aria-hidden="true"
-                  >
-                    ⟳
-                  </span>
-                ) : (
-                  <span>{xlmBalance ?? '0.00'} XLM</span>
-                )}
-              </span>
-            )}
-
-            <ThemeToggle />
             <AccountSwitcher />
-            <div data-tour="wallet-button">
-              <WalletButton />
-            </div>
+            <WalletButton />
           </div>
 
-          {/* ── Hamburger button (mobile only) ── */}
-          <button
-            ref={hamburgerRef}
-            type="button"
-            className="sm:hidden p-2 rounded text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green"
-            aria-expanded={menuOpen}
-            aria-controls="mobile-nav"
-            aria-label={
-              menuOpen
-                ? t('common.close') + ' navigation menu'
-                : 'Open navigation menu'
-            }
-            onClick={() => setMenuOpen((prev) => !prev)}
-          >
-            <svg
-              aria-hidden="true"
-              focusable="false"
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+          {/* ── Mobile controls (below sm) ── */}
+          <div className="flex sm:hidden items-center gap-2">
+            <NotificationBell />
+            <button
+              ref={hamburgerRef}
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label={t('nav.navigation_menu')}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
+              className="p-2 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
             >
-              {menuOpen ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
-              )}
-            </svg>
-          </button>
+              <svg
+                className="w-6 h-6"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                {menuOpen ? (
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                ) : (
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 6h16M4 12h16M4 18h16"
+                  />
+                )}
+              </svg>
+            </button>
+          </div>
         </div>
 
-        {/* ── Mobile menu drawer ── */}
+        {/* ── Mobile menu ── */}
         {menuOpen && (
           <div
+            id="mobile-menu"
             ref={mobileMenuRef}
-            id="mobile-nav"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Navigation menu"
-            className="sm:hidden border-t border-gray-200 dark:border-gray-800 bg-brand-dark px-4 py-3 flex flex-col gap-1 text-sm text-gray-700 dark:text-gray-300"
+            className="sm:hidden border-t border-gray-200 dark:border-gray-800 bg-brand-dark px-4 py-4 space-y-4"
           >
-            {NAV_LINKS.map(({ href, labelKey }) => (
+            <div className="flex flex-col gap-3 text-sm text-gray-700 dark:text-gray-300">
+              {NAV_LINKS.map(({ href, labelKey }) => (
+                <Link
+                  key={href}
+                  href={`/${currentLocale}${href}`}
+                  onClick={closeMenu}
+                  className="hover:text-gray-900 dark:hover:text-white transition"
+                >
+                  {t(labelKey)}
+                </Link>
+              ))}
+
               <Link
-                key={href}
-                href={`/${currentLocale}${href}`}
-                aria-current={
-                  pathname === `/${currentLocale}${href}` ? 'page' : undefined
-                }
-                className="hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded py-2 px-1"
+                href={`/${currentLocale}${SPONSORSHIP_LINK.href}`}
                 onClick={closeMenu}
+                className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition"
               >
-                {t(labelKey)}
+                {t(SPONSORSHIP_LINK.labelKey)}
+                <span className="text-[10px] uppercase tracking-wide border border-gray-300 dark:border-gray-700 rounded-full px-1.5 py-0.5">
+                  {t('nav.soon')}
+                </span>
               </Link>
-            ))}
 
-            <Link
-              href={`/${currentLocale}${SPONSORSHIP_LINK.href}`}
-              aria-current={
-                pathname === `/${currentLocale}${SPONSORSHIP_LINK.href}`
-                  ? 'page'
-                  : undefined
-              }
-              className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded py-2 px-1"
-              onClick={closeMenu}
-            >
-              {t(SPONSORSHIP_LINK.labelKey)}
-              <span className="text-[10px] uppercase tracking-wide border border-gray-300 dark:border-gray-700 rounded-full px-1.5 py-0.5">
-                {t('nav.soon')}
-              </span>
-            </Link>
+              {canScanQr && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu();
+                    setScanOpen(true);
+                  }}
+                  className="text-left hover:text-gray-900 dark:hover:text-white transition"
+                >
+                  {t('common.scan_qr')}
+                </button>
+              )}
+            </div>
 
-            {canScanQr && (
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenu();
-                  setScanOpen(true);
-                }}
-                className="text-left hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded py-2 px-1"
-              >
-                {t('common.scan_qr')}
-              </button>
-            )}
-
-            {/* Locale switcher in mobile menu */}
-            <div className="border-t border-gray-200 dark:border-gray-800 mt-1 pt-3 flex flex-col gap-0.5">
-              <p className="text-xs text-gray-500 dark:text-gray-400 px-1 mb-1">
+            {/* Mobile locale switcher */}
+            <div>
+              <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">
                 {t('language.select_language')}
               </p>
-              {locales.map((locale) => (
-                <button
-                  key={locale.code}
-                  type="button"
-                  aria-pressed={currentLocale === locale.code}
-                  onClick={() => handleLanguageChange(locale.code)}
-                  className={`w-full text-left px-4 py-2 text-sm rounded hover:bg-brand-green hover:text-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green ${
-                    currentLocale === locale.code
-                      ? 'bg-brand-green/20 text-brand-green'
-                      : ''
-                  }`}
-                >
-                  {locale.label}
-                </button>
-              ))}
+              <div className="flex flex-col gap-2">
+                {locales.map((locale) => (
+                  <button
+                    key={locale.code}
+                    type="button"
+                    onClick={() => handleLanguageChange(locale.code)}
+                    className={`text-left px-3 py-2 rounded-md text-sm transition ${
+                      currentLocale === locale.code
+                        ? 'bg-brand-green/20 text-brand-green'
+                        : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    {locale.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Currency selector in mobile menu */}
-            <div className="border-t border-gray-800 mt-1 pt-3 flex flex-col gap-0.5">
-              <p className="text-xs text-gray-500 px-1 mb-1">Currency</p>
-              {supported.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  aria-pressed={currency === c.code}
-                  onClick={() => {
-                    setCurrency(c.code);
-                    closeMenu();
-                  }}
-                  className={`w-full text-left px-4 py-2 text-sm rounded hover:bg-brand-green hover:text-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green ${
-                    currency === c.code
-                      ? 'bg-brand-green/20 text-brand-green'
-                      : ''
-                  }`}
-                >
-                  {getCurrencyLabel(c.code, currentLocale)}
-                </button>
-              ))}
+            {/* Mobile currency selector */}
+            <div>
+              <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">
+                {t('nav.currency')}
+              </p>
+              <div className="flex flex-col gap-2">
+                {supported.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      setCurrency(code);
+                      closeMenu();
+                    }}
+                    className={`text-left px-3 py-2 rounded-md text-sm transition ${
+                      currency === code
+                        ? 'bg-brand-green/20 text-brand-green'
+                        : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    {getCurrencyLabel(code)}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Theme toggle in mobile menu */}
-            <div className="border-t border-gray-800 mt-1 pt-3 flex items-center gap-2">
-              <span className="text-xs text-gray-500 px-1">Theme</span>
+            {/* Mobile theme toggle */}
+            <div>
+              <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">
+                {t('nav.theme')}
+              </p>
               <ThemeToggle />
             </div>
 
-            {/* Wallet — balance hidden on mobile to prevent overflow */}
-            <div className="border-t border-gray-800 mt-1 pt-3 flex items-center gap-2">
-              <NotificationBell />
+            {isAuthenticated && (
+              <div className="text-xs text-gray-500 dark:text-gray-400">
+                {isLoadingBalance ? (
+                  <span>{t('nav.loading')}</span>
+                ) : (
+                  <span>
+                    {xlmBalance} {t('nav.xlm')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
               <AccountSwitcher />
-              <WalletButton hideBalance />
+              <WalletButton />
             </div>
           </div>
         )}

@@ -71,7 +71,8 @@
     "select_language": "Select Language",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Hausa"
   },
   "scout_dashboard": {
     "title": "Scout Dashboard",
