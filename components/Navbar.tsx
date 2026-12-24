@@ -12,9 +12,9 @@ import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { getCurrencyLabel } from '@/lib/currencies';
 import NotificationBell from './NotificationBell';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from '@/lib/locales';
+import { isQrScanningSupported } from '@/lib/qrProfileLink';
 import SessionMismatchWarning from './SessionMismatchWarning';
 import QRScannerModal from './ui/QRScannerModal';
-import { isQrScanningSupported } from '@/lib/qrProfileLink';
 
 const NAV_LINKS = [
   { href: '/scout', labelKey: 'nav.scout_dashboard' as const },
