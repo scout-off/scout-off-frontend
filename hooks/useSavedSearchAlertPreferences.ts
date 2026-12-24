@@ -9,7 +9,11 @@ import {
 import { DEFAULT_SAVED_SEARCH_ALERT_PREFERENCES } from '@/lib/savedSearchAlertDefaults';
 import type { SavedSearchAlertPreferences } from '@/types';
 
-/** The scout's `saved_search_matches` preference (issue #1705), persisted server-side. */
+/**
+ * The scout's `saved_search_matches` preference (issue #1705), persisted server-side.
+ * Includes the `push` channel toggle (issue #1815), which flows through the same
+ * `update` call — no separate API shape is needed beyond the added field.
+ */
 export function useSavedSearchAlertPreferences(wallet: string | null) {
   const { data, isValidating, mutate } = useSWR<SavedSearchAlertPreferences>(
     wallet ? `saved-search-alert-preferences:${wallet}` : null,
@@ -30,8 +34,13 @@ export function useSavedSearchAlertPreferences(wallet: string | null) {
     [mutate],
   );
 
+  const preferences: SavedSearchAlertPreferences = {
+    ...DEFAULT_SAVED_SEARCH_ALERT_PREFERENCES,
+    ...(data ?? {}),
+  };
+
   return {
-    preferences: data ?? DEFAULT_SAVED_SEARCH_ALERT_PREFERENCES,
+    preferences,
     loading: isValidating && data === undefined && wallet !== null,
     update,
   };

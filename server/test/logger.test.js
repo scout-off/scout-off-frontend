@@ -19,6 +19,9 @@ const {
 } = require('../src/logger');
 const createApp = require('../src/app');
 
+const REQUEST_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const WALLET = `G${'A'.repeat(55)}`;
+
 test.after(() => {
   fs.rmSync(path.dirname(tmpDbPath), { recursive: true, force: true });
 });
@@ -26,8 +29,8 @@ test.after(() => {
 // ── Request ID propagation ────────────────────────────────────────────────────
 
 test('getOrCreateRequestId propagates an incoming x-request-id header', () => {
-  const req = { headers: { [REQUEST_ID_HEADER]: 'incoming-id' } };
-  assert.equal(getOrCreateRequestId(req), 'incoming-id');
+  const req = { headers: { [REQUEST_ID_HEADER]: REQUEST_ID } };
+  assert.equal(getOrCreateRequestId(req), REQUEST_ID);
 });
 
 test('getOrCreateRequestId generates a fresh id when there is no header', () => {
@@ -50,11 +53,11 @@ test('createRequestLogger emits structured JSON lines sharing one requestId', ()
 
   try {
     const req = {
-      headers: { [REQUEST_ID_HEADER]: 'shared-id' },
+      headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
       originalUrl: '/referrals/generate?foo=bar',
     };
     const log = createRequestLogger(req);
-    assert.equal(log.requestId, 'shared-id');
+    assert.equal(log.requestId, REQUEST_ID);
 
     log.info('starting', { safe: 'ok' });
     log.warn('careful', { secretToken: 'abc123' });
@@ -64,14 +67,14 @@ test('createRequestLogger emits structured JSON lines sharing one requestId', ()
     const warn = JSON.parse(lines.warn[0]);
     const error = JSON.parse(lines.error[0]);
 
-    assert.equal(info.requestId, 'shared-id');
+    assert.equal(info.requestId, REQUEST_ID);
     assert.equal(info.route, '/referrals/generate');
     assert.equal(info.safe, 'ok');
 
-    assert.equal(warn.requestId, 'shared-id');
+    assert.equal(warn.requestId, REQUEST_ID);
     assert.equal(warn.secretToken, '[REDACTED]');
 
-    assert.equal(error.requestId, 'shared-id');
+    assert.equal(error.requestId, REQUEST_ID);
     assert.equal(error.level, 'error');
   } finally {
     console.log = originalLog;
@@ -102,7 +105,7 @@ function captureOneLine(channel, fn) {
 
 function makeReq(path = '/test') {
   return {
-    headers: { [REQUEST_ID_HEADER]: 'test-req-id' },
+    headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
     originalUrl: path,
   };
 }
@@ -115,7 +118,7 @@ test('info log writes to console.log with level "info" and the correct message',
 
   assert.equal(parsed.level, 'info');
   assert.equal(parsed.message, 'player list fetched');
-  assert.equal(parsed.requestId, 'test-req-id');
+  assert.equal(parsed.requestId, REQUEST_ID);
   assert.equal(parsed.route, '/players');
 });
 
@@ -150,7 +153,7 @@ test('warn log writes to console.warn with level "warn" and the correct message'
 
   assert.equal(parsed.level, 'warn');
   assert.equal(parsed.message, 'rate limit approaching');
-  assert.equal(parsed.requestId, 'test-req-id');
+  assert.equal(parsed.requestId, REQUEST_ID);
   assert.equal(parsed.route, '/subscriptions');
 });
 
@@ -187,7 +190,7 @@ test('error log writes to console.error with level "error" and the correct messa
 
   assert.equal(parsed.level, 'error');
   assert.equal(parsed.message, 'upload failed');
-  assert.equal(parsed.requestId, 'test-req-id');
+  assert.equal(parsed.requestId, REQUEST_ID);
   assert.equal(parsed.route, '/ipfs/upload');
 });
 
@@ -224,7 +227,7 @@ test('info level: emits to console.log with level "info" and correct message', (
   console.log = (line) => captured.push(line);
   try {
     const req = {
-      headers: { [REQUEST_ID_HEADER]: 'info-test' },
+      headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
       originalUrl: '/test',
     };
     const log = createRequestLogger(req);
@@ -234,7 +237,7 @@ test('info level: emits to console.log with level "info" and correct message', (
     assert.equal(parsed.level, 'info');
     assert.equal(parsed.message, 'user signed in');
     assert.equal(parsed.userId, 'u1');
-    assert.equal(parsed.requestId, 'info-test');
+    assert.equal(parsed.requestId, REQUEST_ID);
     assert.ok(parsed.timestamp, 'timestamp should be present');
   } finally {
     console.log = originalLog;
@@ -247,7 +250,7 @@ test('warn level: emits to console.warn with level "warn" and correct message', 
   console.warn = (line) => captured.push(line);
   try {
     const req = {
-      headers: { [REQUEST_ID_HEADER]: 'warn-test' },
+      headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
       originalUrl: '/test',
     };
     const log = createRequestLogger(req);
@@ -268,7 +271,7 @@ test('error level: emits to console.error with level "error" and correct message
   console.error = (line) => captured.push(line);
   try {
     const req = {
-      headers: { [REQUEST_ID_HEADER]: 'error-test' },
+      headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
       originalUrl: '/test',
     };
     const log = createRequestLogger(req);
@@ -526,7 +529,7 @@ test('a Stellar wallet address stored under a key matching "secret" is redacted'
 
 test('route strips the query string from originalUrl', () => {
   const req = {
-    headers: { [REQUEST_ID_HEADER]: 'qr-id' },
+    headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
     originalUrl: '/players/search?region=Africa&position=ST',
   };
   const log = createRequestLogger(req);
@@ -564,9 +567,9 @@ test('the app echoes X-Request-Id back on the response, propagating an incoming 
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
     const res = await fetch(`${baseUrl}/health`, {
-      headers: { [REQUEST_ID_HEADER]: 'client-supplied-id' },
+      headers: { [REQUEST_ID_HEADER]: REQUEST_ID },
     });
-    assert.equal(res.headers.get(REQUEST_ID_HEADER), 'client-supplied-id');
+    assert.equal(res.headers.get(REQUEST_ID_HEADER), REQUEST_ID);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -586,6 +589,58 @@ test('the app generates a fresh X-Request-Id when the client sends none', async 
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('invalid or oversized incoming ids are replaced (#1819)', () => {
+  for (const id of [
+    'free-text',
+    `backend-${REQUEST_ID}`,
+    REQUEST_ID.repeat(500),
+    `${REQUEST_ID}\n{"level":"error"}`,
+    ['a', 'b'],
+  ]) {
+    const used = getOrCreateRequestId({ headers: { [REQUEST_ID_HEADER]: id } });
+    assert.match(used, /^[0-9a-f-]{36}$/);
+    assert.notEqual(used, id);
+  }
+  const ulid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  assert.equal(
+    getOrCreateRequestId({ headers: { [REQUEST_ID_HEADER]: ulid } }),
+    ulid,
+  );
+});
+
+test('every request except /health logs one line with the caller ids and no wallet (#1819)', async () => {
+  const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+  const originalLog = console.log;
+  const lines = [];
+  console.log = (line) => lines.push(line);
+  const server = await new Promise((resolve) => {
+    const s = createApp().listen(0, () => resolve(s));
+  });
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const headers = {
+      [REQUEST_ID_HEADER]: REQUEST_ID,
+      traceparent: `00-${traceId}-00f067aa0ba902b7-01`,
+    };
+    await (await fetch(`${baseUrl}/health`, { headers })).text();
+    await (await fetch(`${baseUrl}/unknown/${WALLET}`, { headers })).text();
+    // The line is written once the response has been flushed.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } finally {
+    console.log = originalLog;
+    await new Promise((resolve) => server.close(resolve));
+  }
+  const completed = lines
+    .map((line) => JSON.parse(line))
+    .filter((line) => line.message === 'Request completed');
+  assert.equal(completed.length, 1);
+  assert.equal(completed[0].requestId, REQUEST_ID);
+  assert.equal(completed[0].traceId, traceId);
+  assert.equal(completed[0].route, '/unknown/[wallet]');
+  assert.equal(completed[0].status, 404);
+  assert.ok(!lines.join('').includes(WALLET));
 });
 
 // ── #1781: system logger for code outside a request ──────────────────────────

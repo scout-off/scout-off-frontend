@@ -7,11 +7,14 @@ import {
 } from '@scoutoff/contract-events';
 import { IndexerMetrics, type EventType } from './metrics/IndexerMetrics';
 import {
+  recordLedgerGap,
+  setLedgerGaps,
   setRole,
   updateLastLedger,
   updateNetworkLedger,
 } from './ledgerTracker';
 import { EventStore, type IndexerStore } from './db/eventStore';
+import { backfillLedgerGap, backfillOpenGaps } from './gapBackfill';
 import type { LeaderElector } from './leaderElection';
 import { logger } from './logger';
 
@@ -46,6 +49,8 @@ export function isEventType(name: unknown): name is EventType {
 
 export interface PollerConfig {
   rpcUrl: string;
+  /** Optional full-history archival Soroban RPC URL used to backfill retention gaps (issue #1827). */
+  archiveRpcUrl?: string;
   contractId: string;
   networkPassphrase: string;
   pollIntervalMs: number;
@@ -59,9 +64,11 @@ export function loadConfigFromEnv(): PollerConfig {
   const contractId = process.env.CONTRACT_ID;
   if (!rpcUrl) throw new Error('SOROBAN_RPC_URL is required');
   if (!contractId) throw new Error('CONTRACT_ID is required');
+  const archiveRpcUrl = process.env.ARCHIVE_RPC_URL?.trim() || undefined;
 
   return {
     rpcUrl,
+    ...(archiveRpcUrl ? { archiveRpcUrl } : {}),
     contractId,
     networkPassphrase: process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET,
     pollIntervalMs: process.env.POLL_INTERVAL_MS
@@ -86,8 +93,12 @@ export interface RpcClient {
     startLedger?: number;
     filters: Array<{ type?: 'contract'; contractIds?: string[] }>;
     limit?: number;
-  }): Promise<{ latestLedger: number; events: RawEvent[] }>;
-  getLatestLedger(): Promise<{ sequence: number }>;
+  }): Promise<{
+    latestLedger: number;
+    oldestLedger?: number;
+    events: RawEvent[];
+  }>;
+  getLatestLedger(): Promise<{ sequence: number; oldestLedger?: number }>;
 }
 
 export interface RawEvent {
@@ -125,8 +136,16 @@ export interface DecodedEvent {
 }
 
 export function createRpcClient(config: PollerConfig): RpcClient {
-  const allowHttp = new URL(config.rpcUrl).protocol === 'http:';
-  return new SorobanRpc.Server(config.rpcUrl, {
+  return createRpcClientForUrl(config.rpcUrl);
+}
+
+export function createArchiveRpcClient(archiveRpcUrl: string): RpcClient {
+  return createRpcClientForUrl(archiveRpcUrl);
+}
+
+function createRpcClientForUrl(rpcUrl: string): RpcClient {
+  const allowHttp = new URL(rpcUrl).protocol === 'http:';
+  return new SorobanRpc.Server(rpcUrl, {
     allowHttp,
   }) as unknown as RpcClient;
 }
@@ -264,12 +283,91 @@ export function resetLastPollError(): void {
  *   in docs/adr/ as a follow-up option for deployments where gaps are
  *   unacceptable.
  */
+/**
+ * Attempts to extract the RPC node's oldest retained ledger from a Soroban
+ * RPC retention-window error message (e.g. "oldest ledger: 5000" or
+ * "within the ledger retention window: 5000 - 9000").
+ */
+export function extractOldestLedgerFromError(err: unknown): number | null {
+  if (!(err instanceof Error)) return null;
+  const patterns = [
+    /oldest\s+ledger[:\s]+(\d+)/i,
+    /retention\s+window[:\s[\](]*(\d+)/i,
+  ];
+  for (const re of patterns) {
+    const m = err.message.match(re);
+    if (m) {
+      const parsed = Number.parseInt(m[1], 10);
+      if (Number.isInteger(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return null;
+}
+
+async function handleRetentionGap(params: {
+  config: PollerConfig;
+  metrics: IndexerMetrics;
+  store: IndexerStore;
+  gapStart: number;
+  skipTo: number;
+  cycleStart: number;
+  archiveRpc?: RpcClient | null;
+}): Promise<number> {
+  const { config, metrics, store, gapStart, skipTo, cycleStart } = params;
+  const durationMs = Date.now() - cycleStart;
+
+  logger.warn(
+    "Cursor is outside the node's retention window, skipping forward",
+    {
+      ledger: gapStart,
+      skipTo,
+      durationMs,
+    },
+  );
+
+  recordLedgerGap(gapStart, skipTo);
+  await store.recordGap?.(gapStart, skipTo);
+  metrics.recordRetentionWindowGap(gapStart, skipTo);
+
+  const effectiveArchiveRpc =
+    params.archiveRpc ??
+    (config.archiveRpcUrl
+      ? createArchiveRpcClient(config.archiveRpcUrl)
+      : null);
+
+  if (effectiveArchiveRpc) {
+    try {
+      await backfillLedgerGap({
+        config,
+        archiveRpc: effectiveArchiveRpc,
+        store,
+        metrics,
+        gap: { gap_start: gapStart, gap_end: skipTo },
+      });
+      updateLastLedger(Math.max(skipTo - 1, 0));
+      lastPollError = null;
+      metrics.reportCursor(skipTo);
+      return skipTo;
+    } catch (backfillErr) {
+      recordPollError(backfillErr);
+      metrics.recordFailure(Date.now() - cycleStart);
+      metrics.reportCursor(skipTo);
+      return skipTo;
+    }
+  }
+
+  metrics.recordFailure(durationMs);
+  metrics.reportCursor(skipTo);
+  return skipTo;
+}
+
 export async function pollOnce(
   config: PollerConfig,
   rpc: RpcClient,
   metrics: IndexerMetrics,
   cursorLedger: number,
   store: IndexerStore,
+  archiveRpc?: RpcClient | null,
 ): Promise<number> {
   const cycleStart = Date.now();
 
@@ -279,7 +377,31 @@ export async function pollOnce(
 
     const effectiveStart = cursorLedger > 0 ? cursorLedger : latest.sequence;
 
-    let res: { latestLedger: number; events: RawEvent[] };
+    // Proactive retention-window detection (issue #1827): if the node reports
+    // its oldest retained ledger and our cursor predates it, record a gap and
+    // trigger archival backfill if ARCHIVE_RPC_URL is configured.
+    if (
+      cursorLedger > 0 &&
+      typeof latest.oldestLedger === 'number' &&
+      latest.oldestLedger > 0 &&
+      effectiveStart < latest.oldestLedger
+    ) {
+      return await handleRetentionGap({
+        config,
+        metrics,
+        store,
+        gapStart: effectiveStart,
+        skipTo: latest.oldestLedger,
+        cycleStart,
+        archiveRpc,
+      });
+    }
+
+    let res: {
+      latestLedger: number;
+      oldestLedger?: number;
+      events: RawEvent[];
+    };
     try {
       res = await rpc.getEvents({
         startLedger: effectiveStart,
@@ -289,29 +411,47 @@ export async function pollOnce(
     } catch (getEventsErr) {
       // Distinguish retention window expiry from ordinary transient errors.
       if (isRetentionWindowError(getEventsErr)) {
-        // Skip forward to the current network tip.  This is the earliest
-        // point we know the node has events for (it just reported it).
-        // We record the gap so it is observable.
-        const skipTo = latest.sequence;
-        const durationMs = Date.now() - cycleStart;
-        logger.warn(
-          "Cursor is outside the node's retention window, skipping forward",
-          {
-            ledger: effectiveStart,
-            skipTo,
-            durationMs,
-          },
-        );
-        metrics.recordRetentionWindowGap(effectiveStart, skipTo);
-        metrics.recordFailure(durationMs);
-        metrics.reportCursor(skipTo);
-        return skipTo;
+        const reportedOldest = extractOldestLedgerFromError(getEventsErr);
+        const skipTo =
+          reportedOldest !== null &&
+          reportedOldest > effectiveStart &&
+          reportedOldest <= latest.sequence
+            ? reportedOldest
+            : latest.sequence;
+        return await handleRetentionGap({
+          config,
+          metrics,
+          store,
+          gapStart: effectiveStart,
+          skipTo,
+          cycleStart,
+          archiveRpc,
+        });
       }
       // Ordinary transient RPC failure — retry the same range next cycle.
       recordPollError(getEventsErr);
       metrics.recordFailure(Date.now() - cycleStart);
       metrics.reportCursor(cursorLedger);
       return cursorLedger;
+    }
+
+    // Some Soroban RPC builds clamp startLedger silently and return
+    // `oldestLedger` in the response payload. Record the missed range!
+    if (
+      cursorLedger > 0 &&
+      typeof res.oldestLedger === 'number' &&
+      res.oldestLedger > 0 &&
+      effectiveStart < res.oldestLedger
+    ) {
+      await handleRetentionGap({
+        config,
+        metrics,
+        store,
+        gapStart: effectiveStart,
+        skipTo: res.oldestLedger,
+        cycleStart,
+        archiveRpc,
+      });
     }
 
     let nextCursor = cursorLedger > 0 ? cursorLedger : effectiveStart;
@@ -394,6 +534,214 @@ export interface EventPollerHandle {
   stop(): Promise<void>;
   /** False once stop() has been called. */
   isRunning(): boolean;
+  /**
+   * Suspends the poll loop without releasing the leader lease. Any in-flight
+   * cycle is allowed to settle first, so a reindex job that holds the lease
+   * can never write concurrently with the live poller. Resolves once the
+   * poller is quiescent.
+   */
+  pause(): Promise<void>;
+  /** Resumes a paused poll loop (no-op if not paused or already stopped). */
+  resume(): void;
+  /** True while the loop is paused by a reindex job. */
+  isPaused(): boolean;
+}
+
+/**
+ * Thrown when a requested ledger range predates the Soroban RPC node's event
+ * retention window. Carries the actionable details an operator needs to pick
+ * a different source (e.g. an archive node or a full re-sync from the
+ * contract's deployment ledger).
+ */
+export class RetentionWindowError extends Error {
+  readonly requestedFrom: number;
+  readonly oldestAvailable: number | null;
+
+  constructor(requestedFrom: number, oldestAvailable: number | null, cause?: unknown) {
+    const detail =
+      oldestAvailable !== null
+        ? `the node's oldest retained ledger is ${oldestAvailable}`
+        : 'the node did not report its oldest retained ledger';
+    super(
+      `Ledger ${requestedFrom} is outside the Soroban RPC event retention window (${detail}). ` +
+        'Re-index from a ledger the node still retains, or point SOROBAN_RPC_URL at an ' +
+        'archive node that serves the requested range.',
+    );
+    this.name = 'RetentionWindowError';
+    this.requestedFrom = requestedFrom;
+    this.oldestAvailable = oldestAvailable;
+    if (cause !== undefined) {
+      (this as { cause?: unknown }).cause = cause;
+    }
+  }
+}
+
+export interface FetchRangeOptions {
+  /** Inclusive first ledger to fetch. */
+  from: number;
+  /** Inclusive last ledger to fetch. */
+  to: number;
+  /** Optional event-type filter (e.g. a decoder fix affecting one type). */
+  types?: readonly EventType[];
+  /** Maximum events requested per RPC call (default 100, RPC max). */
+  pageSize?: number;
+  /** Contract version passed to the decoder (defaults to config.contractVersion). */
+  contractVersion?: number;
+}
+
+export interface RangeEvent {
+  event: DecodedEvent;
+  /** Ledger the event was emitted in, as reported by the RPC node. */
+  ledger: number;
+}
+
+export interface FetchRangeResult {
+  events: RangeEvent[];
+  /** Highest ledger the RPC node reported as its tip during the fetch. */
+  latestLedger: number;
+  /** Number of RPC pages fetched. */
+  pages: number;
+}
+
+/**
+ * Fetches and decodes every event for `contractId` in the inclusive ledger
+ * range [from, to], paging through `getEvents` until the range is covered.
+ *
+ * Unlike `pollOnce`, this never skips forward on a retention-window error:
+ * a reindex of a range the node can no longer serve is a hard failure, so
+ * `RetentionWindowError` is thrown immediately with an actionable message.
+ *
+ * Events that fail to decode are skipped (matching `pollOnce`'s behaviour of
+ * not letting one malformed event pin the cursor), but the caller still gets
+ * the ledger range covered so progress can be committed.
+ */
+export async function fetchEventRange(
+  config: PollerConfig,
+  rpc: RpcClient,
+  options: FetchRangeOptions,
+): Promise<FetchRangeResult> {
+  const { from, to } = options;
+  if (!Number.isInteger(from) || from < 0) {
+    throw new Error(`Invalid --from ledger: ${from}`);
+  }
+  if (!Number.isInteger(to) || to < from) {
+    throw new Error(`Invalid --to ledger: ${to} (must be >= ${from})`);
+  }
+
+  const pageSize = options.pageSize ?? 100;
+  const contractVersion = options.contractVersion ?? config.contractVersion;
+  const typeFilter =
+    options.types && options.types.length > 0 ? new Set(options.types) : null;
+
+  const events: RangeEvent[] = [];
+  let cursor = from;
+  let latestLedger = 0;
+  let pages = 0;
+
+  while (cursor <= to) {
+    let res: { latestLedger: number; events: RawEvent[] };
+    try {
+      res = await rpc.getEvents({
+        startLedger: cursor,
+        filters: [{ type: 'contract', contractIds: [config.contractId] }],
+        limit: pageSize,
+      });
+    } catch (err) {
+      if (isRetentionWindowError(err)) {
+        throw new RetentionWindowError(cursor, null, err);
+      }
+      throw err;
+    }
+    pages += 1;
+    latestLedger = Math.max(latestLedger, res.latestLedger);
+
+    let advanced = false;
+    for (const raw of res.events) {
+      if (raw.ledger > to) {
+        // The node returned events past our upper bound; stop after this page.
+        continue;
+      }
+      if (raw.ledger >= cursor) {
+        cursor = raw.ledger + 1;
+        advanced = true;
+      }
+      let decoded: DecodedEvent;
+      try {
+        decoded = decodeEvent(raw, contractVersion);
+        JSON.stringify(decoded.data);
+      } catch {
+        continue;
+      }
+      if (typeFilter && !typeFilter.has(decoded.type)) {
+        continue;
+      }
+      events.push({ event: decoded, ledger: raw.ledger });
+    }
+
+    if (res.events.length === 0) {
+      // No events in this window: jump to the node's tip (bounded by `to`).
+      const next = Math.min(res.latestLedger + 1, to + 1);
+      if (next <= cursor) break;
+      cursor = next;
+      advanced = true;
+    } else if (!advanced) {
+      // All returned events were past `to`; we're done.
+      break;
+    }
+
+    if (res.events.length < pageSize && cursor > to) {
+      break;
+    }
+  }
+
+  return { events, latestLedger, pages };
+}
+
+/**
+ * Processes a ledger range in chunks, invoking `onChunk` after each chunk so
+ * the caller can commit progress (and resume from the last committed ledger
+ * after a crash). `onChunk` receives the decoded events for the chunk and the
+ * inclusive ledger range they cover; it must be idempotent.
+ *
+ * Chunk boundaries are derived from the ledgers actually returned by the RPC
+ * node, so a chunk never splits a ledger's events across two commits.
+ */
+export async function processLedgerRange(
+  config: PollerConfig,
+  rpc: RpcClient,
+  options: FetchRangeOptions & {
+    /** Max ledgers per progress commit (default 1000). */
+    chunkSize?: number;
+    onChunk: (chunk: {
+      events: RangeEvent[];
+      fromLedger: number;
+      toLedger: number;
+    }) => Promise<void>;
+  },
+): Promise<{ lastCommittedLedger: number; totalEvents: number }> {
+  const chunkSize = options.chunkSize ?? 1000;
+  let cursor = options.from;
+  let totalEvents = 0;
+  let lastCommittedLedger = options.from - 1;
+
+  while (cursor <= options.to) {
+    const chunkTo = Math.min(cursor + chunkSize - 1, options.to);
+    const result = await fetchEventRange(config, rpc, {
+      ...options,
+      from: cursor,
+      to: chunkTo,
+    });
+    await options.onChunk({
+      events: result.events,
+      fromLedger: cursor,
+      toLedger: chunkTo,
+    });
+    totalEvents += result.events.length;
+    lastCommittedLedger = chunkTo;
+    cursor = chunkTo + 1;
+  }
+
+  return { lastCommittedLedger, totalEvents };
 }
 
 /**
@@ -407,10 +755,14 @@ export function startEventPolling(
   metrics: IndexerMetrics = IndexerMetrics.getInstance(),
   store: IndexerStore = EventStore.getInstance(),
   elector: LeaderElector | null = null,
+  archiveRpc: RpcClient | null = config.archiveRpcUrl
+    ? createArchiveRpcClient(config.archiveRpcUrl)
+    : null,
 ): EventPollerHandle {
   let cursor = config.startLedger;
   let wasLeader = false;
   let stopped = false;
+  let paused = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inFlight: Promise<void> = Promise.resolve();
 
@@ -423,15 +775,42 @@ export function startEventPolling(
 
         if (isLeader) {
           if (!wasLeader) {
-            // Fresh start or takeover: resume from the shared checkpoint.
+            // Fresh start or takeover: resume from the shared checkpoint and
+            // hydrate any persisted retention-window gaps.
             const checkpoint = await store.getCheckpoint();
             if (checkpoint && checkpoint.lastLedger + 1 > cursor) {
               cursor = checkpoint.lastLedger + 1;
             }
+            const persistedGaps = await store.getGaps?.();
+            if (persistedGaps && persistedGaps.length > 0) {
+              setLedgerGaps(persistedGaps);
+              if (
+                archiveRpc &&
+                persistedGaps.some((g) => g.status !== 'closed')
+              ) {
+                try {
+                  await backfillOpenGaps({
+                    config,
+                    archiveRpc,
+                    store,
+                    metrics,
+                  });
+                } catch (backfillErr) {
+                  recordPollError(backfillErr);
+                }
+              }
+            }
           }
           wasLeader = true;
           if (!stopped) {
-            cursor = await pollOnce(config, rpc, metrics, cursor, store);
+            cursor = await pollOnce(
+              config,
+              rpc,
+              metrics,
+              cursor,
+              store,
+              archiveRpc,
+            );
           }
         } else {
           // Lost (or never held) the lock: stop polling immediately.
@@ -458,6 +837,25 @@ export function startEventPolling(
     },
     isRunning(): boolean {
       return !stopped;
+    },
+    async pause(): Promise<void> {
+      paused = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      // Wait for any in-flight cycle to settle so no write overlaps the job.
+      await inFlight;
+    },
+    resume(): void {
+      if (!paused || stopped) return;
+      paused = false;
+      if (!timer) {
+        tick();
+      }
+    },
+    isPaused(): boolean {
+      return paused;
     },
   };
 }

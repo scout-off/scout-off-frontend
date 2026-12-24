@@ -1,41 +1,33 @@
 'use client';
 
-import { isUserBlocked } from '@/lib/messaging/moderation';
+import { useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
 
 interface BlockedStateMessageProps {
-  targetId: string;
-  targetType: 'player' | 'scout';
-  action?: 'contact' | 'message' | 'view';
+  role?: 'scout' | 'player' | 'other';
+  onContactSupport?: () => void;
 }
 
-export default function BlockedStateMessage({
-  targetId,
-  targetType,
-  action = 'contact',
+export function BlockedStateMessage({
+  role = 'other',
+  onContactSupport,
 }: BlockedStateMessageProps) {
-  // Whether the current user has this target on their own (local) block list.
-  if (!isUserBlocked(targetId)) return null;
-
-  const actionText = {
-    contact: 'contact this player',
-    message: 'send a message',
-    view: 'view this profile',
-  }[action];
+  const t = useTranslations('messaging.moderation');
 
   return (
-    <div className="bg-red-900/20 border border-red-800 rounded-lg p-4 text-center">
-      <p className="text-red-400 text-sm mb-2">
-        You have blocked this {targetType}. You cannot {actionText}.
+    <div className="flex flex-col items-center gap-3 p-6 text-center">
+      <p className="text-sm font-medium">
+        {t('blocked_user')}
       </p>
-      <p className="text-gray-400 text-xs mb-3">
-        If you believe this was done in error, you can request a review.
+      <p className="text-sm text-muted-foreground">
+        {t('blocked_role', { role })}
       </p>
-      <a
-        href="mailto:support@scoutoff.io?subject=Block Appeal - ${targetType} ID: ${targetId}"
-        className="inline-block text-brand-green text-sm hover:underline"
-      >
-        Contact Support for Review
-      </a>
+      <p className="text-sm text-muted-foreground">
+        {t('blocked_review_hint')}
+      </p>
+      <Button variant="outline" size="sm" onClick={onContactSupport}>
+        {t('contact_support_review')}
+      </Button>
     </div>
   );
 }

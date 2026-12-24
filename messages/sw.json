@@ -23,6 +23,50 @@
     "accumulated": "Zilizokusanywa",
     "withdraw_fees": "Toa Ada",
     "withdraw_confirm": "Toa {amount} XLM kwenye pochi yako?",
+    "transaction_preview": {
+      "title": "Kagua uigaji wa muamala",
+      "arguments": "Hoja za mkataba",
+      "method": "Njia ya mkataba",
+      "no_arguments": "Hakuna hoja za mkataba.",
+      "empty_argument": "Hakuna thamani",
+      "affected_state": "Hali inayotarajiwa kuathiriwa",
+      "before": "Kabla",
+      "after": "Baada",
+      "simulated_changes": "Mabadiliko {count} ya hali ya leja yaliigizwa",
+      "changes": {
+        "created": "{resource} limeundwa",
+        "updated": "{resource} limesasishwa",
+        "removed": "{resource} limeondolewa"
+      },
+      "fees": "Ada za mtandao zinazokadiriwa",
+      "resource_fee": "Ada ya rasilimali ya Soroban",
+      "inclusion_fee": "Ada ya kuingizwa kwenye mtandao",
+      "total_fee": "Jumla inayokadiriwa",
+      "simulating": "Inaigiza muamala…",
+      "simulation_failed": "Uigaji umeshindwa. Muamala huu hauwezi kutiwa saini.",
+      "submission_failed": "Kusaini au kutuma kumeshindwa. Kagua hitilafu na ujaribu tena.",
+      "review_confirmation": "Nimekagua mabadiliko na ada zilizoigizwa na ninataka kuendelea.",
+      "cancel": "Ghairi",
+      "sign": "Kagua na utie saini",
+      "signing": "Inatuma…",
+      "withdraw_description": "Toa {amount} XLM kutoka hazina ya jukwaa.",
+      "withdraw_state": "Salio la hazina litapungua na pochi ya msimamizi itapokea ada zilizopo.",
+      "withdraw_warning": "Hii inahamisha salio lote lililopo. Thibitisha kiasi na pochi lengwa kabla ya kusaini.",
+      "add_validator_description": "Mruhusu {address} kuwa mthibitishaji wa mkataba.",
+      "remove_validator_description": "Ondoa {address} kwenye orodha ya wathibitishaji walioidhinishwa.",
+      "validator_added_state": "Orodha ya wathibitishaji walioidhinishwa itajumuisha {address}.",
+      "validator_removed_state": "Orodha ya wathibitishaji walioidhinishwa haitajumuisha tena {address}.",
+      "remove_validator_warning": "Kuondoa mthibitishaji kunafuta mara moja uwezo wake wa kuidhinisha hatua.",
+      "pause_description": "Sitisha uandishi kwenye mkataba.",
+      "unpause_description": "Endelea na uandishi kwenye mkataba.",
+      "pause_state": "Uandishi wa mkataba umezimwa hadi msimamizi aanzishe tena mkataba.",
+      "unpause_state": "Uandishi wa mkataba umewezeshwa tena.",
+      "pause_warning": "Kusitisha huzuia maandishi mapya ya mkataba, pamoja na upakiaji na hatua zinazoendelea.",
+      "fee_change_warning": "Mabadiliko ya ada huathiri malipo yajayo. Kagua kwa makini kiasi cha kabla na baada.",
+      "revoke_description": "Batili hatua {milestoneId} kwa mchezaji {playerId}.",
+      "revoke_state": "Historia ya hatua na kiwango cha maendeleo cha mchezaji kinaweza kubadilika.",
+      "revoke_warning": "Ubatilishaji ni hatua ya kwenye mnyororo na hauwezi kutenduliwa."
+    },
     "add_validator": "Ongeza Mthibitishaji",
     "validator_placeholder": "Ufunguo wa umma wa Stellar (G...)",
     "add": "Ongeza",
@@ -146,6 +190,11 @@
       "running": "Inaendesha",
       "stopped": "Imesimama",
       "last_error": "Hitilafu ya mwisho",
+      "rate_limiting": "Udhibiti wa Kiwango cha Maombi",
+      "redis_configured": "Hifadhi ya pamoja ya viwango vya Redis imesanidiwa.",
+      "redis_not_configured": "Hifadhi ya pamoja ya viwango vya Redis haijasanidiwa.",
+      "rate_limit_circuit_open": "Kivunja-mzunguko cha Redis kimefunguka; sera zilizoathiriwa zinatumia tabia zao za hitilafu zilizosanidiwa.",
+      "rate_limit_failures": "Hitilafu mfululizo za Redis: {count}",
       "backend": "API ya Nyuma",
       "proxy_note": "Kumbuka: ukaguzi wa kiorodheshaji na wa nyuma hapo juu unapitia <code>/api/admin/health</code>, ambao ulishindwa mwisho kwa: {error}",
       "refresh": "Onyesha upya"
@@ -181,6 +230,8 @@
       "yes": "Ndiyo",
       "no": "Hapana",
       "mismatched": "Haviendani (ufunguo wa tovuti / siri)",
+      "redis_missing_in_prod": "Redis haipo katika uzalishaji (fail-closed imewashwa)",
+      "redis_partial": "Usanidi wa Redis haujakamilika (URL / tokeni)",
       "configured": "Imesanidiwa",
       "unconfigured": "Haijasanidiwa",
       "present": "Ipo",
@@ -207,7 +258,9 @@
       "total": "Jumla",
       "xlm_amount": "XLM {amount}",
       "table_caption": "Mapato ya kila siku ya ada (XLM)",
-      "date": "Tarehe"
+      "date": "Tarehe",
+      "utc_buckets_note": "Vikundi vyote vya kila siku vinahesabiwa kwa saa za UTC.",
+      "data_truncated": "Data imekatwa (inaonyesha matukio 2,000 ya hivi punde)"
     },
     "analytics": {
       "title": "Takwimu za Jukwaa",
@@ -221,6 +274,7 @@
       "players_cumulative": "Jumla ya Wachezaji Waliosajiliwa",
       "scouts_cumulative": "Jumla ya Skauti Waliosajiliwa",
       "milestones_per_week": "Hatua Zilizoidhinishwa kwa Wiki",
+      "utc_buckets_note": "Vikundi vyote vya kila siku na kila wiki vinahesabiwa kwa saa za UTC.",
       "date": "Tarehe",
       "total": "Jumla",
       "week_starting": "Wiki inayoanza",
@@ -304,7 +358,8 @@
       "statuses": {
         "submitted": "imewasilishwa",
         "confirmed": "imethibitishwa",
-        "failed": "imeshindwa"
+        "failed": "imeshindwa",
+        "pending": "inasubiri"
       },
       "actions": {
         "validator_add": "Mthibitishaji Ameongezwa",
@@ -381,6 +436,7 @@
       "add_note": "+ Ongeza maelezo / ushahidi wa msimamizi",
       "save_note": "Hifadhi maelezo",
       "wallet_not_connected": "Pochi haijaunganishwa",
+      "decision_failed": "Uamuzi wa kwenye mnyororo umefaulu, lakini rekodi ya mzozo haikuweza kusasishwa.",
       "admin_decision": "Uamuzi wa msimamizi",
       "note_placeholder": "Maelezo ya hiari ya utatuzi…",
       "uphold_decision": "Shikilia uamuzi",
@@ -462,7 +518,8 @@
       "remove_member_confirm": "Ondoa {wallet} kutoka kwa akademia hii?",
       "add_signer": "Ongeza Mtia Saini",
       "remove_signer": "Ondoa Mtia Saini"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {Uthibitisho # wa kumbukumbu ya ukaguzi bado unasubiri — unajaribiwa tena kiotomatiki. Acha kichupo hiki wazi.} other {Uthibitisho # wa kumbukumbu ya ukaguzi bado unasubiri — unajaribiwa tena kiotomatiki. Acha kichupo hiki wazi.}}"
   },
   "app_title": "ScoutOff",
   "nav": {
@@ -523,7 +580,8 @@
     "select_language": "Chagua Lugha",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Kihausa"
   },
   "offline_queue": {
     "queued": "{count} {count, plural, one {kitendo} other {vitendo}} vimewekwa foleni — vitatumwa mtandao ukirejea",
@@ -555,6 +613,7 @@
     "roster_retry": "Jaribu tena",
     "roster_count_one": "mchezaji 1",
     "roster_count_other": "wachezaji {count}",
+    "roster_truncated": "Data imekatwa (inaonyesha matukio 2,000 ya hivi punde)",
     "chip": {
       "loading": "Inakagua mthibitishaji…",
       "active": "Mthibitishaji hai",
@@ -780,7 +839,57 @@
     "progress": "Maendeleo",
     "stats": "Takwimu",
     "download_data": "Pakua data yangu",
-    "download_data_success": "Data yako imepakuliwa."
+    "download_data_success": "Data yako imepakuliwa.",
+    "download_data_error": "Imeshindwa kuunda nakala ya data yako. Tafadhali jaribu tena.",
+    "verified_credentials": {
+      "title": "Vyeti vya hatua zilizothibitishwa",
+      "consent": "Ninakubali kutoa hatua zangu zilizoidhinishwa kama vyeti vilivyotiwa saini kidijitali.",
+      "export": "Pakua Vyeti Vinavyoweza Kuthibitishwa",
+      "exporting": "Inaandaa vyeti…",
+      "error": "Imeshindwa kutoa vyeti. Tafadhali jaribu tena."
+    },
+    "contact_access": {
+      "title": "Nani ana maelezo yangu ya mawasiliano",
+      "description": "Skauti waliolipa kwenye mnyororo kufungua maelezo yako ya mawasiliano, kuanzia wapya zaidi.",
+      "loading": "Inapakia kumbukumbu ya ufikiaji wa mawasiliano…",
+      "load_failed": "Imeshindikana kupakia kumbukumbu ya ufikiaji wa mawasiliano.",
+      "retry": "Jaribu tena",
+      "empty_title": "Hakuna ufunguzi wa mawasiliano bado",
+      "empty_description": "Skauti atakapolipa kufungua maelezo yako ya mawasiliano, ataonekana hapa.",
+      "wallet_label": "Pochi ya skauti {wallet}",
+      "unlocked_on": "Ilifunguliwa {date}",
+      "view_tx": "Tazama muamala",
+      "block": "Zuia",
+      "unblock": "Ondoa kizuizi",
+      "blocked_badge": "Amezuiwa",
+      "blocked_success": "Skauti amezuiwa. Hawezi tena kukutumia ujumbe au kufungua mawasiliano yako.",
+      "unblocked_success": "Kizuizi cha skauti kimeondolewa.",
+      "block_error": "Imeshindikana kumzuia skauti huyu. Tafadhali jaribu tena.",
+      "unblock_error": "Imeshindikana kuondoa kizuizi. Tafadhali jaribu tena.",
+      "report": "Ripoti",
+      "report_reason_label": "Sababu ya ripoti",
+      "report_placeholder": "Eleza tatizo na skauti huyu…",
+      "submit_report": "Tuma ripoti",
+      "cancel": "Ghairi",
+      "report_success": "Ripoti imetumwa. Timu yetu ya usimamizi itaikagua.",
+      "report_error": "Imeshindikana kutuma ripoti. Tafadhali jaribu tena.",
+      "load_more": "Pakia zaidi",
+      "loading_more": "Inapakia…"
+    }
+  },
+  "vc_verify": {
+    "title": "Thibitisha cheti cha hatua",
+    "paste_label": "Bandika cheti kimoja au orodha ya vyeti iliyopakuliwa",
+    "paste_help": "Uthibitishaji hukagua saini ya mtoaji na hali ya sasa ya hatua kwenye mnyororo.",
+    "verify": "Thibitisha cheti",
+    "checking": "Inathibitisha…",
+    "error": "Cheti hakikuweza kuchanganuliwa au kukaguliwa.",
+    "status": {
+      "active": "Cheti ni halisi — hatua inatumika kwenye mnyororo.",
+      "revoked": "Saini ni halisi — hatua imebatilishwa au haitumiki tena kwenye mnyororo.",
+      "unavailable": "Saini ni halisi — hali ya mnyororo haikuweza kukaguliwa.",
+      "invalid": "Saini au muundo wa cheti si sahihi."
+    }
   },
   "subscription_status_banner": {
     "expired": "Usajili umeisha muda",
@@ -1112,7 +1221,11 @@
       "stored_at": "Taarifa za mawasiliano zimehifadhiwa (mwisho wa mwisho {date}).",
       "telegram_label": "Telegram",
       "too_long": "Kila njia ya mawasiliano lazima iwe na herufi 320 au kidogo."
-    }
+    },
+    "data_saver_title": "Kiokoa Data",
+    "data_saver_desc": "Hupunguza matumizi ya data kwenye miunganiko ya polepole au yenye kiwango kwa kusimamisha uchezaji wa video na kupunguza mzunguko wa kuomba data.",
+    "data_saver_label": "Washa Kiokoa Data",
+    "data_saver_hint": "Inagundulika kiotomatiki kutoka kwa mtandao wako. Unaweza kubadilisha mipangilio hii wakati wowote."
   },
   "dataDeletion": {
     "modal_title": "Omba Ufutaji wa Data",
@@ -1175,6 +1288,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Maombi ni mengi mno. Tafadhali punguza kasi na ujaribu tena baada ya muda mfupi.",
+    "RATE_LIMIT_UNAVAILABLE": "Huduma ya kikomo cha maombi haipatikani kwa muda. Tafadhali jaribu tena baada ya muda mfupi.",
     "INVALID_REQUEST": "Ombi si sahihi. Tafadhali kagua maelezo yako na ujaribu tena.",
     "QUERY_TOO_LONG": "Maandishi ya utafutaji yasizidi herufi {max}.",
     "UPSTREAM_FAILED": "Huduma haipatikani kwa muda. Tafadhali jaribu tena.",
@@ -1600,5 +1714,16 @@
     "save_error": "Imeshindwa kuhifadhi. Angalia vikomo kisha ujaribu tena.",
     "filter_label": "Chuja kwa lebo",
     "filter_all": "Lebo zote"
+  },
+  "captions": {
+    "add_label": "Ongeza manukuu (.vtt)",
+    "language_label": "Lugha ya manukuu",
+    "track_label": "Jina la wimbo",
+    "uploading": "Inapakia manukuu…",
+    "error_type": "Manukuu lazima yawe faili ya WebVTT (.vtt).",
+    "error_too_large": "Faili ya manukuu ni kubwa mno (KB 512 juu kabisa).",
+    "error_invalid": "Faili hii ya manukuu si WebVTT halali.",
+    "error_markup": "Manukuu hayawezi kuwa na HTML au hati.",
+    "error_upload": "Imeshindwa kupakia manukuu. Tafadhali jaribu tena."
   }
 }

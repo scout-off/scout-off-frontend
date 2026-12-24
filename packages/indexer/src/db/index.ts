@@ -6,6 +6,18 @@
 import { EventStore, type IndexerStore } from './eventStore';
 import { PgEventStore, type PgPool } from './pgEventStore';
 
+export type { IndexerStore } from './eventStore';
+export type {
+  TimeseriesBucket,
+  TimeseriesQuery,
+  TimeseriesPoint,
+  AnalyticsTotals,
+  ReindexJobStatus,
+  ReindexJob,
+  ReindexJobInput,
+  ReindexProgressUpdate,
+} from './types';
+
 let pgStore: PgEventStore | null = null;
 let pgPool: PgPool | null = null;
 
@@ -55,4 +67,13 @@ export async function closeStore(): Promise<void> {
     return;
   }
   EventStore.getInstance().close();
+}
+
+/**
+ * Runs the store's schema migrations/init (indexes for analytics bucketing and
+ * the event identity key, plus the `reindex_jobs` table). Safe to call repeatedly.
+ */
+export async function ensureStoreSchema(): Promise<void> {
+  const store = getStore();
+  await store.init();
 }

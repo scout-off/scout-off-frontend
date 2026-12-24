@@ -81,6 +81,10 @@ import {
   collectOnChainData,
   type OnChainSection,
 } from './onChainDataCollection';
+import {
+  contactAccessLogFromOnChainEvents,
+  type ContactAccessLogExportEntry,
+} from './contactAccessLog';
 
 const SCHEMA_VERSION = 3;
 
@@ -109,6 +113,8 @@ export const EXEMPT_STORES: Record<string, string> = {
     'Browser IndexedDB only (one pending registration per wallet); purged client-side by DataDeletionModal.',
   uploadResumeStore:
     'Browser localStorage only; holds upload session ids, not wallet data.',
+  offlineSnapshotStore:
+    'Browser IndexedDB only (offline watchlist/profile snapshots); never stored server-side.',
   bulkImportStore:
     'Browser IndexedDB progress for academy bulk imports; not wallet-keyed.',
   chunkedUploadChunkStore:
@@ -171,6 +177,8 @@ export interface CollectedUserData {
     sessions: SessionRow[];
     milestoneEndorsements: MilestoneEndorsement[];
     trackedUploads: TrackedUpload[];
+    /** Scouts who unlocked this player's contact details (issue #1830). */
+    contactAccessLog: ContactAccessLogExportEntry[];
     /**
      * Express backend records; absent when that service isn't configured,
      * null when fetching them failed (see the collectionErrors exclusion).
@@ -221,6 +229,7 @@ export async function collectUserData(
     sessions: [],
     milestoneEndorsements: [],
     trackedUploads: [],
+    contactAccessLog: [],
   };
 
   const errors: string[] = [];
@@ -350,12 +359,19 @@ export async function collectUserData(
     });
   }
 
+  const onChain = await collectOnChainData(wallet);
+  if (onChain?.events?.asPlayer?.status === 'ok') {
+    sections.contactAccessLog = contactAccessLogFromOnChainEvents(
+      onChain.events.asPlayer.data,
+    );
+  }
+
   return {
     schemaVersion: SCHEMA_VERSION,
     wallet,
     exportedAt: new Date().toISOString(),
     sections,
-    onChain: await collectOnChainData(wallet),
+    onChain,
     onChainExcluded: {
       explanation:
         'On-chain data (your Stellar public key, transaction history, player registration, and payments) is stored permanently on the blockchain. It is not part of the off-chain sections above; a read-only snapshot is included in `onChain` for portability. No one — including ScoutOff — can modify or delete it.',

@@ -30,6 +30,8 @@ const customJestConfig = {
     // They are run via jest.integration.config.js (`npm run test:integration`),
     // not as part of the default `npm test` unit suite.
     '<rootDir>/__tests__/integration/',
+    // Stryker's sandbox holds a copy of the suite while mutation tests run.
+    '<rootDir>/.stryker-tmp/',
   ],
   // Issue #108: enforce minimum coverage thresholds
   coverageThreshold: {

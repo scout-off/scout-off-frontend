@@ -10,6 +10,7 @@ import {
   validateTextField,
   TEXT_FIELD_LIMITS,
 } from '@/lib/inputValidation';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -44,7 +45,7 @@ const ALLOWED_MIME_TYPES = new Set([
  *   ipfsMimeType string  — MIME type of the uploaded file
  *   body?        string  — optional accompanying text note (≤ 2000 chars)
  */
-export async function POST(
+async function handlePost(
   req: NextRequest,
   props: { params: Promise<{ id: string }> },
 ) {
@@ -202,3 +203,8 @@ export async function POST(
     return privateJson({ error: 'Failed to add evidence' }, { status: 500 });
   }
 }
+
+export const POST = withRouteTelemetry(
+  handlePost,
+  '/api/disputes/[id]/evidence',
+);

@@ -272,6 +272,7 @@ self.addEventListener('message', (event) => {
               .filter(
                 (name) =>
                   name === 'api-cache' ||
+                  name === 'watchlist-poster-cache' ||
                   name.includes('api') ||
                   name.includes('player-scout'),
               )
@@ -297,6 +298,8 @@ interface PushPayload {
   messageKey?: string;
   params?: Record<string, unknown>;
   url?: unknown;
+  /** UI locale of the subscriber (issue #1812); falls back to English. */
+  locale?: string;
 }
 
 const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
@@ -318,6 +321,35 @@ const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
   },
 };
 
+/**
+ * Per-locale overrides of PUSH_MESSAGES (issue #1812). Keys missing for a
+ * locale fall back to the English entry above, so adding a message never
+ * breaks a locale that hasn't translated it yet.
+ */
+const LOCALIZED_PUSH_MESSAGES: Record<
+  string,
+  Record<string, { title: string; body: string }>
+> = {
+  ha: {
+    'push.milestoneApproved': {
+      title: 'An amince da mataki',
+      body: 'An amince da matakinka “{milestone}”.',
+    },
+    'push.playerContacted': {
+      title: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka',
+      body: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka game da bayananka.',
+    },
+    'push.disputeUpdate': {
+      title: 'Sabon labari kan rikici',
+      body: 'Akwai sabon labari game da rikicinka.',
+    },
+    'push.subscriptionExpiring': {
+      title: 'Biyan kuɗin shiga na gab da ƙarewa',
+      body: 'Biyan kuɗin shigarka zai ƙare nan ba da jimawa ba — sabunta shi don ci gaba da samun dama.',
+    },
+  },
+};
+
 function interpolate(
   template: string,
   params: Record<string, unknown> | undefined,
@@ -328,8 +360,40 @@ function interpolate(
   );
 }
 
+/** Extracts the locale prefix from a path such as `/fr/scout?...`. */
+function localeFromUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return 'en';
+  const match = /^\/([a-zA-Z]{2})(?:\/|$)/.exec(raw.trim());
+  return match ? match[1].toLowerCase() : 'en';
+}
+
+function localizeSavedSearchMatch(
+  payload: PushPayload,
+): { title: string; body: string } {
+  const locale = localeFromUrl(payload.url);
+  const entry =
+    SAVED_SEARCH_MATCH_MESSAGES[locale] ?? DEFAULT_SAVED_SEARCH_MATCH;
+  const count =
+    typeof payload.count === 'number' && Number.isFinite(payload.count)
+      ? Math.max(0, Math.floor(payload.count))
+      : 0;
+  const search =
+    typeof payload.params?.search === 'string' && payload.params.search.trim()
+      ? payload.params.search.trim()
+      : 'saved search';
+  return {
+    title: entry.title,
+    body: interpolate(entry.body, { count, search }),
+  };
+}
+
 function localizePush(payload: PushPayload): { title: string; body: string } {
-  const entry = payload.messageKey ? PUSH_MESSAGES[payload.messageKey] : null;
+  const key = payload.messageKey;
+  const base = payload.locale?.toLowerCase().split('-')[0];
+  const entry = key
+    ? ((base ? LOCALIZED_PUSH_MESSAGES[base]?.[key] : undefined) ??
+      PUSH_MESSAGES[key])
+    : null;
   if (!entry) return { title: 'Player Scout', body: '' };
   return { title: entry.title, body: interpolate(entry.body, payload.params) };
 }
@@ -364,7 +428,13 @@ export function buildPushNotification(
   payload: PushPayload,
 ): { title: string; options: NotificationOptions } {
   const localized = localizePush(payload);
-  const tag = payload.tag || payload.type || 'push';
+  // Saved-search pushes are deduped per search so a burst of matches in one
+  // cron run collapses into a single notification (issue #1815).
+  const tag =
+    payload.tag ||
+    (payload.type === 'saved_search_match' && payload.searchId != null
+      ? `saved_search_match:${String(payload.searchId)}`
+      : payload.type || 'push');
   const url = normalizePushUrl(payload.url, self.location.origin);
   return {
     title: localized.title,
@@ -460,6 +530,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  // The payload `url` (e.g. `/<locale>/scout?savedSearch=<id>` for a
+  // saved_search_match push) is normalized to a same-origin path by
+  // handleNotificationClick, which focuses an existing tab on that
+  // pathname+search or opens/navigates to it.
   const rawUrl = event.notification.data?.url;
   event.waitUntil(
     handleNotificationClick(

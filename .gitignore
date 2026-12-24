@@ -126,3 +126,10 @@ yarn-error.log*
 .wasm-cache/
 # Integration test output reports
 integration-test-results/
+
+# Stryker mutation testing output
+.stryker-tmp/
+reports/
+
+# TypeDoc generated API reference (published by .github/workflows/docs.yml)
+docs/api/

@@ -71,6 +71,7 @@ describe('LocaleLayout', () => {
       { locale: 'en' },
       { locale: 'fr' },
       { locale: 'sw' },
+      { locale: 'ha' },
     ]);
   });
 
@@ -93,7 +94,7 @@ describe('LocaleLayout', () => {
           siteName: 'ScoutOff',
           type: 'website',
           locale: 'fr_FR',
-          alternateLocale: ['en_US', 'sw_KE'],
+          alternateLocale: ['en_US', 'sw_KE', 'ha_NG'],
         },
         twitter: {
           card: 'summary_large_image',
@@ -119,6 +120,7 @@ describe('LocaleLayout', () => {
             en: 'https://scoutoff.app/en/scout/abc123',
             fr: 'https://scoutoff.app/fr/scout/abc123',
             sw: 'https://scoutoff.app/sw/scout/abc123',
+            ha: 'https://scoutoff.app/ha/scout/abc123',
             'x-default': 'https://scoutoff.app/en/scout/abc123',
           },
         },
@@ -137,6 +139,7 @@ describe('LocaleLayout', () => {
             en: 'https://scoutoff.app/en/',
             fr: 'https://scoutoff.app/fr/',
             sw: 'https://scoutoff.app/sw/',
+            ha: 'https://scoutoff.app/ha/',
             'x-default': 'https://scoutoff.app/en/',
           },
         },
@@ -158,6 +161,7 @@ describe('LocaleLayout', () => {
             en: 'https://example.com/en/player/42',
             fr: 'https://example.com/fr/player/42',
             sw: 'https://example.com/sw/player/42',
+            ha: 'https://example.com/ha/player/42',
             'x-default': 'https://example.com/en/player/42',
           },
         },

@@ -22,7 +22,10 @@ import { matchesSavedSearch, type MatchablePlayer } from './savedSearchMatch';
 import {
   SAVED_SEARCH_ALERT_CHANNELS,
   type SavedSearchAlertChannel,
+  type SavedSearchAlertDeliveryContext,
 } from './savedSearchAlertDelivery';
+import type { PushSender } from './webPushChannel';
+import { createWebPushChannel } from './webPushChannel';
 
 const TRIGGER_EVENTS = new Set<IndexedEvent['type']>([
   'player_registered',
@@ -38,6 +41,13 @@ export interface SavedSearchAlertDeps {
   getPlayer: (playerId: string) => Promise<MatchablePlayer | null>;
   hasActiveSubscription: (wallet: string) => Promise<boolean>;
   channels?: SavedSearchAlertChannel[];
+  /**
+   * Push sender used by the web-push channel. Defaults to the real push
+   * service client; tests inject a mock.
+   */
+  pushSender?: PushSender;
+  /** Resolves the locale used to build localized push payloads. */
+  getLocale?: (wallet: string) => Promise<string | null>;
   /** Unix seconds. */
   now?: () => number;
 }
@@ -103,10 +113,20 @@ export async function runSavedSearchAlerts(
     if (nextCursor === null) break;
   }
 
-  const alertsDelivered = await deliverPending(
-    deps.channels ?? SAVED_SEARCH_ALERT_CHANNELS,
-    now(),
-  );
+  const nowSec = now();
+  const channels = deps.channels ?? SAVED_SEARCH_ALERT_CHANNELS;
+  const alertsDelivered = await deliverPending(channels, nowSec);
+
+  // Web Push runs after in-app delivery so a push failure can never roll back
+  // the in-app channel. It is skipped when the caller already supplied a
+  // custom channel list (e.g. tests exercising only the in-app channel).
+  if (!deps.channels) {
+    const pushChannel = createWebPushChannel({
+      sender: deps.pushSender,
+      getLocale: deps.getLocale,
+    });
+    await deliverPending([pushChannel], nowSec);
+  }
 
   return { eventsProcessed, alertsRecorded, alertsDelivered, cursor };
 }
@@ -161,8 +181,17 @@ async function deliverPending(
     if (digest && nowSec - store.lastDigestAt(wallet) < DIGEST_INTERVAL_SEC) {
       continue;
     }
+    const context: SavedSearchAlertDeliveryContext = {
+      digest,
+      nowSec,
+      preferences: prefs.getSavedSearchAlerts(wallet),
+    };
     for (const channel of channels) {
-      await channel.deliver(wallet, alerts, { digest });
+      try {
+        await channel.deliver(wallet, alerts, context);
+      } catch {
+        // A failing channel must not prevent other channels from delivering.
+      }
     }
     delivered += alerts.length;
   }

@@ -4,6 +4,7 @@ import { fetchApprovalCountsByWallets } from '@/lib/indexerClient';
 import { requireAdminWallet } from '@/lib/adminAuth';
 import type { Academy, AcademyMilestoneRollup } from '@/types';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * GET /api/admin/academies/rollup — academy-scoped milestone-approval
@@ -35,7 +36,7 @@ function parseRange(searchParams: URLSearchParams): {
   return { start: end - days * DAY_MS, end };
 }
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -86,3 +87,5 @@ export async function GET(req: NextRequest) {
 
   return privateJson(rollup);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/academies/rollup');

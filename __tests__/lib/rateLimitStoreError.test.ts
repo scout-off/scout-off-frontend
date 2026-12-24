@@ -15,7 +15,10 @@ import {
   BREAKER_FAILURE_THRESHOLD,
   BREAKER_OPEN_MS,
   DENY_RETRY_AFTER_SEC,
+  STORE_TIMEOUT_MS,
   checkRateLimit,
+  computeDegradedLimit,
+  getRateLimiterHealth,
   _resetRateLimitBreakerForTests,
   _resetRateLimitStoreForTests,
 } from '@/lib/rateLimit';
@@ -113,5 +116,73 @@ describe('checkRateLimit onStoreError', () => {
       await checkRateLimit('k:log', { limit: 100, windowMs: 60_000 });
     }
     expect(errorSpy).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(errorSpy.mock.calls[0][0]);
+    expect(parsed).toMatchObject({
+      level: 'error',
+      route: 'rateLimit',
+      message: 'store.increment failed',
+    });
+  });
+
+  it('trips the circuit breaker on hanging Redis timeouts so later calls fail fast without waiting', async () => {
+    jest.useFakeTimers();
+    mockEval.mockImplementation(() => new Promise(() => {}));
+
+    const opts = {
+      limit: 10,
+      windowMs: 60_000,
+      onStoreUnavailable: 'fail-closed' as const,
+    };
+
+    for (let i = 0; i < BREAKER_FAILURE_THRESHOLD; i++) {
+      const pending = checkRateLimit('k:timeout', opts);
+      await jest.advanceTimersByTimeAsync(STORE_TIMEOUT_MS);
+      await expect(pending).resolves.toEqual({
+        limited: true,
+        unavailable: true,
+        retryAfterSec: DENY_RETRY_AFTER_SEC,
+      });
+    }
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+    expect(getRateLimiterHealth()).toMatchObject({
+      status: 'degraded',
+      circuitBreakerOpen: true,
+    });
+
+    // Breaker is open: subsequent requests resolve immediately without advancing timers or calling Redis.
+    const fastFail = await checkRateLimit('k:timeout', opts);
+    expect(fastFail).toEqual({
+      limited: true,
+      unavailable: true,
+      retryAfterSec: DENY_RETRY_AFTER_SEC,
+    });
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+
+    // Non-sensitive fail-open route still succeeds immediately while breaker is open.
+    const fastOpen = await checkRateLimit('k:open-during-outage', {
+      limit: 10,
+      windowMs: 60_000,
+      onStoreUnavailable: 'fail-open',
+    });
+    expect(fastOpen).toEqual({ limited: false });
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+
+    // Degrade route enforces the stricter per-instance cap during the outage.
+    const degradeCap = computeDegradedLimit(12);
+    for (let i = 0; i < degradeCap; i++) {
+      const res = await checkRateLimit('k:degrade-outage', {
+        limit: 12,
+        windowMs: 60_000,
+        onStoreUnavailable: 'degrade',
+      });
+      expect(res.limited).toBe(false);
+    }
+    const overDegrade = await checkRateLimit('k:degrade-outage', {
+      limit: 12,
+      windowMs: 60_000,
+      onStoreUnavailable: 'degrade',
+    });
+    expect(overDegrade.limited).toBe(true);
+    expect(overDegrade.unavailable).toBeUndefined();
   });
 });

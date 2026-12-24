@@ -7,6 +7,8 @@ import {
   cleanup,
 } from '@testing-library/react';
 
+import enMessages from '@/messages/en.json';
+
 const ADMIN_ADDRESS = 'G'.padEnd(56, 'A');
 const NON_ADMIN_ADDRESS = 'G'.padEnd(56, 'B');
 const VALID_VALIDATOR_ADDRESS = 'G'.padEnd(56, 'C');
@@ -156,7 +158,28 @@ jest.mock('@/lib/api', () => ({
     mockFetchFraudFlagsStatus(...args),
 }));
 
+// The sign step shows a simulated TransactionPreview before submitting.
+jest.mock('@/lib/transactionSimulation', () => ({
+  simulateTransaction: () =>
+    Promise.resolve({
+      method: 'test_method',
+      arguments: [],
+      stateChanges: [],
+      resourceFeeStroops: 0,
+      inclusionFeeStroops: 0,
+      totalFeeStroops: 0,
+    }),
+}));
+
+// Audit capture is covered by adminAuditOutbox.test.ts; here just run the action.
+jest.mock('@/lib/adminAuditOutbox', () => ({
+  ...jest.requireActual('@/lib/adminAuditOutbox'),
+  runAuditedAdminAction: (_input: unknown, run: () => Promise<string>) => run(),
+}));
+
 jest.mock('@/lib/contractErrorMessage', () => ({
+  CONTRACT_ERROR_MESSAGES: {},
+  extractContractErrorKey: () => 'unknown',
   parseContractError: (e: unknown) =>
     e instanceof Error ? e.message : 'Unknown error',
 }));
@@ -182,6 +205,19 @@ function renderAdmin(Page: React.ComponentType = OverviewPage) {
     <AdminShell>
       <Page />
     </AdminShell>,
+  );
+}
+
+/** Confirms the dialog, reviews the transaction preview and signs it. */
+async function confirmAndSign() {
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText('test_method');
+  const review = screen.queryByRole('checkbox');
+  if (review) fireEvent.click(review);
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: enMessages.admin.transaction_preview.sign,
+    }),
   );
 }
 
@@ -254,7 +290,7 @@ describe('AdminDashboard page', () => {
     mockGetValidators.mockResolvedValue([
       { address: VALID_VALIDATOR_ADDRESS, addedAt: 0, addedBy: ADMIN_ADDRESS },
     ]);
-    mockGetPlatformFees.mockResolvedValue(42);
+    mockGetPlatformFees.mockResolvedValue(420_000_000);
     mockGetContractPaused.mockResolvedValue(false);
 
     renderAdmin();
@@ -452,7 +488,7 @@ describe('AdminDashboard page', () => {
     fireEvent.click(addButton);
 
     expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(mockBuildAddValidator).toHaveBeenCalledWith(
@@ -484,7 +520,7 @@ describe('AdminDashboard page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(mockBuildRemoveValidator).toHaveBeenCalledWith(
@@ -518,7 +554,9 @@ describe('AdminDashboard page', () => {
 
   it('withdraws platform fees and shows a success transaction status', async () => {
     mockPublicKey = ADMIN_ADDRESS;
-    mockGetPlatformFees.mockResolvedValueOnce(100).mockResolvedValueOnce(0);
+    mockGetPlatformFees
+      .mockResolvedValueOnce(1_000_000_000)
+      .mockResolvedValueOnce(0);
     mockBuildWithdrawFees.mockResolvedValue('withdraw-xdr');
     mockSignAndSubmit.mockResolvedValue({ hash: 'withdraw-hash' });
 
@@ -526,7 +564,7 @@ describe('AdminDashboard page', () => {
     await screen.findByText(/100\.00 XLM/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw Fees' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(mockBuildWithdrawFees).toHaveBeenCalledWith(ADMIN_ADDRESS);
@@ -537,9 +575,9 @@ describe('AdminDashboard page', () => {
     expect(mockGetPlatformFees).toHaveBeenCalledTimes(2);
   });
 
-  it('shows an error transaction status and toast when withdrawal fails', async () => {
+  it('shows an error transaction status and alert when withdrawal fails', async () => {
     mockPublicKey = ADMIN_ADDRESS;
-    mockGetPlatformFees.mockResolvedValue(100);
+    mockGetPlatformFees.mockResolvedValue(1_000_000_000);
     mockBuildWithdrawFees.mockResolvedValue('withdraw-xdr');
     mockSignAndSubmit.mockRejectedValue(new Error('signing failed'));
 
@@ -547,15 +585,14 @@ describe('AdminDashboard page', () => {
     await screen.findByText(/100\.00 XLM/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw Fees' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(screen.getByTestId('tx-status')).toHaveTextContent('error');
     });
-    expect(mockShow).toHaveBeenCalledWith({
-      message: 'signing failed',
-      variant: 'error',
-    });
+    expect(
+      screen.getByText(enMessages.admin.transaction_preview.submission_failed),
+    ).toBeInTheDocument();
   });
 
   it('pauses the contract', async () => {
@@ -568,7 +605,7 @@ describe('AdminDashboard page', () => {
     await screen.findByText('Active');
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause Contract' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(mockBuildPauseContract).toHaveBeenCalledWith(ADMIN_ADDRESS);
@@ -592,7 +629,7 @@ describe('AdminDashboard page', () => {
     await screen.findByText('Paused');
 
     fireEvent.click(screen.getByRole('button', { name: 'Unpause Contract' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await confirmAndSign();
 
     await waitFor(() => {
       expect(mockBuildUnpauseContract).toHaveBeenCalledWith(ADMIN_ADDRESS);

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS saved_search_alert_preferences (
   wallet TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL DEFAULT 1,
   delivery TEXT NOT NULL DEFAULT 'instant',
+  push INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
 `;
@@ -84,6 +85,23 @@ export class NotificationPreferencesStore {
   private constructor(db: Database.Database) {
     this.db = db;
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /**
+   * Idempotent schema migrations for databases created before a column was
+   * added. `CREATE TABLE IF NOT EXISTS` above only covers fresh databases.
+   */
+  private migrate(): void {
+    const columns = this.db
+      .prepare('PRAGMA table_info(saved_search_alert_preferences)')
+      .all() as Array<{ name: string }>;
+    const hasPush = columns.some((c) => c.name === 'push');
+    if (!hasPush) {
+      this.db.exec(
+        'ALTER TABLE saved_search_alert_preferences ADD COLUMN push INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   private nextVersion(): number {
@@ -203,13 +221,16 @@ export class NotificationPreferencesStore {
   getSavedSearchAlerts(wallet: string): SavedSearchAlertPreferences {
     const row = this.db
       .prepare(
-        'SELECT enabled, delivery FROM saved_search_alert_preferences WHERE wallet = ?',
+        'SELECT enabled, delivery, push FROM saved_search_alert_preferences WHERE wallet = ?',
       )
-      .get(wallet) as { enabled: number; delivery: string } | undefined;
+      .get(wallet) as
+      | { enabled: number; delivery: string; push: number }
+      | undefined;
     if (!row) return { ...DEFAULT_SAVED_SEARCH_ALERT_PREFERENCES };
     return {
       enabled: row.enabled === 1,
       delivery: row.delivery === 'daily' ? 'daily' : 'instant',
+      push: row.push === 1,
     };
   }
 
@@ -219,17 +240,19 @@ export class NotificationPreferencesStore {
   ): SavedSearchAlertPreferences {
     this.db
       .prepare(
-        `INSERT INTO saved_search_alert_preferences (wallet, enabled, delivery, updated_at)
-         VALUES (@wallet, @enabled, @delivery, @updated_at)
+        `INSERT INTO saved_search_alert_preferences (wallet, enabled, delivery, push, updated_at)
+         VALUES (@wallet, @enabled, @delivery, @push, @updated_at)
          ON CONFLICT(wallet) DO UPDATE SET
            enabled = excluded.enabled,
            delivery = excluded.delivery,
+           push = excluded.push,
            updated_at = excluded.updated_at`,
       )
       .run({
         wallet,
         enabled: preferences.enabled ? 1 : 0,
         delivery: preferences.delivery,
+        push: preferences.push ? 1 : 0,
         updated_at: Date.now(),
       });
     return this.getSavedSearchAlerts(wallet);

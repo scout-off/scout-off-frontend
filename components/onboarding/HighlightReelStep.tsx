@@ -7,11 +7,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Video, Upload, X, AlertCircle, CheckCircle } from 'lucide-react';
+import CaptionUploadField from '@/components/media/CaptionUploadField';
+import type { CaptionTrack } from '@/lib/mediaCaptions';
 
 interface HighlightReelStepProps {
   data: {
     highlightReelUrl?: string;
     highlightReelDescription?: string;
+    /** Optional WebVTT caption tracks for the highlight (issue #1811). */
+    highlightReelCaptions?: CaptionTrack[];
   };
   onUpdate: (data: Partial<HighlightReelStepProps['data']>) => void;
   onNext: () => void;
@@ -131,6 +135,20 @@ export function HighlightReelStep({ data, onUpdate, onNext, onBack }: HighlightR
               rows={3}
             />
           </div>
+
+          <CaptionUploadField
+            defaultLang="en"
+            onUploaded={(track) =>
+              onUpdate({
+                highlightReelCaptions: [
+                  ...(data.highlightReelCaptions ?? []).filter(
+                    (c) => c.lang !== track.lang,
+                  ),
+                  track,
+                ],
+              })
+            }
+          />
 
           <div className="flex justify-between">
             <Button type="button" variant="outline" onClick={onBack}>

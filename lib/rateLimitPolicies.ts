@@ -21,6 +21,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { apiError, ApiErrorCode } from './apiErrors';
 import { checkRateLimit, getClientIp } from './rateLimit';
 import { getSessionWallet } from './session';
 
@@ -72,12 +73,25 @@ export async function applyRateLimit(
   const result = await checkRateLimit(key, {
     limit: policy.limit,
     windowMs: policy.windowMs,
+    onStoreUnavailable: policy.onStoreUnavailable,
+    degradedLimit: policy.degradedLimit,
     onStoreError: policy.onStoreError,
   });
 
   if (!result.limited) return null;
 
   const retryAfter = result.retryAfterSec ?? Math.ceil(policy.windowMs / 1000);
+
+  if (result.unavailable) {
+    return apiError(
+      ApiErrorCode.RATE_LIMIT_UNAVAILABLE,
+      503,
+      'Rate limiting service is temporarily unavailable. Please try again shortly.',
+      undefined,
+      { headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
+
   return NextResponse.json(
     { error: policy.message, retryAfterSec: retryAfter },
     {

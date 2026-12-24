@@ -1,5 +1,4 @@
 /** @jest-environment node */
-import axios from 'axios';
 import {
   pinJson,
   clearPinJsonCache,
@@ -8,18 +7,19 @@ import {
   getCacheTtlMs,
 } from '@/lib/pinJson';
 
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
+const originalFetch = global.fetch;
+const mockFetch = jest.fn();
 
 const MOCK_CID_1 = 'QmPinJsonCid1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 const MOCK_CID_2 = 'QmPinJsonCid2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 
 function makePinataResponse(cid: string) {
-  return { data: { IpfsHash: cid } };
+  return Response.json({ IpfsHash: cid });
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  mockFetch.mockReset();
+  global.fetch = mockFetch as unknown as typeof fetch;
   clearPinJsonCache();
   process.env.PINATA_API_KEY = 'test-key';
   process.env.PINATA_SECRET = 'test-secret';
@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  global.fetch = originalFetch;
   clearPinJsonCache();
   delete process.env.PINATA_API_KEY;
   delete process.env.PINATA_SECRET;
@@ -35,16 +36,16 @@ afterEach(() => {
 
 describe('pinJson deduplication cache', () => {
   it('calls Pinata once for the first submission', async () => {
-    mockedAxios.post.mockResolvedValue(makePinataResponse(MOCK_CID_1));
+    mockFetch.mockResolvedValue(makePinataResponse(MOCK_CID_1));
 
     const cid = await pinJson({ wallet: 'GABC', name: 'Alice' });
 
     expect(cid).toBe(MOCK_CID_1);
-    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('returns the cached CID without a second Pinata call for identical metadata within TTL', async () => {
-    mockedAxios.post.mockResolvedValue(makePinataResponse(MOCK_CID_1));
+    mockFetch.mockResolvedValue(makePinataResponse(MOCK_CID_1));
 
     const metadata = { wallet: 'GABC', name: 'Alice' };
     const cid1 = await pinJson(metadata);
@@ -53,11 +54,11 @@ describe('pinJson deduplication cache', () => {
     expect(cid1).toBe(MOCK_CID_1);
     expect(cid2).toBe(MOCK_CID_1);
     // Pinata should only have been called ONCE despite two submissions
-    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('calls Pinata again for different metadata', async () => {
-    mockedAxios.post
+    mockFetch
       .mockResolvedValueOnce(makePinataResponse(MOCK_CID_1))
       .mockResolvedValueOnce(makePinataResponse(MOCK_CID_2));
 
@@ -66,14 +67,14 @@ describe('pinJson deduplication cache', () => {
 
     expect(cid1).toBe(MOCK_CID_1);
     expect(cid2).toBe(MOCK_CID_2);
-    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it('pins again after the TTL has expired', async () => {
     // Set a very short TTL (1 ms) so we can expire it trivially
     process.env.PINJSON_CACHE_TTL_MS = '1';
 
-    mockedAxios.post
+    mockFetch
       .mockResolvedValueOnce(makePinataResponse(MOCK_CID_1))
       .mockResolvedValueOnce(makePinataResponse(MOCK_CID_2));
 
@@ -86,25 +87,25 @@ describe('pinJson deduplication cache', () => {
     const cid2 = await pinJson(metadata);
 
     // Both should have triggered Pinata (2 calls)
-    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
     // The second call gets a fresh CID (simulating a different pin run)
     expect(cid1).toBe(MOCK_CID_1);
     expect(cid2).toBe(MOCK_CID_2);
   });
 
   it('key-order-independent: same fields in different order produce the same CID', async () => {
-    mockedAxios.post.mockResolvedValue(makePinataResponse(MOCK_CID_1));
+    mockFetch.mockResolvedValue(makePinataResponse(MOCK_CID_1));
 
     const cid1 = await pinJson({ wallet: 'GABC', level: 2 });
     const cid2 = await pinJson({ level: 2, wallet: 'GABC' }); // different key order
 
     expect(cid1).toBe(MOCK_CID_1);
     expect(cid2).toBe(MOCK_CID_1);
-    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('propagates Pinata errors without corrupting the cache', async () => {
-    mockedAxios.post
+    mockFetch
       .mockRejectedValueOnce(new Error('Pinata unavailable'))
       .mockResolvedValueOnce(makePinataResponse(MOCK_CID_1));
 
@@ -121,35 +122,30 @@ describe('pinJson deduplication cache', () => {
   });
 
   it('sends pinataContent and optional name tag to Pinata', async () => {
-    mockedAxios.post.mockResolvedValue(makePinataResponse(MOCK_CID_1));
+    mockFetch.mockResolvedValue(makePinataResponse(MOCK_CID_1));
 
     const metadata = { wallet: 'GABC' };
     await pinJson(metadata, { name: 'Alice Profile' });
 
-    expect(mockedAxios.post).toHaveBeenCalledWith(
-      'https://api.pinata.cloud/pinning/pinJSONToIPFS',
-      {
-        pinataContent: metadata,
-        pinataMetadata: { name: 'Alice Profile' },
-      },
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          pinata_api_key: 'test-key',
-          pinata_secret_api_key: 'test-secret',
-        }),
-      }),
-    );
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe('https://api.pinata.cloud/pinning/pinJSONToIPFS');
+    expect(JSON.parse(init.body)).toEqual({
+      pinataContent: metadata,
+      pinataOptions: { cidVersion: 1 },
+      pinataMetadata: { name: 'Alice Profile' },
+    });
+    expect(init.headers).toMatchObject({
+      pinata_api_key: 'test-key',
+      pinata_secret_api_key: 'test-secret',
+    });
   });
 
   it('omits pinataMetadata when no name option is provided', async () => {
-    mockedAxios.post.mockResolvedValue(makePinataResponse(MOCK_CID_1));
+    mockFetch.mockResolvedValue(makePinataResponse(MOCK_CID_1));
 
     await pinJson({ wallet: 'GABC' });
 
-    const callArg = mockedAxios.post.mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const callArg = JSON.parse(mockFetch.mock.calls[0][1].body);
     expect(callArg).not.toHaveProperty('pinataMetadata');
   });
 });

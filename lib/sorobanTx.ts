@@ -26,6 +26,11 @@
  *   4. Re-exports `TransactionFailedError` and `TransactionTimeoutError` so
  *      call-sites that import from here don't need a separate import from
  *      lib/stellar.
+ *   5. Exports shared stuck-transaction detection (`isStuckSubmission`,
+ *      `detectStuckTransaction`) and fee-bump helpers
+ *      (`buildFeeBumpTransaction`, `computeFeeBumpInclusionFee`) so a
+ *      transaction stuck under surge pricing can be re-submitted as a
+ *      fee-bump without risking double application (#1820).
  *
  * Usage (replacing the scattered pattern in hooks/useTrialOffer.ts etc.):
  *
@@ -36,6 +41,11 @@
  *   setTxHash(hash);
  */
 
+import {
+  FeeBumpTransaction,
+  Transaction,
+  TransactionBuilder,
+} from '@stellar/stellar-sdk';
 import { TransactionFailedError, TransactionTimeoutError } from '@/lib/stellar';
 import { extractContractErrorKey } from '@/lib/contractErrorMessage';
 
@@ -101,6 +111,132 @@ export function extractTxHash(result: unknown): string | null {
   return null;
 }
 
+// ── Stuck-transaction detection (shared with onboarding background sync) ─────
+
+/**
+ * Default number of ledgers a submission may stay pending before it is
+ * considered "stuck" (queued under surge pricing) rather than merely slow.
+ * Stellar closes a ledger roughly every 5 seconds, so 10 ledgers ≈ 50s.
+ */
+export const DEFAULT_STUCK_LEDGER_THRESHOLD = 10;
+
+/**
+ * The `TRY_AGAIN_LATER` submission status returned by Soroban RPC when the
+ * network queue is saturated (typically surge pricing).
+ */
+export const TRY_AGAIN_LATER_STATUS = 'TRY_AGAIN_LATER';
+
+/**
+ * Minimal shape of a Soroban RPC `sendTransaction` response, duck-typed so
+ * this module does not depend on the SDK's RPC namespace.
+ */
+interface SubmissionStatusLike {
+  status?: unknown;
+  errorResultXdr?: unknown;
+}
+
+function getSubmissionStatus(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null && 'status' in value) {
+    const status = (value as SubmissionStatusLike).status;
+    if (typeof status === 'string') return status;
+  }
+  return null;
+}
+
+/**
+ * Returns `true` when a submission response (or raw status string) indicates
+ * the transaction was accepted into the queue but not yet included —
+ * i.e. `TRY_AGAIN_LATER`.
+ *
+ * Shared by the Soroban tx flow and the onboarding background sync (#1770) so
+ * both classify queued submissions identically.
+ */
+export function isTryAgainLater(response: unknown): boolean {
+  return getSubmissionStatus(response) === TRY_AGAIN_LATER_STATUS;
+}
+
+export interface StuckDetectionInput {
+  /** Raw submission response (or status string) from `sendTransaction`. */
+  submission?: unknown;
+  /**
+   * Number of ledgers elapsed since submission without a result. When this
+   * reaches `ledgerThreshold` the transaction is considered stuck.
+   */
+  ledgersElapsed?: number;
+  /** Ledger threshold; defaults to `DEFAULT_STUCK_LEDGER_THRESHOLD`. */
+  ledgerThreshold?: number;
+  /** Optional error thrown while polling — inspected for TRY_AGAIN_LATER. */
+  error?: unknown;
+}
+
+/**
+ * Shared stuck-transaction detector (#1820 / #1770).
+ *
+ * A transaction is "stuck" when either:
+ *   1. Submission returned `TRY_AGAIN_LATER` (queued under surge pricing), or
+ *   2. Polling exceeded `ledgerThreshold` ledgers without a result.
+ *
+ * Returns `true` for stuck, `false` otherwise. Never throws.
+ */
+export function isStuckSubmission(input: StuckDetectionInput): boolean {
+  if (isTryAgainLater(input.submission)) return true;
+
+  if (input.error !== undefined) {
+    const message =
+      input.error instanceof Error
+        ? input.error.message
+        : String(input.error ?? '');
+    if (message.includes(TRY_AGAIN_LATER_STATUS)) return true;
+  }
+
+  const threshold = input.ledgerThreshold ?? DEFAULT_STUCK_LEDGER_THRESHOLD;
+  if (
+    typeof input.ledgersElapsed === 'number' &&
+    Number.isFinite(input.ledgersElapsed) &&
+    input.ledgersElapsed >= threshold
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Convenience wrapper returning a discriminated result describing *why* a
+ * submission is stuck, or `null` when it is not stuck.
+ */
+export type StuckReason = 'try_again_later' | 'ledger_timeout';
+
+export function detectStuckTransaction(
+  input: StuckDetectionInput,
+): { stuck: true; reason: StuckReason } | { stuck: false; reason: null } {
+  if (isTryAgainLater(input.submission)) {
+    return { stuck: true, reason: 'try_again_later' };
+  }
+
+  if (input.error !== undefined) {
+    const message =
+      input.error instanceof Error
+        ? input.error.message
+        : String(input.error ?? '');
+    if (message.includes(TRY_AGAIN_LATER_STATUS)) {
+      return { stuck: true, reason: 'try_again_later' };
+    }
+  }
+
+  const threshold = input.ledgerThreshold ?? DEFAULT_STUCK_LEDGER_THRESHOLD;
+  if (
+    typeof input.ledgersElapsed === 'number' &&
+    Number.isFinite(input.ledgersElapsed) &&
+    input.ledgersElapsed >= threshold
+  ) {
+    return { stuck: true, reason: 'ledger_timeout' };
+  }
+
+  return { stuck: false, reason: null };
+}
+
 // ── Error classification ──────────────────────────────────────────────────────
 
 /**
@@ -120,6 +256,18 @@ export interface SorobanTxError {
   /** Whether the error is a polling timeout (tx may still confirm later). */
   timeout: boolean;
   /**
+   * Whether the transaction is stuck in the queue (TRY_AGAIN_LATER or no
+   * inclusion within the ledger threshold) and can be sped up with a
+   * fee-bump (#1820).
+   */
+  stuck: boolean;
+  /**
+   * The signed inner transaction XDR, retained when `stuck` is true so the
+   * caller can wrap it in a `FeeBumpTransaction` without re-signing the inner
+   * transaction.
+   */
+  innerXdr: string | null;
+  /**
    * The transaction hash, present when the tx reached the chain but failed or
    * timed out — useful for linking to a block explorer.
    */
@@ -132,6 +280,7 @@ export interface SorobanTxError {
  * Handles:
  *   - `TransactionFailedError` (on-chain FAILED status)
  *   - `TransactionTimeoutError` (polling timed out)
+ *   - Stuck submissions (TRY_AGAIN_LATER / ledger threshold exceeded)
  *   - Contract error strings (extractContractErrorKey)
  *   - Generic Error / unknown values
  */
@@ -143,17 +292,22 @@ export function classifySorobanError(err: unknown): SorobanTxError {
       i18nKey: null,
       onChainFailure: true,
       timeout: false,
+      stuck: false,
+      innerXdr: null,
       hash,
     };
   }
 
   if (err instanceof TransactionTimeoutError) {
     const hash = extractTxHash(err) ?? null;
+    const stuck = isStuckSubmission({ error: err });
     return {
       message: err.message,
       i18nKey: null,
       onChainFailure: false,
       timeout: true,
+      stuck,
+      innerXdr: null,
       hash,
     };
   }
@@ -161,14 +315,111 @@ export function classifySorobanError(err: unknown): SorobanTxError {
   const rawMessage =
     err instanceof Error ? err.message : String(err ?? 'Transaction failed');
   const i18nKey = extractContractErrorKey(rawMessage);
+  const stuck = isStuckSubmission({ error: err });
 
   return {
     message: rawMessage,
     i18nKey,
     onChainFailure: false,
     timeout: false,
+    stuck,
+    innerXdr: null,
     hash: null,
   };
+}
+
+// ── Fee-bump helpers (#1820) ──────────────────────────────────────────────────
+
+/**
+ * Computes the inclusion fee (in stroops) to use for a fee-bump transaction.
+ *
+ * Only the *inclusion* fee is bumped — Soroban resource fees are part of the
+ * inner transaction's footprint and are not affected by the fee-bump's outer
+ * fee. The returned value is the total outer fee (inner inclusion fee +
+ * bump), capped by `maxFeeStroops` when provided.
+ *
+ * @param innerInclusionFeeStroops  The inner transaction's inclusion fee.
+ * @param targetInclusionFeeStroops The desired inclusion fee (e.g. p90 estimate).
+ * @param maxFeeStroops             Optional cap (e.g. MAX_INCLUSION_FEE_STROOPS).
+ */
+export function computeFeeBumpInclusionFee(
+  innerInclusionFeeStroops: number,
+  targetInclusionFeeStroops: number,
+  maxFeeStroops?: number,
+): number {
+  const inner = Math.max(0, Math.floor(innerInclusionFeeStroops));
+  const target = Math.max(inner, Math.floor(targetInclusionFeeStroops));
+  const capped =
+    typeof maxFeeStroops === 'number' && Number.isFinite(maxFeeStroops)
+      ? Math.min(target, Math.max(inner, Math.floor(maxFeeStroops)))
+      : target;
+  return capped;
+}
+
+/**
+ * Wraps a signed inner transaction XDR in a `FeeBumpTransaction` whose fee
+ * source is `feeSource` and whose outer fee is `inclusionFee` stroops.
+ *
+ * The inner transaction (and therefore its hash) is unchanged, so the
+ * original transaction can never be applied twice: the network will only
+ * include one of the two envelopes, and both refer to the same inner hash.
+ *
+ * Only the inclusion fee is bumped — Soroban resource fees live inside the
+ * inner transaction and are untouched.
+ *
+ * @param innerXdr     Base64 XDR of the signed inner transaction.
+ * @param feeSource    Account ID that pays the bumped fee (the user's account).
+ * @param inclusionFee Total outer fee in stroops (must be >= inner fee).
+ * @returns The unsigned `FeeBumpTransaction`, ready to be signed by the wallet.
+ */
+export function buildFeeBumpTransaction(
+  innerXdr: string,
+  feeSource: string,
+  inclusionFee: number,
+): FeeBumpTransaction {
+  if (!innerXdr || typeof innerXdr !== 'string') {
+    throw new Error('buildFeeBumpTransaction: innerXdr is required');
+  }
+  if (!feeSource || typeof feeSource !== 'string') {
+    throw new Error('buildFeeBumpTransaction: feeSource is required');
+  }
+  if (!Number.isFinite(inclusionFee) || inclusionFee <= 0) {
+    throw new Error('buildFeeBumpTransaction: inclusionFee must be positive');
+  }
+
+  const inner = TransactionBuilder.fromXDR(innerXdr, '') as
+    | Transaction
+    | FeeBumpTransaction;
+
+  if (inner instanceof FeeBumpTransaction) {
+    throw new Error(
+      'buildFeeBumpTransaction: inner transaction is already a fee-bump',
+    );
+  }
+
+  const innerFee = Number(inner.fee);
+  if (inclusionFee < innerFee) {
+    throw new Error(
+      `buildFeeBumpTransaction: inclusionFee (${inclusionFee}) must be >= inner fee (${innerFee})`,
+    );
+  }
+
+  return TransactionBuilder.buildFeeBumpTransaction(
+    feeSource,
+    String(inclusionFee),
+    inner,
+    inner.networkPassphrase ?? '',
+  );
+}
+
+/**
+ * Returns the inner transaction hash for a fee-bump envelope. Because the
+ * fee-bump wraps the original inner transaction, the inner hash is identical
+ * to the original submission's hash — this is the guarantee that prevents
+ * double application.
+ */
+export function getInnerTxHash(feeBump: FeeBumpTransaction): string {
+  return feeBump.innerTransaction.hash().toString('hex');
 }
 
 // ── runSorobanTx ──────────────────────────────────────────────────────────────
@@ -183,6 +434,19 @@ export interface RunSorobanTxOptions {
    * logging to Sentry) without duplicating the catch block.
    */
   onError?: (err: SorobanTxError) => void;
+  /**
+   * The signed inner transaction XDR. When the submission is detected as
+   * stuck, this is retained on the classified error (`innerXdr`) so the
+   * caller can offer a fee-bump resubmission (#1820).
+   */
+  innerXdr?: string;
+  /**
+   * Number of ledgers elapsed since submission without a result. Used by the
+   * shared stuck detector.
+   */
+  ledgersElapsed?: number;
+  /** Ledger threshold for stuck detection; defaults to 10. */
+  ledgerThreshold?: number;
 }
 
 /**
@@ -219,6 +483,23 @@ export async function runSorobanTx(
 ): Promise<SorobanTxResult> {
   try {
     const raw = await fn();
+
+    // A submission response of TRY_AGAIN_LATER means the tx is queued, not
+    // failed — surface it as a stuck error so the caller can offer a fee-bump.
+    if (isTryAgainLater(raw)) {
+      const err: SorobanTxError = {
+        message: 'Transaction is queued (TRY_AGAIN_LATER)',
+        i18nKey: null,
+        onChainFailure: false,
+        timeout: false,
+        stuck: true,
+        innerXdr: opts.innerXdr ?? null,
+        hash: extractTxHash(raw),
+      };
+      opts.onError?.(err);
+      return { success: false, hash: err.hash, error: err.message };
+    }
+
     const hash = extractTxHash(raw);
     if (!hash) {
       // fn resolved but no hash could be extracted — treat as a failure so
@@ -228,6 +509,8 @@ export async function runSorobanTx(
         i18nKey: null,
         onChainFailure: false,
         timeout: false,
+        stuck: false,
+        innerXdr: null,
         hash: null,
       };
       opts.onError?.(err);
@@ -236,11 +519,23 @@ export async function runSorobanTx(
     return { success: true, hash, error: null };
   } catch (err) {
     const classified = classifySorobanError(err);
-    opts.onError?.(classified);
+    const stuck =
+      classified.stuck ||
+      isStuckSubmission({
+        error: err,
+        ledgersElapsed: opts.ledgersElapsed,
+        ledgerThreshold: opts.ledgerThreshold,
+      });
+    const enriched: SorobanTxError = {
+      ...classified,
+      stuck,
+      innerXdr: stuck ? (opts.innerXdr ?? classified.innerXdr) : classified.innerXdr,
+    };
+    opts.onError?.(enriched);
     return {
       success: false,
-      hash: classified.hash,
-      error: classified.message,
+      hash: enriched.hash,
+      error: enriched.message,
     };
   }
 }

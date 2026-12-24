@@ -131,6 +131,52 @@ export async function estimateClassicFee(
   return String(fee);
 }
 
+/** Stroops per XLM (1 XLM = 10^7 stroops). */
+const STROOPS_PER_XLM = 10_000_000;
+
+export interface FeeBumpDelta {
+  /** Target inclusion fee per operation (p90), clamped to the ceiling. */
+  targetFee: number;
+  /** Additional inclusion fee per operation over the original, in stroops. */
+  deltaStroops: number;
+  /** Additional total fee the user would pay, in stroops. */
+  totalDeltaStroops: number;
+  /** Additional total fee the user would pay, in XLM. */
+  deltaXlm: number;
+  /** True when the target fee exceeds 10× the base fee (surge conditions). */
+  surge: boolean;
+}
+
+/**
+ * Computes the extra inclusion fee a fee-bump would cost over the original
+ * transaction, using the p90 estimate for the given network kind.
+ *
+ * Only the inclusion fee is bumped: Soroban resource fees are part of the
+ * inner transaction and are not affected by the fee-bump wrapper.
+ *
+ * @param kind         - `'classic'` or `'soroban'`.
+ * @param originalFee  - Inclusion fee per operation of the original tx, in stroops.
+ * @param operations   - Number of operations in the inner transaction.
+ */
+export async function estimateFeeBumpDelta(
+  kind: 'classic' | 'soroban',
+  originalFee: number,
+  operations: number,
+): Promise<FeeBumpDelta> {
+  const { fee: targetFee, surge } = await estimateInclusionFee(kind, 'p90');
+  const ops = Number.isFinite(operations) && operations > 0 ? Math.ceil(operations) : 1;
+  const original = Number.isFinite(originalFee) && originalFee > 0 ? originalFee : BASE_FEE;
+  const deltaStroops = Math.max(0, targetFee - original);
+  const totalDeltaStroops = deltaStroops * ops;
+  return {
+    targetFee,
+    deltaStroops,
+    totalDeltaStroops,
+    deltaXlm: totalDeltaStroops / STROOPS_PER_XLM,
+    surge,
+  };
+}
+
 /** Clears the fee cache. Exposed for tests. */
 export function clearFeeCache(): void {
   cache.clear();

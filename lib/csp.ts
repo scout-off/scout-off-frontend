@@ -33,6 +33,7 @@ interface CspEnv {
   NEXT_PUBLIC_IPFS_GATEWAY: string | undefined;
   SENTRY_DSN: string | undefined;
   NEXT_PUBLIC_SENTRY_DSN: string | undefined;
+  CSP_STYLE_SRC_REPORT_ONLY: string | undefined;
   NODE_ENV: string | undefined;
 }
 
@@ -45,6 +46,7 @@ function readEnv(): CspEnv {
     NEXT_PUBLIC_IPFS_GATEWAY: process.env.NEXT_PUBLIC_IPFS_GATEWAY,
     SENTRY_DSN: process.env.SENTRY_DSN,
     NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    CSP_STYLE_SRC_REPORT_ONLY: process.env.CSP_STYLE_SRC_REPORT_ONLY,
     NODE_ENV: process.env.NODE_ENV,
   };
 }
@@ -79,6 +81,29 @@ export function resolveSentryOrigin(env: Partial<CspEnv>): string | null {
   );
 }
 
+const REPORTING = ['report-uri /api/csp-report', 'report-to csp-endpoint'];
+
+/**
+ * Strict style-src (issue #1817). It blocks `style="…"` attributes in server
+ * HTML and `<style>` tags without the nonce. Styles set from JavaScript
+ * (`el.style`, which is what React uses in the browser) are not affected. See
+ * docs/csp-nonce-plan.md before adding inline styles.
+ */
+const strictStyleSrc = (nonce: string) => `style-src 'self' 'nonce-${nonce}'`;
+
+const isStyleReportOnly = (env: CspEnv) =>
+  env.NODE_ENV !== 'development' && env.CSP_STYLE_SRC_REPORT_ONLY === 'true';
+
+/**
+ * Value for the Content-Security-Policy-Report-Only header, or null when there
+ * is nothing to trial. Set CSP_STYLE_SRC_REPORT_ONLY=true to have browsers
+ * report strict style-src violations without blocking anything.
+ */
+export function buildReportOnlyCsp(opts: CspOptions): string | null {
+  if (!isStyleReportOnly({ ...readEnv(), ...opts.env })) return null;
+  return [strictStyleSrc(opts.nonce), ...REPORTING].join('; ');
+}
+
 /**
  * Routes that host the client-side highlight video transcoder (issue #1822).
  * Only these routes get the extra worker/wasm allowances; every other route
@@ -98,7 +123,9 @@ export function isTranscoderRoute(pathname: string | undefined): boolean {
 /**
  * Builds the CSP header value for a single request.
  *
- * Production: strict-dynamic + nonce, no unsafe-inline/unsafe-eval in script-src.
+ * Production: strict-dynamic + nonce, no unsafe-inline/unsafe-eval in
+ * script-src, and no unsafe-inline in style-src (unless it is being trialled,
+ * see buildReportOnlyCsp).
  * Development: adds unsafe-inline + unsafe-eval so Next.js dev overlay works.
  *
  * On upload routes only, `'wasm-unsafe-eval'` is added to script-src so the
@@ -171,12 +198,18 @@ export function buildCsp(opts: CspOptions): string {
     ? "worker-src 'self' blob:"
     : "worker-src 'self'";
 
+  // A nonce would make browsers ignore 'unsafe-inline', so never send both.
+  const styleSrc =
+    isDev || isStyleReportOnly(env)
+      ? "style-src 'self' 'unsafe-inline'"
+      : strictStyleSrc(nonce);
+
   const directives: string[] = [
     "default-src 'self'",
     scriptSrc,
     `img-src 'self' data: ${ipfsSrcs} https://scoutoff.app`,
     `connect-src ${connectSrcs}`,
-    "style-src 'self' 'unsafe-inline'",
+    styleSrc,
     "font-src 'self' data:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -184,10 +217,9 @@ export function buildCsp(opts: CspOptions): string {
     "frame-ancestors 'none'",
     // Turnstile renders an iframe from challenges.cloudflare.com
     'frame-src https://challenges.cloudflare.com',
-    // PWA service worker + (on upload routes) the video transcoder worker
-    workerSrc,
-    'report-uri /api/csp-report',
-    'report-to csp-endpoint',
+    // PWA service worker
+    "worker-src 'self'",
+    ...REPORTING,
   ];
 
   return directives.join('; ');

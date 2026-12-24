@@ -1,7 +1,15 @@
+import { AsyncResource } from 'async_hooks';
 import * as crypto from 'crypto';
 import * as http from 'http';
 import { IndexerMetrics } from './metrics/IndexerMetrics';
-import { getLastLedgerInfo, getLedgerLag, getRole } from './ledgerTracker';
+import {
+  getLastLedgerInfo,
+  getLedgerGaps,
+  getLedgerGapSize,
+  getLedgerLag,
+  getRole,
+  type LedgerGap,
+} from './ledgerTracker';
 import {
   startEventPolling,
   isEventType,
@@ -14,11 +22,17 @@ import {
   MAX_LIMIT,
   MAX_PLAYERS_LIMIT,
   decodePlayerCursor,
+  type AnalyticsBucket,
+  decodeRankedSearchCursor,
   type PlayerQueryFilter,
   type PlayerRecord,
   type EventRecord,
   type QueryFilter,
   type WalletApprovalWindow,
+  type AnalyticsBucket,
+  type AnalyticsTimeseriesPoint,
+  type AnalyticsTotals,
+  type ReindexJobRecord,
 } from './db/eventStore';
 import { closeStore, createPgPoolFromEnv, getStore, initStore } from './db';
 import { LeaderElector } from './leaderElection';
@@ -30,6 +44,9 @@ import {
   withTraceContext,
   makeChildTraceparent,
   TRACEPARENT_HEADER,
+  REQUEST_ID_HEADER,
+  loggableRoute,
+  resolveRequestId,
 } from './logger';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3001;
@@ -54,14 +71,22 @@ export interface HealthInput {
   pollerRunning: boolean;
   pollerHealthy: boolean; // false after repeated consecutive RPC failures
   ledgerLag: number;
+  /** Number of unresolved retention-window gaps (issue #1827). */
+  openGapCount?: number;
+  /** Total ledgers spanned by unresolved retention-window gaps (issue #1827). */
+  openGapSize?: number;
 }
 
 /**
- * Health state machine (issue #1334): starting → ok → degraded → unhealthy.
- * `unhealthy` means the poller isn't running, keeps failing, or hasn't
- * ingested anything by the end of the startup grace period.
+ * Health state machine (issue #1334, #1827): starting → ok → degraded → unhealthy.
+ * `unhealthy` means the poller isn't running, keeps failing, hasn't ingested
+ * anything by the end of the startup grace period, or has an unrecovered
+ * retention-window gap.
  */
 export function computeHealthStatus(input: HealthInput): HealthStatus {
+  if ((input.openGapCount ?? 0) > 0 || (input.openGapSize ?? 0) > 0) {
+    return 'unhealthy';
+  }
   if (!input.pollerRunning || !input.pollerHealthy) return 'unhealthy';
   if (input.lastIngestedAt === 0) {
     return input.now - input.startedAt < STARTUP_GRACE_MS
@@ -75,6 +100,26 @@ export function computeHealthStatus(input: HealthInput): HealthStatus {
     return 'degraded';
   }
   return 'ok';
+}
+
+/** Returns a human-readable diagnostic reason when health is unhealthy (or null). */
+export function computeHealthReason(input: HealthInput): string | null {
+  const openGapCount = input.openGapCount ?? 0;
+  const openGapSize = input.openGapSize ?? 0;
+  if (openGapCount > 0 || openGapSize > 0) {
+    return `Indexer has ${openGapCount || 1} unrecovered retention-window gap(s) spanning ${openGapSize} ledger(s); backfill via ARCHIVE_RPC_URL required`;
+  }
+  if (!input.pollerRunning) return 'Event poller is not running';
+  if (!input.pollerHealthy) {
+    return 'Event poller exceeded consecutive RPC failure threshold';
+  }
+  if (
+    input.lastIngestedAt === 0 &&
+    input.now - input.startedAt >= STARTUP_GRACE_MS
+  ) {
+    return 'Indexer failed to ingest any events within startup grace period';
+  }
+  return null;
 }
 
 let poller: EventPollerHandle | null = null;
@@ -123,26 +168,79 @@ export function isMetricsAuthorised(req: http.IncomingMessage): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+async function collectRecordedGaps(): Promise<LedgerGap[]> {
+  const byKey = new Map<string, LedgerGap>();
+  const rank: Record<LedgerGap['status'], number> = {
+    open: 1,
+    backfilling: 2,
+    closed: 3,
+  };
+  const merge = (list: LedgerGap[]) => {
+    for (const g of list) {
+      const key = `${g.gap_start}:${g.gap_end}`;
+      const existing = byKey.get(key);
+      if (!existing || rank[g.status] >= rank[existing.status]) {
+        byKey.set(key, {
+          gap_start: g.gap_start,
+          gap_end: g.gap_end,
+          status: g.status,
+          ...(g.detectedAt !== undefined ? { detectedAt: g.detectedAt } : {}),
+          ...(g.resolvedAt !== undefined ? { resolvedAt: g.resolvedAt } : {}),
+        });
+      }
+    }
+  };
+
+  try {
+    const persisted = await getStore().getGaps?.();
+    if (persisted) merge(persisted);
+  } catch {
+    // Store may not be initialized in unit tests calling /health directly.
+  }
+  merge(getLedgerGaps());
+
+  return Array.from(byKey.values()).sort(
+    (a, b) => a.gap_start - b.gap_start || a.gap_end - b.gap_end,
+  );
+}
+
 async function handleHealth(res: http.ServerResponse): Promise<void> {
   const role = getRole();
   const now = Date.now();
+  const gaps = await collectRecordedGaps();
+  const openGaps = gaps.filter((g) => g.status !== 'closed');
+  const ledgerGapSize = getLedgerGapSize(gaps);
+  const historyIncomplete = openGaps.length > 0;
 
   if (role === 'follower') {
     // Followers don't poll; report the leader's progress from the shared
     // checkpoint instead of this process's (idle) ledgerTracker.
     const checkpoint = await getStore().getCheckpoint();
     const checkpointAgeMs = checkpoint ? now - checkpoint.updatedAt : null;
-    return sendJson(res, 200, {
-      status:
-        checkpointAgeMs !== null && checkpointAgeMs <= STALE_AFTER_MS
-          ? 'ok'
-          : 'degraded',
+    const status: HealthStatus = historyIncomplete
+      ? 'unhealthy'
+      : checkpointAgeMs !== null && checkpointAgeMs <= STALE_AFTER_MS
+        ? 'ok'
+        : 'degraded';
+    const reason = historyIncomplete
+      ? `Indexer has ${openGaps.length} unrecovered retention-window gap(s) spanning ${ledgerGapSize} ledger(s); backfill via ARCHIVE_RPC_URL required`
+      : null;
+    return sendJson(res, status === 'unhealthy' ? 503 : 200, {
+      status,
+      ...(reason ? { reason } : {}),
       role,
       lastLedger: checkpoint?.lastLedger ?? 0,
       leaderLag: checkpoint
         ? Math.max(0, checkpoint.networkLedger - checkpoint.lastLedger)
         : null,
       leaderCheckpointAgeMs: checkpointAgeMs,
+      gaps: gaps.map(({ gap_start, gap_end, status: gapStatus }) => ({
+        gap_start,
+        gap_end,
+        status: gapStatus,
+      })),
+      ledgerGapSize,
+      historyIncomplete,
       uptime: Math.floor((now - startTime) / 1000),
     });
   }
@@ -150,30 +248,42 @@ async function handleHealth(res: http.ServerResponse): Promise<void> {
   const { lastLedger, timestamp } = getLastLedgerInfo();
   const pollerRunning = isPollerRunning();
   const ledgerLag = getLedgerLag();
-  const status = computeHealthStatus({
+  const healthInput: HealthInput = {
     now,
     startedAt: startTime,
     lastIngestedAt: timestamp,
     pollerRunning,
     pollerHealthy: IndexerMetrics.getInstance().snapshot().isHealthy,
     ledgerLag,
-  });
+    openGapCount: openGaps.length,
+    openGapSize: ledgerGapSize,
+  };
+  const status = computeHealthStatus(healthInput);
+  const reason = computeHealthReason(healthInput);
   sendJson(res, status === 'unhealthy' ? 503 : 200, {
     status,
+    ...(reason ? { reason } : {}),
     role,
     lastLedger,
     lastUpdated: timestamp > 0 ? timestamp : null,
     ledgerLag,
     pollerRunning,
     lastError: pollerStartError ?? getLastPollError(),
+    gaps: gaps.map(({ gap_start, gap_end, status: gapStatus }) => ({
+      gap_start,
+      gap_end,
+      status: gapStatus,
+    })),
+    ledgerGapSize,
+    historyIncomplete,
     uptime: Math.floor((now - startTime) / 1000),
   });
 }
 
-function handleMetrics(
+async function handleMetrics(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-): void {
+): Promise<void> {
   if (!isMetricsAuthorised(req)) {
     res.writeHead(401, {
       'WWW-Authenticate': 'Bearer realm="indexer-metrics"',
@@ -183,16 +293,28 @@ function handleMetrics(
     return;
   }
 
+  const snap = IndexerMetrics.getInstance().snapshot();
+  const gaps = await collectRecordedGaps();
+  const gapSize = getLedgerGapSize(gaps);
+
   // Content negotiation: Accept: application/json → JSON snapshot.
   const accept = req.headers['accept'] ?? '';
   if (accept.includes('application/json')) {
-    const snap = IndexerMetrics.getInstance().snapshot();
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(snap));
+    res.end(
+      JSON.stringify({
+        ...snap,
+        ledgerGapSize: gapSize,
+        gaps: gaps.map(({ gap_start, gap_end, status }) => ({
+          gap_start,
+          gap_end,
+          status,
+        })),
+      }),
+    );
     return;
   }
 
-  const snap = IndexerMetrics.getInstance().snapshot();
   const lag = getLedgerLag();
 
   const lines: string[] = [
@@ -223,15 +345,26 @@ function handleMetrics(
     '# HELP scoutoff_indexer_ledger_lag Difference between network ledger and last indexed ledger',
     '# TYPE scoutoff_indexer_ledger_lag gauge',
     `scoutoff_indexer_ledger_lag ${lag}`,
+    '# HELP indexer_ledger_gap_size Total ledgers spanned by unresolved retention-window gaps',
+    '# TYPE indexer_ledger_gap_size gauge',
+    `indexer_ledger_gap_size ${gapSize}`,
     '# HELP scoutoff_indexer_healthy 1 if indexer is healthy, 0 otherwise',
     '# TYPE scoutoff_indexer_healthy gauge',
-    `scoutoff_indexer_healthy ${snap.isHealthy ? 1 : 0}`,
+    `scoutoff_indexer_healthy ${snap.isHealthy && gapSize === 0 ? 1 : 0}`,
     '# HELP scoutoff_indexer_poller_running 1 if the event poller is running, 0 otherwise',
     '# TYPE scoutoff_indexer_poller_running gauge',
     `scoutoff_indexer_poller_running ${isPollerRunning() ? 1 : 0}`,
     '# HELP scoutoff_indexer_is_leader 1 if this replica holds the polling leader lock, 0 otherwise',
     '# TYPE scoutoff_indexer_is_leader gauge',
     `scoutoff_indexer_is_leader ${getRole() === 'leader' ? 1 : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_state Latest reindex job state (0=none, 1=running, 2=completed, 3=failed, 4=paused)',
+    '# TYPE scoutoff_indexer_reindex_job_state gauge',
+    `scoutoff_indexer_reindex_job_state ${reindexJob ? reindexStateValue(reindexJob.state) : 0}`,
+    '# HELP scoutoff_indexer_reindex_job_progress_percent Progress of the latest reindex job as a percentage',
+    '# TYPE scoutoff_indexer_reindex_job_progress_percent gauge',
+    `scoutoff_indexer_reindex_job_progress_percent ${
+      toHealthReindexJob(reindexJob)?.progressPercent ?? 0
+    }`,
   ];
 
   res.writeHead(200, {
@@ -522,7 +655,10 @@ function parsePlayersQuery(searchParams: URLSearchParams):
 
   const cursor = searchParams.get('cursor');
   if (cursor !== null) {
-    if (decodePlayerCursor(cursor) === null) {
+    const validCursor = filter.q
+      ? decodeRankedSearchCursor(cursor) !== null
+      : decodePlayerCursor(cursor) !== null;
+    if (!validCursor) {
       return { ok: false, error: 'cursor is not a valid pagination cursor' };
     }
     filter.cursor = cursor;
@@ -706,6 +842,164 @@ async function handleApprovalCountsQuery(
   }
 }
 
+const ANALYTICS_CACHE_TTL_MS = 60_000;
+const ANALYTICS_CACHE_MAX_ENTRIES = 256;
+const VALID_ANALYTICS_BUCKETS = new Set<AnalyticsBucket>([
+  'day',
+  'week',
+  'month',
+]);
+
+interface AnalyticsCacheEntry {
+  computedAt: number;
+  payload: unknown;
+}
+
+const analyticsCache = new Map<string, AnalyticsCacheEntry>();
+
+/** Test-only helper to clear the 60s analytics response cache between tests. */
+export function _resetAnalyticsCacheForTests(): void {
+  analyticsCache.clear();
+}
+
+function readAnalyticsCache<T>(key: string): T | null {
+  const entry = analyticsCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.computedAt >= ANALYTICS_CACHE_TTL_MS) {
+    analyticsCache.delete(key);
+    return null;
+  }
+  return entry.payload as T;
+}
+
+function writeAnalyticsCache(key: string, payload: unknown): void {
+  if (analyticsCache.size >= ANALYTICS_CACHE_MAX_ENTRIES) {
+    const oldest = analyticsCache.keys().next().value;
+    if (oldest !== undefined) analyticsCache.delete(oldest);
+  }
+  analyticsCache.set(key, { computedAt: Date.now(), payload });
+}
+
+function sendCachedAnalyticsJson(
+  res: http.ServerResponse,
+  payload: unknown,
+): void {
+  res.writeHead(200, {
+    'Content-Type': 'application/json',
+    'Cache-Control': `public, max-age=${Math.floor(ANALYTICS_CACHE_TTL_MS / 1000)}`,
+  });
+  res.end(JSON.stringify(payload));
+}
+
+/**
+ * GET /analytics/timeseries?type=<eventType[,eventType2]>&bucket=day|week|month[&from=][&to=][&scout=][&distinct=first_seen]
+ *
+ * Server-side UTC time-bucketed aggregate endpoint (issue #1821).
+ */
+async function handleAnalyticsTimeseries(
+  url: URL,
+  res: http.ServerResponse,
+): Promise<void> {
+  const rawType = url.searchParams.get('type')?.trim() ?? '';
+  if (!rawType) {
+    return sendJson(res, 400, { error: 'type query parameter is required' });
+  }
+  const types = rawType
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (types.length === 0 || !types.every(isEventType)) {
+    return sendJson(res, 400, { error: `Invalid event type: ${rawType}` });
+  }
+
+  const bucketParam = (url.searchParams.get('bucket') ?? 'day').trim();
+  if (!VALID_ANALYTICS_BUCKETS.has(bucketParam as AnalyticsBucket)) {
+    return sendJson(res, 400, {
+      error: 'bucket must be one of day, week, or month',
+    });
+  }
+  const bucket = bucketParam as AnalyticsBucket;
+
+  const parseOptionalInt = (name: string): number | undefined | 'invalid' => {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw.trim() === '') return undefined;
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 0) return 'invalid';
+    return num;
+  };
+
+  const from = parseOptionalInt('from');
+  const to = parseOptionalInt('to');
+  if (from === 'invalid' || to === 'invalid') {
+    return sendJson(res, 400, {
+      error: 'from and to must be non-negative integer unix-second timestamps',
+    });
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return sendJson(res, 400, { error: 'from must be <= to' });
+  }
+
+  const scoutParam = url.searchParams.get('scout')?.trim() || undefined;
+  const distinctParam = url.searchParams.get('distinct')?.trim() || undefined;
+  if (distinctParam !== undefined && distinctParam !== 'first_seen') {
+    return sendJson(res, 400, { error: 'distinct must be first_seen' });
+  }
+
+  const cacheKey = JSON.stringify({
+    endpoint: 'timeseries',
+    types: [...types].sort(),
+    bucket,
+    from: from ?? null,
+    to: to ?? null,
+    scout: scoutParam ?? null,
+    distinct: distinctParam ?? null,
+  });
+
+  const cached = readAnalyticsCache(cacheKey);
+  if (cached !== null) {
+    return sendCachedAnalyticsJson(res, cached);
+  }
+
+  const series = await getStore().getAnalyticsTimeseries({
+    types,
+    bucket,
+    from,
+    to,
+    scout: scoutParam,
+    distinct: distinctParam as 'first_seen' | undefined,
+  });
+
+  const payload = {
+    type: rawType,
+    bucket,
+    timezone: 'UTC' as const,
+    series,
+  };
+  writeAnalyticsCache(cacheKey, payload);
+  return sendCachedAnalyticsJson(res, payload);
+}
+
+/**
+ * GET /analytics/totals
+ *
+ * Headline KPI totals computed server-side in SQL (issue #1821).
+ */
+async function handleAnalyticsTotals(res: http.ServerResponse): Promise<void> {
+  const cacheKey = 'totals';
+  const cached = readAnalyticsCache(cacheKey);
+  if (cached !== null) {
+    return sendCachedAnalyticsJson(res, cached);
+  }
+
+  const totals = await getStore().getAnalyticsTotals();
+  const payload = {
+    ...totals,
+    timezone: 'UTC' as const,
+  };
+  writeAnalyticsCache(cacheKey, payload);
+  return sendCachedAnalyticsJson(res, payload);
+}
+
 /** Decodes a percent-encoded path segment, returning null if it is malformed. */
 function safeDecode(s: string): string | null {
   try {
@@ -738,60 +1032,114 @@ function route(
     newTraceContext();
   res.setHeader(TRACEPARENT_HEADER, makeChildTraceparent(traceCtx));
 
-  return withTraceContext(traceCtx, () => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+  // Issue #1819: reuse the caller's request id and echo it back.
+  const requestId = resolveRequestId(req.headers[REQUEST_ID_HEADER]);
+  res.setHeader(REQUEST_ID_HEADER, requestId);
 
-    if (req.method === 'GET' && url.pathname === '/health') {
-      return handleHealth(res);
-    }
-    if (req.method === 'GET' && url.pathname === '/metrics') {
-      if (METRICS_PORT !== null) {
-        res.writeHead(404);
-        res.end('Not Found');
-        return;
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const scope = { requestId, route: loggableRoute(url.pathname) };
+
+  return withTraceContext(
+    traceCtx,
+    async () => {
+      logCompletion(req, res, url.pathname);
+      try {
+        await dispatch(req, res, url);
+      } catch (err) {
+        // Handled in here so the error line carries the request id.
+        handleUnexpectedError(res, err);
       }
-      return handleMetrics(req, res);
-    }
-    if (req.method === 'GET' && url.pathname === '/events') {
-      return handleEventsQuery(url, res);
-    }
-    if (req.method === 'GET' && url.pathname === '/stream') {
-      return handleStream(req, res, url);
-    }
-    // Exact match — must precede the /players/:id/events regex below (which
-    // wouldn't match it anyway, but the ordering documents the intent).
-    if (req.method === 'GET' && url.pathname === '/players') {
-      return handlePlayersQuery(url, res);
-    }
-    if (
-      req.method === 'POST' &&
-      url.pathname === '/validators/approval-counts'
-    ) {
-      handleApprovalCountsQuery(req, res).catch((err) =>
-        handleUnexpectedError(res, err),
-      );
+    },
+    scope,
+  );
+}
+
+/**
+ * One line per request, so a request id can be followed into this service even
+ * when nothing went wrong. Probes and scrapes arrive every few seconds, so
+ * those are logged at debug level.
+ */
+function logCompletion(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+): void {
+  const startedAt = Date.now();
+  const level =
+    pathname === '/health' || pathname === '/metrics' ? 'debug' : 'info';
+  // 'close' also fires when the caller disconnects, as SSE clients do.
+  // AsyncResource.bind keeps the request's log context inside the listener.
+  res.on(
+    'close',
+    AsyncResource.bind(() => {
+      logger[level]('Request completed', {
+        method: req.method,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+        ...(res.writableFinished ? {} : { aborted: true }),
+      });
+    }),
+  );
+}
+
+function dispatch(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: URL,
+): void | Promise<void> {
+  if (req.method === 'GET' && url.pathname === '/health') {
+    return handleHealth(res);
+  }
+  if (req.method === 'GET' && url.pathname === '/metrics') {
+    if (METRICS_PORT !== null) {
+      res.writeHead(404);
+      res.end('Not Found');
       return;
     }
-    const playerMatch = url.pathname.match(PLAYER_EVENTS_PATH);
-    if (req.method === 'GET' && playerMatch) {
-      const playerId = safeDecode(playerMatch[1]);
-      if (playerId === null) {
-        return sendJson(res, 400, { error: 'invalid path encoding' });
-      }
-      return handleEventsQuery(url, res, playerId);
+    return handleMetrics(req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/events') {
+    return handleEventsQuery(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/analytics/timeseries') {
+    return handleAnalyticsTimeseries(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/analytics/totals') {
+    return handleAnalyticsTotals(res);
+  }
+  if (req.method === 'GET' && url.pathname === '/stream') {
+    return handleStream(req, res, url);
+  }
+  // Exact match — must precede the /players/:id/events regex below (which
+  // wouldn't match it anyway, but the ordering documents the intent).
+  if (req.method === 'GET' && url.pathname === '/players') {
+    return handlePlayersQuery(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/validators/approval-counts') {
+    handleApprovalCountsQuery(req, res).catch((err) =>
+      handleUnexpectedError(res, err),
+    );
+    return;
+  }
+  const playerMatch = url.pathname.match(PLAYER_EVENTS_PATH);
+  if (req.method === 'GET' && playerMatch) {
+    const playerId = safeDecode(playerMatch[1]);
+    if (playerId === null) {
+      return sendJson(res, 400, { error: 'invalid path encoding' });
     }
-    const validatorMatch = url.pathname.match(VALIDATOR_EVENTS_PATH);
-    if (req.method === 'GET' && validatorMatch) {
-      const validatorId = safeDecode(validatorMatch[1]);
-      if (validatorId === null) {
-        return sendJson(res, 400, { error: 'invalid path encoding' });
-      }
-      return handleValidatorEventsQuery(url, res, validatorId);
+    return handleEventsQuery(url, res, playerId);
+  }
+  const validatorMatch = url.pathname.match(VALIDATOR_EVENTS_PATH);
+  if (req.method === 'GET' && validatorMatch) {
+    const validatorId = safeDecode(validatorMatch[1]);
+    if (validatorId === null) {
+      return sendJson(res, 400, { error: 'invalid path encoding' });
     }
+    return handleValidatorEventsQuery(url, res, validatorId);
+  }
 
-    res.writeHead(404);
-    res.end('Not Found');
-  });
+  res.writeHead(404);
+  res.end('Not Found');
 }
 
 export const server = http.createServer(
@@ -808,7 +1156,10 @@ export const server = http.createServer(
 export const metricsServer: http.Server | null = METRICS_PORT
   ? http.createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/metrics') {
-        return handleMetrics(req, res);
+        void handleMetrics(req, res).catch((err) =>
+          handleUnexpectedError(res, err),
+        );
+        return;
       }
       res.writeHead(404);
       res.end('Not Found');
