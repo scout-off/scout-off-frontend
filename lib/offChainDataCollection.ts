@@ -113,6 +113,8 @@ export const EXEMPT_STORES: Record<string, string> = {
     'Browser IndexedDB only (one pending registration per wallet); purged client-side by DataDeletionModal.',
   uploadResumeStore:
     'Browser localStorage only; holds upload session ids, not wallet data.',
+  offlineSnapshotStore:
+    'Browser IndexedDB only (offline watchlist/profile snapshots); never stored server-side.',
   bulkImportStore:
     'Browser IndexedDB progress for academy bulk imports; not wallet-keyed.',
   chunkedUploadChunkStore:
@@ -358,7 +360,7 @@ export async function collectUserData(
   }
 
   const onChain = await collectOnChainData(wallet);
-  if (onChain.events?.asPlayer?.status === 'ok') {
+  if (onChain?.events?.asPlayer?.status === 'ok') {
     sections.contactAccessLog = contactAccessLogFromOnChainEvents(
       onChain.events.asPlayer.data,
     );

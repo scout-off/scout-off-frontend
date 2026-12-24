@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/indexer/health/route';
 
 const originalFetch = global.fetch;
@@ -36,7 +37,9 @@ describe('GET /api/indexer/health (issue #1827)', () => {
       }),
     ) as unknown as typeof fetch;
 
-    const res = await GET();
+    const res = await GET(
+      new NextRequest('http://localhost/api/indexer/health'),
+    );
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body).toMatchObject({
@@ -62,7 +65,9 @@ describe('GET /api/indexer/health (issue #1827)', () => {
       }),
     ) as unknown as typeof fetch;
 
-    const res = await GET();
+    const res = await GET(
+      new NextRequest('http://localhost/api/indexer/health'),
+    );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.status).toBe('ok');
