@@ -1,5 +1,12 @@
-import { hasPaidForContact } from '@/lib/contactAccess';
-import type { EventQueryParams, IndexedEventsPage } from '@/lib/indexerClient';
+import {
+  ContactVerificationUnavailableError,
+  hasPaidForContact,
+} from '@/lib/contactAccess';
+import type {
+  EventQueryParams,
+  IndexedEventsPage,
+  IndexerHealth,
+} from '@/lib/indexerClient';
 
 describe('hasPaidForContact', () => {
   it('finds a payment beyond the former ten-page limit', async () => {
@@ -260,6 +267,62 @@ describe('hasPaidForContact', () => {
       await expect(
         hasPaidForContact('GSCOUT1', 'player-1', { fetchEvents }),
       ).rejects.toThrow('indexer unavailable');
+    });
+  });
+
+  describe('retention-window gap fail-safe (issue #1827)', () => {
+    const gapHealth: IndexerHealth = {
+      status: 'unhealthy',
+      reason:
+        'Indexer has 1 unrecovered retention-window gap(s) spanning 4800 ledger(s)',
+      lastLedger: 5000,
+      ledgerLag: 0,
+      pollerRunning: true,
+      gaps: [{ gap_start: 200, gap_end: 5000, status: 'open' }],
+      ledgerGapSize: 4800,
+      historyIncomplete: true,
+      uptime: 120,
+    };
+
+    it('throws ContactVerificationUnavailableError when no event is found during an open gap', async () => {
+      const fetchEvents = jest
+        .fn()
+        .mockResolvedValue({ events: [], nextCursor: null });
+      const fetchHealth = jest.fn().mockResolvedValue(gapHealth);
+
+      await expect(
+        hasPaidForContact('GSCOUT1', 'player-1', { fetchEvents, fetchHealth }),
+      ).rejects.toBeInstanceOf(ContactVerificationUnavailableError);
+    });
+
+    it('still returns true if the scout payment event is already indexed despite an unrelated gap', async () => {
+      const fetchEvents = jest.fn().mockResolvedValue({
+        events: [makeContactedEvent('GSCOUT1')],
+        nextCursor: null,
+      });
+      const fetchHealth = jest.fn().mockResolvedValue(gapHealth);
+
+      await expect(
+        hasPaidForContact('GSCOUT1', 'player-1', { fetchEvents, fetchHealth }),
+      ).resolves.toBe(true);
+      expect(fetchHealth).not.toHaveBeenCalled();
+    });
+
+    it('returns false when all recorded gaps are closed', async () => {
+      const fetchEvents = jest
+        .fn()
+        .mockResolvedValue({ events: [], nextCursor: null });
+      const fetchHealth = jest.fn().mockResolvedValue({
+        ...gapHealth,
+        status: 'ok',
+        gaps: [{ gap_start: 200, gap_end: 5000, status: 'closed' }],
+        ledgerGapSize: 0,
+        historyIncomplete: false,
+      });
+
+      await expect(
+        hasPaidForContact('GSCOUT1', 'player-1', { fetchEvents, fetchHealth }),
+      ).resolves.toBe(false);
     });
   });
 });

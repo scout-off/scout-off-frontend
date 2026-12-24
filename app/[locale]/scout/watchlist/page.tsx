@@ -6,11 +6,13 @@ import { useTranslations } from 'next-intl';
 import useSWR from 'swr';
 import { useRequireWallet } from '@/hooks/useRequireWallet';
 import { useWatchlist } from '@/hooks/useWatchlist';
+import { useOfflineWatchlist } from '@/hooks/useOfflineWatchlist';
 import { getPlayer } from '@/lib/contract';
 import PlayerCard from '@/components/PlayerCard';
 import PlayerCardSkeleton from '@/components/PlayerCardSkeleton';
 import EmptyState from '@/components/ui/EmptyState';
 import WatchlistNotesEditor from '@/components/scout/WatchlistNotesEditor';
+import DataFreshnessBadge from '@/components/ui/DataFreshnessBadge';
 import type { Player, WatchlistEntry } from '@/types';
 
 function watchlistPlayersKey(entries: WatchlistEntry[]): string | null {
@@ -39,24 +41,31 @@ async function fetchWatchlistPlayers(
 export default function WatchlistPage() {
   const { walletAddress: publicKey } = useRequireWallet();
   const watchlist = useWatchlist(publicKey ?? null);
+  const offline = useOfflineWatchlist(publicKey ?? null);
   const t = useTranslations('scout');
   const tNotes = useTranslations('watchlist_notes');
   const [tagFilter, setTagFilter] = useState('');
+
+  // When offline, use the snapshot entries; when online, prefer the live watchlist.
+  const effectiveEntries = offline.isOffline
+    ? offline.entries
+    : watchlist.entries;
+
   const allTags = Array.from(
-    new Set(watchlist.entries.flatMap((e) => e.tags)),
+    new Set(effectiveEntries.flatMap((e) => e.tags)),
   ).sort();
 
   const { data: players, isValidating } = useSWR<Player[]>(
-    watchlistPlayersKey(watchlist.entries),
-    () => fetchWatchlistPlayers(watchlist.entries),
+    watchlistPlayersKey(effectiveEntries),
+    () => fetchWatchlistPlayers(effectiveEntries),
     { revalidateOnFocus: false, dedupingInterval: 5_000 },
   );
 
   if (!publicKey) return null;
 
   const loading =
-    watchlist.loading ||
-    (watchlist.entries.length > 0 && isValidating && !players);
+    (!offline.isOffline && watchlist.loading) ||
+    (effectiveEntries.length > 0 && isValidating && !players);
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,12 +73,24 @@ export default function WatchlistPage() {
         <h1 className="text-2xl font-bold text-white">
           {t('watchlist.title')}
         </h1>
-        <Link
-          href="/scout"
-          className="text-sm text-gray-400 hover:text-white transition"
-        >
-          &larr; {t('back_to_dashboard')}
-        </Link>
+        <div className="flex items-center gap-3">
+          {offline.isOffline && offline.syncedAt && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1.5 rounded-full border border-yellow-600 bg-yellow-950/30 px-3 py-1 text-xs font-medium text-yellow-400"
+            >
+              Offline &mdash; last synced{' '}
+              {new Date(offline.syncedAt).toLocaleTimeString()}
+            </span>
+          )}
+          {!offline.isOffline && <DataFreshnessBadge />}
+          <Link
+            href="/scout"
+            className="text-sm text-gray-400 hover:text-white transition"
+          >
+            &larr; {t('back_to_dashboard')}
+          </Link>
+        </div>
       </div>
 
       {allTags.length > 0 && (
@@ -97,7 +118,7 @@ export default function WatchlistPage() {
             <PlayerCardSkeleton key={i} />
           ))}
         </div>
-      ) : watchlist.entries.length === 0 ? (
+      ) : effectiveEntries.length === 0 ? (
         <EmptyState
           title={t('watchlist.empty_title')}
           description={t('watchlist.empty_description')}
@@ -108,7 +129,7 @@ export default function WatchlistPage() {
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
         >
           {(players ?? []).map((player) => {
-            const entry = watchlist.entries.find(
+            const entry = effectiveEntries.find(
               (e) => e.playerId === player.id,
             );
             if (tagFilter && !entry?.tags.includes(tagFilter)) return null;
@@ -117,14 +138,24 @@ export default function WatchlistPage() {
                 <PlayerCard
                   player={player}
                   isWatched
-                  onToggleWatchlist={() => entry && watchlist.remove(entry)}
+                  // Disable watchlist mutations while offline (issue #1826 v1: read-only offline)
+                  onToggleWatchlist={
+                    !offline.isOffline
+                      ? () => entry && watchlist.remove(entry)
+                      : undefined
+                  }
                 />
-                {entry && (
+                {entry && !offline.isOffline && (
                   <WatchlistNotesEditor
                     key={`${entry.id}:${entry.updatedAt ?? 0}`}
                     entry={entry}
                     onSave={watchlist.updateNotes}
                   />
+                )}
+                {entry && offline.isOffline && (
+                  <p className="text-xs text-gray-500 px-1">
+                    Notes editing is unavailable while offline.
+                  </p>
                 )}
               </div>
             );

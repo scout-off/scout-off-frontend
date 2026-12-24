@@ -1,15 +1,21 @@
 import { test, expect, type Page } from '@playwright/test';
+import { E2E_TEST_WALLET_SECRET } from './fixtures';
+import { E2E_ADMIN_SECRET } from './fixtures/admin';
+import { DEFAULT_PLAYER, mockSorobanRpc } from './fixtures/mock-contract';
+import { mockIndexer } from './fixtures/mock-indexer';
+import { installMockFreighter } from './fixtures/wallet-mock';
 
 /**
- * CSP-violation gate (issue #1664).
+ * CSP-violation gate (issues #1664 and #1817).
  *
  * Runs against a production build (E2E_PROD_BUILD=1, which makes
  * playwright.config.ts boot `next build && next start`; CI runs it as its own
  * step in the `e2e` job). The dev server deliberately adds 'unsafe-inline' /
- * 'unsafe-eval' to script-src for the dev overlay (lib/csp.ts), so these
- * checks are skipped there.
+ * 'unsafe-eval' for the dev overlay (lib/csp.ts), so these checks are skipped
+ * there.
  *
- * Fails if script-src allows unsafe-inline/unsafe-eval, if any
+ * Fails if script-src or style-src allows unsafe-inline/unsafe-eval, if the
+ * server HTML contains a style attribute or a <style> tag, if any
  * `securitypolicyviolation` event fires, if the browser logs a CSP error, or
  * if the page POSTs a violation report to `/api/csp-report` (report-uri).
  */
@@ -85,6 +91,16 @@ function attachViolationListeners(page: Page): Violation[] {
   return violations;
 }
 
+async function signIn(page: Page, secret: string): Promise<void> {
+  const { publicKey } = await installMockFreighter(page, { secret });
+  await page.goto('/en');
+  await page.getByRole('button', { name: 'Connect Wallet' }).click();
+  await page.getByRole('button', { name: /freighter/i }).click();
+  await expect(
+    page.getByText(`${publicKey.slice(0, 4)}…${publicKey.slice(-4)}`),
+  ).toBeVisible();
+}
+
 test.describe('Content-Security-Policy', () => {
   test.skip(
     process.env.E2E_PROD_BUILD !== '1',
@@ -100,17 +116,25 @@ test.describe('Content-Security-Policy', () => {
 
       const csp = response?.headers()['content-security-policy'];
       expect(csp, `CSP header missing on ${path}`).toBeTruthy();
-      // Only script-src must be strict: style-src keeps 'unsafe-inline' by
-      // design (lib/csp.ts).
-      const scriptSrc =
+      const directive = (name: string) =>
         csp!
           .split(';')
           .map((d) => d.trim())
-          .find((d) => d.startsWith('script-src ')) ?? '';
+          .find((d) => d.startsWith(`${name} `)) ?? '';
+      const scriptSrc = directive('script-src');
       expect(scriptSrc).toContain("script-src 'self'");
       expect(scriptSrc).toContain("'nonce-");
       expect(scriptSrc).not.toContain("'unsafe-inline'");
       expect(scriptSrc).not.toContain("'unsafe-eval'");
+      expect(directive('style-src')).toMatch(
+        /^style-src 'self' 'nonce-[A-Za-z0-9+/=]+'$/,
+      );
+
+      // Names the offending markup, which a violation event does not.
+      const html = await response!.text();
+      expect(html.match(/<[a-z][^>]*\sstyle="[^"]*"|<style\b/gi) ?? []).toEqual(
+        [],
+      );
 
       // Give late inline scripts (analytics, Sentry) a chance to run and report.
       await page.waitForTimeout(500);
@@ -121,4 +145,60 @@ test.describe('Content-Security-Policy', () => {
       ).toEqual([]);
     });
   }
+
+  test('no CSP violations on a populated player grid and profile', async ({
+    page,
+  }) => {
+    const violations = attachViolationListeners(page);
+    mockSorobanRpc(page, {
+      subscription: {
+        tier: 'pro',
+        expiresAt: Math.floor(Date.now() / 1000) + 86_400,
+      },
+    });
+    mockIndexer(page);
+
+    await signIn(page, E2E_TEST_WALLET_SECRET);
+    await page.goto('/en/scout');
+    await expect(page.getByTestId('player-grid')).toBeVisible();
+    await page.goto(`/en/player/${DEFAULT_PLAYER.id}`);
+    await expect(
+      page.getByRole('heading', { name: DEFAULT_PLAYER.vitals.name }).first(),
+    ).toBeVisible();
+    await page.waitForTimeout(500);
+
+    expect(violations, JSON.stringify(violations)).toEqual([]);
+  });
+
+  test('no CSP violations on the signed-in admin charts', async ({ page }) => {
+    const violations = attachViolationListeners(page);
+    mockSorobanRpc(page);
+    const now = Math.floor(Date.now() / 1000);
+    mockIndexer(
+      page,
+      [DEFAULT_PLAYER],
+      ['player_registered', 'scout_subscribed', 'milestone_approved'].flatMap(
+        (type, t) =>
+          [1, 2, 3].map((day) => ({
+            id: t * 10 + day,
+            type,
+            playerId: String(day),
+            scout: `scout-${day}`,
+            validator: null,
+            ledger: day,
+            timestamp: now - day * 86_400,
+            data: {},
+          })),
+      ),
+    );
+
+    await signIn(page, E2E_ADMIN_SECRET);
+    await page.goto('/en/admin');
+    const chart = page.locator('.recharts-surface').first();
+    await expect(chart).toBeVisible();
+    await chart.hover(); // opens the chart tooltip
+    await page.waitForTimeout(500);
+
+    expect(violations, JSON.stringify(violations)).toEqual([]);
+  });
 });

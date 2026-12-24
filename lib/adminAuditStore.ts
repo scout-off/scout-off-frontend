@@ -40,6 +40,7 @@ interface AuditRow {
   status: string;
   timestamp: number;
   data: string;
+  idempotency_key?: string | null;
 }
 
 function rowToEntry(row: AuditRow): AdminAuditEntry {
@@ -53,6 +54,7 @@ function rowToEntry(row: AuditRow): AdminAuditEntry {
     status: row.status as AdminAuditStatus,
     timestamp: row.timestamp,
     data: JSON.parse(row.data),
+    idempotencyKey: row.idempotency_key ?? null,
   };
 }
 
@@ -71,6 +73,8 @@ export interface NewAdminAuditEntry {
    * audit log can prove which co-signers authorized the operation.
    */
   signers?: string[];
+  /** Issue #1813: makes the insert idempotent (see insertOrGetByIdempotencyKey). */
+  idempotencyKey?: string | null;
 }
 
 export class AdminAuditStore {
@@ -113,8 +117,8 @@ export class AdminAuditStore {
     const result = this.db
       .prepare(
         `INSERT INTO admin_audit_log
-           (action_type, admin_wallet, target, amount_stroops, tx_hash, status, timestamp, data, inserted_at)
-         VALUES (@action_type, @admin_wallet, @target, @amount_stroops, @tx_hash, @status, @timestamp, @data, @inserted_at)`,
+           (action_type, admin_wallet, target, amount_stroops, tx_hash, status, timestamp, data, inserted_at, idempotency_key)
+         VALUES (@action_type, @admin_wallet, @target, @amount_stroops, @tx_hash, @status, @timestamp, @data, @inserted_at, @idempotency_key)`,
       )
       .run({
         action_type: entry.actionType,
@@ -126,12 +130,88 @@ export class AdminAuditStore {
         timestamp: entry.timestamp,
         data: JSON.stringify(data),
         inserted_at: Date.now(),
+        idempotency_key: entry.idempotencyKey ?? null,
       });
 
     const row = this.db
       .prepare('SELECT * FROM admin_audit_log WHERE id = ?')
       .get(result.lastInsertRowid) as AuditRow;
     return rowToEntry(row);
+  }
+
+  /** Looks up an entry by its client idempotency key (issue #1813). */
+  getByIdempotencyKey(key: string): AdminAuditEntry | null {
+    const row = this.db
+      .prepare('SELECT * FROM admin_audit_log WHERE idempotency_key = ?')
+      .get(key) as AuditRow | undefined;
+    return row ? rowToEntry(row) : null;
+  }
+
+  /**
+   * Idempotent insert (issue #1813): if a row with the same idempotency key
+   * already exists it is returned unchanged, so a retried POST never writes a
+   * duplicate. `created` tells the caller which case happened.
+   */
+  insertOrGetByIdempotencyKey(
+    entry: NewAdminAuditEntry & { idempotencyKey: string },
+  ): { entry: AdminAuditEntry; created: boolean } {
+    const existing = this.getByIdempotencyKey(entry.idempotencyKey);
+    if (existing) return { entry: existing, created: false };
+    try {
+      return { entry: this.insertEntry(entry), created: true };
+    } catch (err) {
+      // Lost a race with a concurrent retry: the unique index rejected us.
+      const raced = this.getByIdempotencyKey(entry.idempotencyKey);
+      if (raced) return { entry: raced, created: false };
+      throw err;
+    }
+  }
+
+  /**
+   * Transitions a two-phase entry (e.g. pending -> submitted with txHash).
+   * Only the wallet that created the row may update it. Re-applying the same
+   * update is a no-op, so confirm retries are safe. Returns null when no row
+   * matches the key + wallet.
+   */
+  updateByIdempotencyKey(
+    key: string,
+    adminWallet: string,
+    update: {
+      status: AdminAuditStatus;
+      txHash?: string | null;
+      data?: Record<string, unknown>;
+    },
+  ): AdminAuditEntry | null {
+    const existing = this.getByIdempotencyKey(key);
+    if (!existing || existing.adminWallet !== adminWallet) return null;
+    const data = { ...existing.data, ...(update.data ?? {}) };
+    this.db
+      .prepare(
+        `UPDATE admin_audit_log
+            SET status = @status,
+                tx_hash = COALESCE(@tx_hash, tx_hash),
+                data = @data
+          WHERE idempotency_key = @key`,
+      )
+      .run({
+        status: update.status,
+        tx_hash: update.txHash ?? null,
+        data: JSON.stringify(data),
+        key,
+      });
+    return this.getByIdempotencyKey(key);
+  }
+
+  /** `pending` rows older than `olderThan` (unix seconds) — never confirmed. */
+  getStalePending(olderThan: number): AdminAuditEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM admin_audit_log
+          WHERE status = 'pending' AND timestamp < ?
+          ORDER BY timestamp ASC`,
+      )
+      .all(olderThan) as AuditRow[];
+    return rows.map(rowToEntry);
   }
 
   getEntries(filter: AdminAuditQueryFilter = {}): AdminAuditQueryResult {
@@ -220,6 +300,8 @@ export class AdminAuditStore {
   }
 
   /** All entries for a given action type, oldest first — used by reconciliation to replay state. */
+  // `pending` (pre-sign intent) and `failed` (rejected or errored) rows from
+  // issue #1813 never took effect, so reconciliation must not replay them.
   getAllByActionTypeOldestFirst(
     actionTypes: AdminAuditActionType[],
   ): AdminAuditEntry[] {
@@ -230,7 +312,7 @@ export class AdminAuditStore {
 
     const rows = this.db
       .prepare(
-        `SELECT * FROM admin_audit_log WHERE action_type IN (${placeholders}) ORDER BY timestamp ASC, id ASC`,
+        `SELECT * FROM admin_audit_log WHERE action_type IN (${placeholders}) AND status NOT IN ('pending', 'failed') ORDER BY timestamp ASC, id ASC`,
       )
       .all(params) as AuditRow[];
     return rows.map(rowToEntry);

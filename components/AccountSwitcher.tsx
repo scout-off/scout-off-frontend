@@ -215,8 +215,10 @@ export default function AccountSwitcher() {
                         e.stopPropagation();
                         setRemoveTarget(addr);
                       }}
-                      aria-label={`Remove ${addr.publicKey.slice(0, 6)}…`}
-                      className="text-gray-600 hover:text-red-400 transition opacity-0 group-hover:opacity-100 p-1"
+                      aria-label={tWallet('removeAccountLabel', {
+                        address: `${addr.publicKey.slice(0, 6)}…`,
+                      })}
+                      className="text-gray-500 hover:text-red-400 transition p-1"
                     >
                       <svg
                         aria-hidden="true"
@@ -237,23 +239,25 @@ export default function AccountSwitcher() {
                 </div>
               ))}
 
-              {otherAddresses.length === 0 && (
-                <p className="px-3 py-4 text-xs text-gray-600 text-center">
-                  No other remembered accounts.
+              {!hasAddresses && (
+                <p className="px-3 py-4 text-xs text-gray-500 text-center">
+                  {tWallet('noRememberedAccounts')}
+                </p>
+              )}
+
+              {hasAddresses && otherAddresses.length === 0 && (
+                <p className="px-3 py-4 text-xs text-gray-500 text-center">
+                  {tWallet('noOtherRememberedAccounts')}
                 </p>
               )}
             </div>
 
-            {/* Forget all remembered devices — revoke action */}
             {hasAddresses && (
-              <div className="border-t border-gray-800 px-3 py-2">
+              <div className="px-3 py-2 border-t border-gray-800">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    setForgetAllOpen(true);
-                  }}
-                  className="w-full text-left text-xs text-red-400 hover:text-red-300 transition py-1"
+                  onClick={() => setForgetAllOpen(true)}
+                  className="w-full text-left text-xs text-gray-500 hover:text-red-400 transition py-1"
                 >
                   {tWallet('forgetAllAccounts')}
                 </button>
@@ -263,26 +267,26 @@ export default function AccountSwitcher() {
         )}
       </div>
 
-      {/* Remove single account confirmation */}
       <ConfirmDialog
-        isOpen={removeTarget !== null}
-        title={tWallet('removeAccountConfirmTitle')}
-        message={tWallet('removeAccountConfirmMessage')}
-        confirmLabel="Remove"
-        cancelLabel="Keep"
-        onConfirm={() => {
-          if (removeTarget) handleRemove(removeTarget);
-        }}
+        open={removeTarget !== null}
+        title={tWallet('removeAccountTitle')}
+        description={tWallet('removeAccountDescription', {
+          address: removeTarget
+            ? `${removeTarget.publicKey.slice(0, 6)}…${removeTarget.publicKey.slice(-6)}`
+            : '',
+        })}
+        confirmLabel={tWallet('removeAccountConfirm')}
+        cancelLabel={tWallet('cancel')}
+        onConfirm={() => removeTarget && handleRemove(removeTarget)}
         onCancel={() => setRemoveTarget(null)}
       />
 
-      {/* Forget all remembered devices confirmation */}
       <ConfirmDialog
-        isOpen={forgetAllOpen}
-        title={tWallet('forgetAllConfirmTitle')}
-        message={tWallet('forgetAllConfirmMessage')}
-        confirmLabel="Forget all"
-        cancelLabel="Keep"
+        open={forgetAllOpen}
+        title={tWallet('forgetAllTitle')}
+        description={tWallet('forgetAllDescription')}
+        confirmLabel={tWallet('forgetAllConfirm')}
+        cancelLabel={tWallet('cancel')}
         onConfirm={handleForgetAll}
         onCancel={() => setForgetAllOpen(false)}
       />

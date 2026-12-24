@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TourStep } from '@/hooks/useOnboardingTour';
 import { findVisibleStepIndex, isTourTargetVisible } from '@/lib/tourSteps';
+import { logger } from '@/lib/clientLogger';
 
 function selectorIsVisible(selector: string): boolean {
   return isTourTargetVisible(document.querySelector(selector));
@@ -36,6 +37,7 @@ export default function OnboardingTour({
   onGoToStep,
 }: OnboardingTourProps) {
   const t = useTranslations('common');
+  const tTour = useTranslations('tour');
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<{
     top: number;
@@ -58,8 +60,7 @@ export default function OnboardingTour({
       setShownStepId(null);
       if (process.env.NODE_ENV !== 'production') {
         // Dev-only diagnostic; stripped from production by the NODE_ENV guard.
-        // eslint-disable-next-line no-console
-        console.debug(
+        logger.info(
           `[OnboardingTour] skipping step "${currentStepData.id}": target ${currentStepData.targetSelector} is missing or hidden`,
         );
       }
@@ -192,7 +193,10 @@ export default function OnboardingTour({
 
         {/* Step counter */}
         <div className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-          Step {currentStep + 1} of {steps.length}
+          {tTour('step_counter', {
+            current: currentStep + 1,
+            total: steps.length,
+          })}
         </div>
 
         {/* Content */}
@@ -221,7 +225,7 @@ export default function OnboardingTour({
             onClick={onSkip}
             className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition px-2 py-1 rounded hover:bg-gray-200/50 dark:hover:bg-gray-700/50"
           >
-            Skip tour
+            {tTour('skip_tour')}
           </button>
 
           <div className="flex gap-2">
@@ -230,7 +234,7 @@ export default function OnboardingTour({
                 onClick={onComplete}
                 className="px-3 py-1.5 rounded bg-brand-green text-black text-xs font-semibold hover:opacity-90 transition"
               >
-                Done
+                {tTour('done')}
               </button>
             ) : (
               <button

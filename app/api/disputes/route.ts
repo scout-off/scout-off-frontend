@@ -12,6 +12,7 @@ import { createRequestLogger } from '@/lib/logger';
 import { validateTextField } from '@/lib/inputValidation';
 import type { Milestone, MilestoneDisputeStatus, Player } from '@/types';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -28,7 +29,7 @@ const VALID_STATUSES: MilestoneDisputeStatus[] = [
  * queue, optionally filtered by `?status=`. Everyone else sees only their
  * own disputes.
  */
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const wallet = getSessionWallet(req);
   if (!wallet) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
  * player's on-chain history. The stored milestoneDescription is pulled from
  * the on-chain milestone record rather than untrusted client input.
  */
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const wallet = getSessionWallet(req);
   if (!wallet) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -200,3 +201,6 @@ export async function POST(req: NextRequest) {
     return privateJson({ error: 'Failed to create dispute' }, { status: 500 });
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/disputes');
+export const POST = withRouteTelemetry(handlePost, '/api/disputes');

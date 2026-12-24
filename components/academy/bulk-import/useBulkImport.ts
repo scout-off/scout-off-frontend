@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
 } from 'react';
 import { useTranslations } from 'next-intl';
+import { logger } from '@/lib/clientLogger';
 import { useWallet } from '@/hooks/useWallet';
 import useIsPaused from '@/hooks/useIsPaused';
 import { buildRegisterPlayer } from '@/lib/contract';
@@ -22,6 +23,7 @@ import {
   deleteSession,
   cleanupExpiredSessions,
 } from '@/lib/bulkImportStore';
+import { clientLogger } from '@/lib/clientLogger';
 import type { PlayerVitals } from '@/types';
 import {
   bulkImportReducer,
@@ -64,7 +66,11 @@ export function useBulkImport() {
 
   // On mount, clean up expired sessions
   useEffect(() => {
-    cleanupExpiredSessions().catch(console.error);
+    cleanupExpiredSessions().catch((err) =>
+      logger.error('Failed to clean up expired sessions', {
+        error: String(err),
+      }),
+    );
   }, []);
 
   const setRow = (rowNumber: number, submission: RowSubmission) =>

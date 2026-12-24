@@ -11,6 +11,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
 import DisputeEvidenceForm from '@/components/player/DisputeEvidenceForm';
+import IpfsImage from '@/components/ui/IpfsImage';
+import { getMediaProxyUrl } from '@/lib/mediaUrl';
 import type {
   MilestoneDispute,
   DisputeEvent,
@@ -19,6 +21,8 @@ import type {
 import { useLocale, useTranslations } from 'next-intl';
 import { formatDate } from '@/lib/localeFormat';
 import type { Locale } from '@/lib/locales';
+import TransactionPreview from '@/components/admin/TransactionPreview';
+import type { TransactionPreviewDetails } from '@/lib/transactionSimulation';
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 
@@ -96,17 +100,17 @@ function EvidenceThumbnail({
   mimeType: string;
 }) {
   const t = useTranslations('admin.disputes');
-  const gateway =
-    process.env.NEXT_PUBLIC_IPFS_GATEWAY ?? 'https://gateway.pinata.cloud/ipfs';
-  const url = `${gateway}/${cid}`;
+  const tAdmin = useTranslations('admin');
+  const url = getMediaProxyUrl(cid);
 
   if (mimeType.startsWith('image/')) {
     return (
       <a href={url} target="_blank" rel="noopener noreferrer">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
+        <IpfsImage
+          cid={cid}
           alt={t('evidence_alt')}
+          width={160}
+          height={160}
           className="mt-2 max-h-40 rounded-lg border border-gray-700 object-cover"
         />
       </a>
@@ -245,11 +249,13 @@ function DecisionForm({
   ) => Promise<MilestoneDispute>;
 }) {
   const t = useTranslations('admin.disputes');
+  const tAdmin = useTranslations('admin');
   const { publicKey, signAndSubmit } = useWallet();
   const [note, setNote] = useState('');
   const [confirming, setConfirming] = useState<PendingAction>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingRevokeXdr, setPendingRevokeXdr] = useState<string | null>(null);
 
   async function handleConfirm() {
     if (!confirming) return;
@@ -263,14 +269,9 @@ function DecisionForm({
           dispute.playerId,
           dispute.milestoneId,
         );
-        const txHash = await signAndSubmit(xdr);
-        await globalMutate(`player:${dispute.playerId}`);
-        await globalMutate(`milestones:${dispute.playerId}`);
-        await onDecide(dispute.id, {
-          status: 'reversed',
-          resolutionNote: note.trim() || undefined,
-          revokeTxHash: txHash,
-        });
+        setPendingRevokeXdr(xdr);
+        setConfirming(null);
+        return;
       } else {
         await onDecide(dispute.id, {
           status: 'upheld',
@@ -279,9 +280,33 @@ function DecisionForm({
       }
       setConfirming(null);
     } catch (err) {
-      setError(parseContractError(err));
+      setError(parseContractError(err).raw);
     } finally {
       setWorking(false);
+    }
+  }
+
+  async function submitRevoke(preview: TransactionPreviewDetails) {
+    if (!pendingRevokeXdr || !publicKey) {
+      throw new Error(t('wallet_not_connected'));
+    }
+    const txHash = await signAndSubmit(pendingRevokeXdr);
+    setPendingRevokeXdr(null);
+    await globalMutate(`player:${dispute.playerId}`);
+    await globalMutate(`milestones:${dispute.playerId}`);
+    try {
+      await onDecide(dispute.id, {
+        status: 'reversed',
+        resolutionNote: note.trim() || undefined,
+        revokeTxHash: txHash,
+      });
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : t('decision_failed'),
+      );
+      throw submitError;
     }
   }
 
@@ -338,6 +363,25 @@ function DecisionForm({
         }
         confirmLabel={confirming === 'reversed' ? t('reverse') : t('uphold')}
       />
+      {pendingRevokeXdr && (
+        <TransactionPreview
+          transactionXdr={pendingRevokeXdr}
+          description={tAdmin('transaction_preview.revoke_description', {
+            playerId: dispute.playerId,
+            milestoneId: dispute.milestoneId,
+          })}
+          affectedState={[
+            tAdmin('transaction_preview.revoke_state', {
+              playerId: dispute.playerId,
+              milestoneId: dispute.milestoneId,
+            }),
+          ]}
+          warnings={[tAdmin('transaction_preview.revoke_warning')]}
+          highRisk
+          onApprove={submitRevoke}
+          onCancel={() => setPendingRevokeXdr(null)}
+        />
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { parseContractError } from '@/lib/contractErrorMessage';
 import VideoUpload from '@/components/ui/VideoUpload';
 import Button from '@/components/ui/Button';
+import ExternalLink from '@/components/ui/ExternalLink';
 
 interface UpdateProfileFormProps {
   player: Player;
@@ -24,6 +25,7 @@ export default function UpdateProfileForm({
   const { show } = useToast();
   const isPaused = useIsPaused();
   const tContractStatus = useTranslations('contract_status');
+  const t = useTranslations('player.update_profile');
   const [newCid, setNewCid] = useState<string>('');
   const [fileError, setFileError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,7 +91,7 @@ export default function UpdateProfileForm({
       onSuccess();
     } catch (err) {
       const contractMsg = parseContractError(err);
-      const inlineMsg = `Failed to update profile media: ${contractMsg}`;
+      const inlineMsg = t('update_failed', { error: contractMsg });
       show({ message: contractMsg, variant: 'error' });
       setInlineError(inlineMsg);
     } finally {
@@ -114,31 +116,26 @@ export default function UpdateProfileForm({
   return (
     <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 space-y-6">
       <div className="space-y-1">
-        <h2 className="text-xl font-bold text-white">Update Profile Media</h2>
-        <p className="text-sm text-gray-400">
-          Manage your highlight reel and on-chain media.
-        </p>
+        <h2 className="text-xl font-bold text-white">{t('title')}</h2>
+        <p className="text-sm text-gray-400">{t('subtitle')}</p>
       </div>
 
       <div className="space-y-4">
         <div>
           <p className="block text-sm font-medium text-gray-300 mb-1">
-            Current Media CID
+            {t('current_media_cid')}
           </p>
-          <a
+          <ExternalLink
             href={ipfsMediaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
             className="text-brand-green hover:underline font-mono text-sm"
           >
             {truncatedCid}
-          </a>
+          </ExternalLink>
         </div>
 
         <div className="bg-amber-900/20 border border-amber-900/50 p-4 rounded-lg">
           <p className="text-sm text-amber-500 font-medium">
-            Warning: Updating your profile will replace your current media
-            on-chain.
+            {t('warning_replace_media')}
           </p>
         </div>
 
@@ -154,7 +151,7 @@ export default function UpdateProfileForm({
           {inlineError && (
             <div
               role="alert"
-              aria-label="Form submission error"
+              aria-label={t('form_submission_error')}
               className="mb-4 rounded-md border border-red-500 bg-red-950/30 p-3"
             >
               <p className="text-sm text-red-400">{inlineError}</p>
@@ -169,7 +166,7 @@ export default function UpdateProfileForm({
             }
             className="w-full"
           >
-            Update Profile
+            {t('submit')}
           </Button>
         </form>
       </div>

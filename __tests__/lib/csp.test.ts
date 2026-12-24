@@ -1,4 +1,4 @@
-import { buildCsp, originOf } from '@/lib/csp';
+import { buildCsp, buildReportOnlyCsp, originOf } from '@/lib/csp';
 
 describe('originOf', () => {
   it('extracts origin from a full URL', () => {
@@ -57,6 +57,40 @@ describe('buildCsp', () => {
     });
     expect(csp).toContain("'unsafe-inline'");
     expect(csp).toContain("'unsafe-eval'");
+  });
+
+  describe('style-src (issue #1817)', () => {
+    const styleSrc = (csp: string) =>
+      csp.split('; ').find((d) => d.startsWith('style-src'));
+
+    it('allows only self and the nonce in production', () => {
+      expect(styleSrc(buildCsp({ nonce: 'abc', env: baseEnv }))).toBe(
+        "style-src 'self' 'nonce-abc'",
+      );
+      expect(buildReportOnlyCsp({ nonce: 'abc', env: baseEnv })).toBeNull();
+    });
+
+    it('reports without blocking when CSP_STYLE_SRC_REPORT_ONLY is true', () => {
+      const env = { ...baseEnv, CSP_STYLE_SRC_REPORT_ONLY: 'true' };
+      expect(styleSrc(buildCsp({ nonce: 'abc', env }))).toBe(
+        "style-src 'self' 'unsafe-inline'",
+      );
+      expect(buildReportOnlyCsp({ nonce: 'abc', env })).toBe(
+        "style-src 'self' 'nonce-abc'; report-uri /api/csp-report; report-to csp-endpoint",
+      );
+    });
+
+    it('stays permissive in development', () => {
+      const env = {
+        ...baseEnv,
+        NODE_ENV: 'development',
+        CSP_STYLE_SRC_REPORT_ONLY: 'true',
+      };
+      expect(styleSrc(buildCsp({ nonce: 'abc', env }))).toBe(
+        "style-src 'self' 'unsafe-inline'",
+      );
+      expect(buildReportOnlyCsp({ nonce: 'abc', env })).toBeNull();
+    });
   });
 
   it('includes soroban and horizon in connect-src', () => {

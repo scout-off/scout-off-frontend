@@ -5,11 +5,12 @@ import { sanitizeTextInput } from '@/lib/inputValidation';
 import { privateJson } from '@/lib/httpResponses';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { upstreamStatus } from '@/lib/httpClient';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Academy name is a short label — cap at 100 characters.
 const ACADEMY_NAME_MAX = 100;
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
   return privateJson(academies);
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -61,3 +62,6 @@ export async function POST(req: NextRequest) {
     return privateJson({ error: message }, { status });
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/academies');
+export const POST = withRouteTelemetry(handlePost, '/api/admin/academies');

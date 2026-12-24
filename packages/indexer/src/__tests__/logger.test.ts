@@ -1,7 +1,14 @@
 /**
  * @jest-environment node
  */
-import { logger, createScopedLogger } from '../logger';
+import {
+  logger,
+  createScopedLogger,
+  loggableRoute,
+  newTraceContext,
+  resolveRequestId,
+  withTraceContext,
+} from '../logger';
 
 describe('logger (shared schema — issue #1519)', () => {
   let originalWrite: typeof process.stdout.write;
@@ -146,6 +153,53 @@ describe('logger (shared schema — issue #1519)', () => {
 
       // debug filtered at default INFO level
       expect(capturedOutput).toHaveLength(0);
+    });
+  });
+
+  // ── Request ids (issue #1819) ────────────────────────────────────────────
+
+  describe('request ids', () => {
+    const UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const ULID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+
+    test('keeps a UUID or ULID and replaces anything else', () => {
+      expect(resolveRequestId(UUID)).toBe(UUID);
+      expect(resolveRequestId(ULID)).toBe(ULID);
+      for (const bad of [
+        undefined,
+        '',
+        'free-text',
+        UUID.repeat(500),
+        `${UUID}\n{}`,
+        [UUID, UUID],
+      ]) {
+        const id = resolveRequestId(bad);
+        expect(id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(id).not.toBe(UUID);
+      }
+    });
+
+    test('concurrent requests keep their own ids across awaits', async () => {
+      const run = (requestId: string, ms: number) =>
+        withTraceContext(
+          newTraceContext(),
+          async () => {
+            await new Promise((resolve) => setTimeout(resolve, ms));
+            logger.info(requestId);
+          },
+          { requestId, route: '/events' },
+        );
+      await Promise.all([run(UUID, 10), run(ULID, 1)]);
+
+      const lines = capturedOutput.map((line) => JSON.parse(line));
+      expect(lines).toHaveLength(2);
+      for (const line of lines) expect(line.requestId).toBe(line.message);
+    });
+
+    test('hides wallet addresses in paths', () => {
+      expect(loggableRoute(`/validators/G${'A'.repeat(55)}/events`)).toBe(
+        '/validators/[wallet]/events',
+      );
     });
   });
 });

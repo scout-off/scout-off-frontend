@@ -1,16 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import DataTable from '@/components/ui/DataTable';
 import { useTranslations } from 'next-intl';
+import type { DependencyStatus } from '@/lib/healthChecks';
 
 type ConfigEntry = {
   name: string;
   required: boolean;
   present: boolean;
   turnstile?: { configured: boolean; mismatched: boolean };
+  rateLimitRedis?: {
+    configured: boolean;
+    partial: boolean;
+    productionWithoutRedis: boolean;
+  };
+  pinning?: { status: DependencyStatus; error?: string };
+};
+
+const PINNING_CLASS: Record<DependencyStatus, string> = {
+  ok: 'text-green-400',
+  degraded: 'text-yellow-400',
+  unreachable: 'text-red-400',
+  not_configured: 'text-gray-400',
 };
 
 export default function ConfigStatus() {
   const t = useTranslations('admin.config');
+  const tHealth = useTranslations('admin.health.status');
   const [config, setConfig] = useState<ConfigEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
@@ -90,12 +105,37 @@ export default function ConfigStatus() {
             headerClassName: 'pr-4',
             className: 'py-2',
             render: (c) =>
-              c.turnstile ? (
+              c.pinning ? (
+                <span
+                  className={`font-medium ${PINNING_CLASS[c.pinning.status]}`}
+                  title={c.pinning.error}
+                >
+                  {tHealth(c.pinning.status)}
+                </span>
+              ) : c.turnstile ? (
                 c.turnstile.mismatched ? (
                   <span className="text-red-400 font-medium">
                     {t('mismatched')}
                   </span>
                 ) : c.turnstile.configured ? (
+                  <span className="text-green-400 font-medium">
+                    {t('configured')}
+                  </span>
+                ) : (
+                  <span className="text-gray-400 font-medium">
+                    {t('unconfigured')}
+                  </span>
+                )
+              ) : c.rateLimitRedis ? (
+                c.rateLimitRedis.productionWithoutRedis ? (
+                  <span className="text-red-400 font-medium">
+                    {t('redis_missing_in_prod')}
+                  </span>
+                ) : c.rateLimitRedis.partial ? (
+                  <span className="text-red-400 font-medium">
+                    {t('redis_partial')}
+                  </span>
+                ) : c.rateLimitRedis.configured ? (
                   <span className="text-green-400 font-medium">
                     {t('configured')}
                   </span>

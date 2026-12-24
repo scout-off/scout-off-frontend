@@ -1,17 +1,14 @@
-# Contributing Guide
+# Contributing
 
-## Introduction
+## Storybook
 
-Thank you for contributing to the ScoutOff frontend. This repository is the Next.js frontend for the ScoutOff decentralized scouting platform. Contributions are welcome from anyone who wants to improve the code, tests, documentation, or developer experience.
+### Admin dashboard stories
 
-The typical contribution workflow is:
+Admin dashboard components (`AdminNav`, `AdminShell`, `AdminDashboardSkeleton`, `ConfigStatus`, `FraudFlagsPanel`, `AdminAuditLog`, `AcademyManager`, `ValidatorActionLog`, `AutomatedModerationLog`, `DisputedMilestonesPanel`, `FeeRevenueChart`, `PlatformAnalyticsCharts`, `ChartDataTable`) have Storybook stories under `stories/admin/`.
 
-1. Fork or clone the repository.
-2. Create a feature branch.
-3. Make changes and run local validation.
-4. Open a pull request against `main`.
+#### Shared SWR/fetch mock decorator
 
-> This repository includes GitHub issue templates at `.github/ISSUE_TEMPLATE/` (for bug reports and feature requests) and a pull request template at `.github/PULL_REQUEST_TEMPLATE.md`, plus a PR process guide at `.github/PR_DOCUMENTATION.md` to help you provide the right details.
+Because these components are data-heavy and normally require a running backend, their stories use a shared decorator that wraps the story in an `SWRConfig` with a `fallback` map. The decorator lives in `.storybook/decorators/withSwrMock.tsx` and is registered in `.storybook/preview.ts` alongside the existing wallet and intl providers.
 
 ## Finding Something to Work On
 
@@ -103,6 +100,12 @@ node scripts/validate-env.js
 - `Missing from .env.example:` means a `process.env.*` value is used in `.ts` or `.tsx` files but is not declared in `.env.example`.
 - Fix it by adding the missing variable name to `.env.example` or removing the unused environment reference.
 - If the script cannot read `.env.example`, make sure the file exists in the repository root.
+
+## E2E Tests and the Server-side Soroban RPC Mock
+
+E2E tests run against a local server-side Soroban RPC mock (issue #1824) instead of the testnet. The mock starts automatically when you run `npm run test:e2e` via Playwright's `globalSetup`. It listens on port `8765` (override with `MOCK_RPC_PORT`).
+
+For per-test RPC overrides (e.g., simulating a player-not-found or RPC 503 error), see [`docs/development/mock-rpc.md`](docs/development/mock-rpc.md).
 
 ## Branch Naming Convention
 
@@ -203,83 +206,32 @@ jsdom doesn't do real layout or focus, so behaviour like focus traps, keyboard n
 When you add or change an interactive component, add a story with a `play` function next to its visual stories. Name it with a `(play)` suffix:
 
 ```tsx
-import { expect, fn, userEvent, waitFor, within } from '@storybook/test';
+import { withSwrMock } from '../../.storybook/decorators/withSwrMock';
+import { adminDashboardFixtures } from '../fixtures/admin/dashboard';
 
-export const ConfirmCancelPlay: Story = {
-  name: 'Confirm / cancel (play)',
-  args: { isOpen: true, title: 'Remove?', message: '…', onCancel: fn() },
-  play: async ({ args, canvasElement }) => {
-    const dialog = within(await within(canvasElement).findByRole('dialog'));
-    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-    await expect(args.onCancel).toHaveBeenCalled();
-  },
+export default {
+  title: 'Admin/FraudFlagsPanel',
+  component: FraudFlagsPanel,
+  decorators: [withSwrMock(adminDashboardFixtures.populated)],
 };
 ```
 
-Guidelines:
+The decorator accepts a fixture map keyed by SWR cache key and provides it as `SWRConfig.fallback`, so components render realistic data without network requests. Pass `{}` for empty states, `{ error: ... }` fixtures for error states, and use the `loading` fixture (or omit the key) to exercise loading skeletons.
 
-- Assert **behaviour**, not markup: focus movement, handlers called, elements appearing or disappearing, layout (`getBoundingClientRect`).
-- Query by role and accessible name. Use `within(canvasElement.ownerDocument.body)` for anything portalled outside the story root (tooltips, toasts).
-- Use `fn()` args to assert callbacks. Use `waitFor` for timers and animations rather than fixed sleeps.
-- For mobile-only UI, request a viewport: `parameters: { testRunner: { viewport: { width: 375, height: 812 } } }`.
-- Stories with a `play` function are **excluded from visual regression**, because their end state isn't a stable screenshot. Keep a plain sibling story for the visual baseline.
-- Every story is also checked with axe (`.storybook/test-runner.ts`). Violations **fail** stories that have a `play` function and are logged as warnings for other stories. Tune or disable rules per story with the `a11y` parameter (`parameters: { a11y: { config: { rules: [...] } } }`), the same one the Storybook a11y panel reads.
+#### Fixtures
 
-To run them locally:
+Mock data lives in `stories/fixtures/admin/*.ts` and is reused by unit tests where possible. Keep fixtures free of real wallet addresses — use clearly fake keys (for example `FAKE_WALLET_ALICE_0000000000000000000000000000000000000000000000000000`).
 
-```bash
-npx playwright install chromium
-npm run build-storybook && npm run test-storybook:ci
-```
+#### Charts
 
-### Indexer Package Tests
+Chart stories must render their accessible table fallback (`ChartDataTable`) so the data is reviewable and testable without canvas rendering.
 
-To run only the off-chain event indexer tests, use:
+#### Running Storybook checks
 
 ```bash
-npx jest packages/indexer --no-coverage
-```
-
-For full indexer setup, environment variables, and schema details, see [packages/indexer/README.md](packages/indexer/README.md).
-
-### Smart Contract Tests
-
-When your changes include contract integration, run the smart contract tests from the contracts repository:
-
-```bash
-cd ../scout-off-contracts && cargo test
-```
-
-Run smart contract tests when your frontend changes depend on on-chain contract behavior, contract IDs, or Soroban interaction logic.
-
-## Husky Hooks
-
-This project uses Husky to run checks before each commit and push.
-
-### Pre-commit hook
-
-The pre-commit hook at `.husky/pre-commit` executes `npx --no-install lint-staged` before each commit. It runs only against staged files, so it does not run the full test suite locally.
-
-`lint-staged` runs:
-
-- `eslint --fix` on staged `.js`, `.jsx`, `.ts`, and `.tsx` files
-- `prettier --write` on staged `.json`, `.css`, `.md`, and `.mdx` files
-
-### Pre-push hook
-
-The pre-push hook at `.husky/pre-push` runs the full test suite via `npm test`. This ensures that no branch is pushed with broken tests.
-
-### Commit-msg hook
-
-The commit-msg hook at `.husky/commit-msg` runs `@commitlint/cli` with `@commitlint/config-conventional` to enforce the [Conventional Commits](https://www.conventionalcommits.org/) format.
-
-### Bypassing hooks
-
-Only bypass the pre-commit hook in an emergency, such as when an unrelated local issue prevents a commit:
-
-```bash
-git commit --no-verify
-git push --no-verify
+npm run build-storybook
+npm run test-storybook:ci
+node scripts/check-storybook-coverage.js
 ```
 
 Do not use `--no-verify` for PRs targeting `main`.
@@ -289,6 +241,7 @@ Do not use `--no-verify` for PRs targeting `main`.
 All user-facing text must come from the locale files in `messages/` (`en.json`, `fr.json`, `sw.json`), never hard-coded in JSX.
 
 - **Adding a string:** add the key to all three locale files, then use `useTranslations('<namespace>')` in client components or `getTranslations` in server components. This includes headings, table headers, `placeholder`, `aria-label`, `title`, `alt`, empty states, toasts and confirmation dialogs.
+- **API changes:** every `app/api/**/route.ts` handler must have a matching path and method in `openapi/scout-off-api.yaml`. Run `node scripts/check-openapi-coverage.js` (also run in the CI `lint` job) to list undocumented routes; intentional exclusions live in the `EXCLUSIONS` map at the top of that script with a short reason.
 - **Checks:** `node scripts/check-locale-keys.js` verifies key and ICU placeholder parity and warns about French/Swahili values that are identical to English. `node scripts/check-hardcoded-strings.js` lists literal JSX text and literal `placeholder`/`aria-label`/`title`/`alt` attributes in `app/` and `components/`. Both run in the CI `lint` job; the hard-coded string check is in warning mode for now and reports its count in the job summary.
 - **When to use the allowlist:** add a key to `scripts/i18n-identical-allowlist.json` (with a short reason) only when the translation is legitimately identical to English, such as brand names, proper nouns ("Telegram"), language endonyms or loanwords that are the same in that language ("Notifications" in French). Do not use it to skip translating.
 - **Legitimate literals in JSX** (technical identifiers, symbols): add an `// i18n-ignore` comment on the same line.

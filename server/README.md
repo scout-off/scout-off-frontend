@@ -27,6 +27,23 @@ never send a `sender`/`senderId`, and the server must ignore one if present.
 `status` is `'sent' | 'delivered' | 'read'` and `senderId` is server-set.
 The legacy `/chat/:roomId` routes are retired and must not be implemented.
 
+After saving a message or a read, the backend must also tell the Next.js app,
+which pushes it to the participants' browsers. Clients do not poll while that
+stream is connected, so an event that isn't published won't show up until the
+next reload:
+
+```
+POST {frontend}/api/internal/user-events
+Authorization: Bearer $BACKEND_SERVICE_TOKEN
+
+{ "wallets": ["G..."], "type": "message", "data": <ChatMessage> }
+{ "wallets": ["G..."], "type": "thread_read", "data": { "threadId": "...", "readerId": "..." } }
+```
+
+`wallets` must list only the thread's participants (20 at most). `readerId` uses
+the same identity as `senderId`. The response is `202`. See
+`docs/user-event-stream.md`.
+
 ## Stack
 
 - Express for HTTP routing

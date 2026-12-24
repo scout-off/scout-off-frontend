@@ -33,18 +33,44 @@ export const checkFraudThrottle = async (wallet: string): Promise<boolean> => {
 export const REFERRAL_THROTTLE_MESSAGE =
   'This wallet is temporarily unable to redeem referral codes while under review. If you believe this is a mistake, please contact support.';
 
+/**
+ * Outcome of a referral redemption attempt (#1852).
+ *
+ * `retryable` distinguishes transient failures (network/5xx — the caller may
+ * offer a retry) from permanent ones (invalid/expired/already-redeemed code,
+ * 4xx — retrying cannot help).
+ */
+export type RedeemReferralResult =
+  | { ok: true }
+  | { ok: false; reason: 'throttled' | 'invalid' | 'transient' };
+
 export const redeemReferralCode = async (
   code: string,
   usedBy: string,
-): Promise<boolean> => {
+): Promise<RedeemReferralResult> => {
   const { backendClient: api } = await import('./playersApi');
   if (await checkFraudThrottle(usedBy)) {
-    return false;
+    return { ok: false, reason: 'throttled' };
   }
-  return api
-    .post('/referrals/redeem', { code: normalizeReferralCode(code), usedBy })
-    .then(() => true)
-    .catch(() => false);
+  try {
+    await api.post('/referrals/redeem', {
+      code: normalizeReferralCode(code),
+      usedBy,
+    });
+    return { ok: true };
+  } catch (err) {
+    const status = (err as { response?: { status?: number } })?.response
+      ?.status;
+    // 4xx (except 408/429) means the code itself is unusable — retrying the
+    // same code will fail again. Everything else is worth retrying.
+    const permanent =
+      typeof status === 'number' &&
+      status >= 400 &&
+      status < 500 &&
+      status !== 408 &&
+      status !== 429;
+    return { ok: false, reason: permanent ? 'invalid' : 'transient' };
+  }
 };
 
 export const fetchFraudFlags = async (): Promise<{

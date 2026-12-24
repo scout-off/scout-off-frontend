@@ -28,7 +28,7 @@ import {
   fetchMyAcademies,
   addAcademyMember,
   removeAcademyMember,
-} from '@/lib/api';
+} from '@/lib/api/academiesApi';
 import type { Academy } from '@/types';
 
 function isStellarAddress(value: string): boolean {

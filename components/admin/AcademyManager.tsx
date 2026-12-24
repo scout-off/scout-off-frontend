@@ -26,7 +26,7 @@ import {
   removeAcademyMember,
   fetchAcademyMilestoneRollup,
   setAcademyQuorum,
-} from '@/lib/api';
+} from '@/lib/api/academiesApi';
 import type { Academy, AcademyMilestoneRollupEntry } from '@/types';
 import { useTranslations } from 'next-intl';
 

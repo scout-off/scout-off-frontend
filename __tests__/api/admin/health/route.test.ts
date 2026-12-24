@@ -122,17 +122,28 @@ describe('GET /api/admin/health', () => {
     expect(body.backend.status).toBe('degraded');
   });
 
-  it('reports unhealthy (not unreachable) for a 503 with status: unhealthy', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue(
-        jsonResponse(503, { status: 'unhealthy', pollerRunning: false }),
-      );
+  it('reports unhealthy (not unreachable) for a 503 with status: unhealthy and exposes retention-gap details', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      jsonResponse(503, {
+        status: 'unhealthy',
+        reason: 'Indexer has 1 unrecovered retention-window gap(s)',
+        pollerRunning: false,
+        gaps: [{ gap_start: 100, gap_end: 5000, status: 'open' }],
+        ledgerGapSize: 4900,
+        historyIncomplete: true,
+      }),
+    );
 
     const res = await GET(makeRequest(ADMIN));
     const body = await res.json();
     expect(body.indexer.status).toBe('unhealthy');
     expect(body.indexer.detail.pollerRunning).toBe(false);
+    expect(body.indexer.detail.reason).toContain('retention-window gap');
+    expect(body.indexer.detail.ledgerGapSize).toBe(4900);
+    expect(body.indexer.detail.historyIncomplete).toBe(true);
+    expect(body.indexer.detail.gaps).toEqual([
+      { gap_start: 100, gap_end: 5000, status: 'open' },
+    ]);
   });
 
   it('passes through the starting state', async () => {

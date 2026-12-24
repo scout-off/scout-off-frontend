@@ -1,0 +1,638 @@
+openapi: 3.1.0
+info:
+  title: ScoutOff Express Backend API
+  description: |
+    Express backend routes mounted in `server/`. All routes except the
+    public endpoints require either a service token (`Authorization: Bearer
+    <SERVICE_TOKEN>`) or a Cloudflare Turnstile challenge token in the request
+    body (`turnstileToken`).
+  version: 1.0.0
+  contact:
+    name: ScoutOff Engineering
+    url: https://github.com/scout-off/scout-off-frontend
+
+servers:
+  - url: http://localhost:3002
+    description: Local backend server
+
+# ── Security ──────────────────────────────────────────────────────────────────
+components:
+  securitySchemes:
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: >
+        Internal service-to-service token (`SERVICE_TOKEN` env var). Used by
+        Next.js API routes that call the Express backend server-side.
+    walletHeader:
+      type: apiKey
+      in: header
+      name: X-Wallet
+      description: Stellar public key of the authenticated scout/player (set by the Next.js API layer after SEP-10 verification).
+
+  schemas:
+    StellarPublicKey:
+      type: string
+      pattern: '^G[A-Z2-7]{55}$'
+      example: GDQP2KPQGKIHYJGXNUIYOMHARUARCA7DJT5FO2FFOOKY3B2WSQHG4W37
+
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        limit:
+          type: integer
+
+    ReferralCode:
+      type: object
+      required: [code, scoutWallet, usedBy, usedAt]
+      properties:
+        code:
+          type: string
+        scoutWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        usedBy:
+          type: string
+          nullable: true
+        usedAt:
+          type: integer
+          nullable: true
+          description: Unix ms when the code was redeemed, or null if unused.
+
+    ReferralOverview:
+      type: object
+      required: [totalCodes, totalRedeemed, totalScouts]
+      properties:
+        totalCodes:
+          type: integer
+        totalRedeemed:
+          type: integer
+        totalScouts:
+          type: integer
+
+    Academy:
+      type: object
+      required: [id, name, ownerWallet, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ownerWallet:
+          $ref: '#/components/schemas/StellarPublicKey'
+        createdBy:
+          type: string
+        createdAt:
+          type: integer
+          description: Unix ms
+
+    MilestoneSubmission:
+      type: object
+      required: [id, playerId, description, validatorWallet, submittedBy, status, createdAt]
+      properties:
+        id:
+          type: string
+        playerId:
+          type: string
+        playerName:
+          type: string
+          nullable: true
+        description:
+          type: string
+        evidenceUrl:
+          type: string
+          nullable: true
+        validatorWallet:
+          type: string
+        submittedBy:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        createdAt:
+          type: integer
+          description: Unix ms
+
+    SponsorshipWaitlistEntry:
+      type: object
+      required: [id, email, interestType, createdAt]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        interestType:
+          type: string
+          enum: [fan, investor, sponsor]
+        ipHash:
+          type: string
+          nullable: true
+        createdAt:
+          type: integer
+          description: Unix ms
+
+    UserDataExport:
+      type: object
+      description: All backend data stored for the authenticated wallet.
+      additionalProperties: true
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+paths:
+  # ── Referrals ──────────────────────────────────────────────────────────────
+  /referrals/generate:
+    post:
+      operationId: generateReferralCode
+      summary: Generate a referral code for a scout wallet
+      description: >
+        Unauthenticated — gated by a Turnstile challenge. Creates a new unused
+        referral code for the given scout wallet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scoutWallet]
+              properties:
+                scoutWallet:
+                  $ref: '#/components/schemas/StellarPublicKey'
+                turnstileToken:
+                  type: string
+      responses:
+        '201':
+          description: Code generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralCode'
+        '400':
+          description: Missing scoutWallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Referral code limit reached for this wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /referrals/scout/{wallet}:
+    get:
+      operationId: getReferralsByScout
+      summary: List referral codes generated by a scout
+      parameters:
+        - name: wallet
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StellarPublicKey'
+      responses:
+        '200':
+          description: Array of referral codes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReferralCode'
+
+  /referrals/count/{wallet}:
+    get:
+      operationId: getReferralCount
+      summary: Get referral code and redemption counts for a wallet
+      parameters:
+        - name: wallet
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/StellarPublicKey'
+      responses:
+        '200':
+          description: Code and redemption counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totalCodes, successfulReferrals]
+                properties:
+                  totalCodes:
+                    type: integer
+                  successfulReferrals:
+                    type: integer
+
+  /referrals/overview:
+    get:
+      operationId: getReferralOverview
+      summary: Aggregate referral stats (admin)
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferralOverview'
+
+  /referrals/all:
+    get:
+      operationId: getAllReferralCodes
+      summary: List all referral codes (admin)
+      responses:
+        '200':
+          description: All codes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReferralCode'
+
+  /referrals/redeem:
+    post:
+      operationId: redeemReferralCode
+      summary: Redeem a referral code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, usedBy]
+              properties:
+                code:
+                  type: string
+                usedBy:
+                  type: string
+      responses:
+        '200':
+          description: Code redeemed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+        '400':
+          description: Missing fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Invalid or already redeemed code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  # ── Academies ─────────────────────────────────────────────────────────────
+  /academies:
+    post:
+      operationId: createAcademy
+      summary: Create an academy (admin-gated via caller)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, ownerWallet, createdBy]
+              properties:
+                name:
+                  type: string
+                ownerWallet:
+                  $ref: '#/components/schemas/StellarPublicKey'
+                createdBy:
+                  type: string
+      responses:
+        '201':
+          description: Academy created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Academy'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Wallet already assigned to an academy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    get:
+      operationId: listAcademies
+      summary: List all academies
+      responses:
+        '200':
+          description: Array of academies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Academy'
+
+  # ── Milestone Submissions ─────────────────────────────────────────────────
+  /milestone-submissions:
+    post:
+      operationId: createMilestoneSubmission
+      summary: Submit a milestone for review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId, description, validatorWallet, submittedBy]
+              properties:
+                playerId:
+                  type: string
+                playerName:
+                  type: string
+                description:
+                  type: string
+                evidenceUrl:
+                  type: string
+                validatorWallet:
+                  type: string
+                submittedBy:
+                  type: string
+      responses:
+        '201':
+          description: Submission created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestoneSubmission'
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    get:
+      operationId: listMilestoneSubmissions
+      summary: List milestone submissions with optional filters
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+        - name: playerId
+          in: query
+          schema:
+            type: string
+        - name: validatorWallet
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [oldest, newest]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Array of submissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submissions, total]
+                properties:
+                  submissions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MilestoneSubmission'
+                  total:
+                    type: integer
+
+  /milestone-submissions/{id}:
+    patch:
+      operationId: updateMilestoneSubmission
+      summary: Approve or reject a milestone submission
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [approved, rejected]
+      responses:
+        '200':
+          description: Submission updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestoneSubmission'
+        '400':
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Submission not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  # ── Sponsorship ───────────────────────────────────────────────────────────
+  /sponsorship/waitlist:
+    post:
+      operationId: joinSponsorshipWaitlist
+      summary: Join the sponsorship/fan waitlist
+      description: Turnstile-gated public endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, interestType]
+              properties:
+                email:
+                  type: string
+                  format: email
+                interestType:
+                  type: string
+                  enum: [fan, investor, sponsor]
+                turnstileToken:
+                  type: string
+      responses:
+        '201':
+          description: Added to waitlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SponsorshipWaitlistEntry'
+        '400':
+          description: Invalid email or interestType
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Email already on waitlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  # ── Users (service-authenticated) ─────────────────────────────────────────
+  /users/me/export:
+    get:
+      operationId: exportUserData
+      summary: Export all backend data for the authenticated wallet
+      security:
+        - serviceToken: []
+        - walletHeader: []
+      responses:
+        '200':
+          description: User data export
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDataExport'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /users/me:
+    delete:
+      operationId: deleteUserData
+      summary: Delete all backend data for the authenticated wallet
+      security:
+        - serviceToken: []
+        - walletHeader: []
+      responses:
+        '200':
+          description: Deletion summary
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+
+  /users/me/sponsorship-waitlist:
+    get:
+      operationId: getUserSponsorshipWaitlist
+      summary: Check if an email is on the waitlist (authenticated)
+      security:
+        - serviceToken: []
+        - walletHeader: []
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Waitlist lookup result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry]
+                properties:
+                  entry:
+                    $ref: '#/components/schemas/SponsorshipWaitlistEntry'
+                    nullable: true
+        '400':
+          description: Invalid email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    delete:
+      operationId: removeUserFromSponsorshipWaitlist
+      summary: Remove an email from the waitlist (authenticated)
+      security:
+        - serviceToken: []
+        - walletHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Removal result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    type: boolean
+        '400':
+          description: Invalid email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'

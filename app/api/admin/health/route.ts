@@ -2,7 +2,10 @@ import { NextRequest } from 'next/server';
 import { requireAdminWallet } from '@/lib/adminAuth';
 import { getSessionWallet } from '@/lib/session';
 import { privateJson } from '@/lib/httpResponses';
+import { outboundHeaders } from '@/lib/requestContext';
 import { runDependencyChecks, type DependencyCheck } from '@/lib/healthChecks';
+import { getRateLimitHealthSnapshot } from '@/lib/rateLimit';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Proxies the indexer's and backend API's own /health endpoints server-side
 // (see packages/indexer/src/server.ts's handleHealth, server/src/app.js's
@@ -10,7 +13,7 @@ import { runDependencyChecks, type DependencyCheck } from '@/lib/healthChecks';
 // avoids CORS config on those services and keeps NEXT_PUBLIC_* base URLs
 // out of a second round of client-side fetches. Used by the admin System
 // Health page (app/[locale]/admin/health/page.tsx). It also runs the
-// server-only dependency checks in lib/healthChecks.ts (Redis, Pinata, the
+// server-only dependency checks in lib/healthChecks.ts (Redis, IPFS pinning, the
 // SQLite/session store, Soroban RPC and contract compatibility) under
 // `checks`; the page keeps using hooks/useContractHealth for pause status.
 
@@ -21,9 +24,13 @@ const FETCH_TIMEOUT_MS = 5000;
 // server-side.
 const DETAIL_FIELDS = [
   'status',
+  'reason',
   'lastLedger',
   'ledgerLag',
   'pollerRunning',
+  'gaps',
+  'ledgerGapSize',
+  'historyIncomplete',
   'uptime',
 ] as const;
 
@@ -59,10 +66,12 @@ export interface AggregateHealthResponse {
   backend: SubsystemHealth;
   /** Per-dependency results keyed by name (redis, pinata, sessionStore, …). */
   checks: Record<string, DependencyCheck>;
+  rateLimiting: ReturnType<typeof getRateLimitHealthSnapshot>;
   checkedAt: number;
 }
 
 async function checkEndpoint(
+  req: NextRequest,
   baseUrl: string | undefined,
 ): Promise<SubsystemHealth> {
   if (!baseUrl) {
@@ -74,6 +83,7 @@ async function checkEndpoint(
 
   try {
     const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, {
+      headers: outboundHeaders(req, baseUrl),
       signal: controller.signal,
       cache: 'no-store',
     });
@@ -102,7 +112,7 @@ async function checkEndpoint(
   }
 }
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   if (!requireAdminWallet(req)) {
     return getSessionWallet(req)
       ? privateJson({ error: 'Forbidden' }, { status: 403 })
@@ -114,10 +124,12 @@ export async function GET(req: NextRequest) {
   // not a throwing await chain).
   const [indexer, backend, checks] = await Promise.all([
     checkEndpoint(
+      req,
       process.env.INDEXER_API_URL_INTERNAL ??
         process.env.NEXT_PUBLIC_INDEXER_API_URL,
     ),
     checkEndpoint(
+      req,
       process.env.API_URL_INTERNAL ?? process.env.NEXT_PUBLIC_API_URL,
     ),
     runDependencyChecks(),
@@ -127,8 +139,11 @@ export async function GET(req: NextRequest) {
     indexer,
     backend,
     checks,
+    rateLimiting: getRateLimitHealthSnapshot(),
     checkedAt: Date.now(),
   };
 
   return privateJson(response);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/health');
