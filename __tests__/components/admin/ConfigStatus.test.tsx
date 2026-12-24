@@ -75,4 +75,36 @@ describe('ConfigStatus', () => {
       within(presentRow as HTMLElement).getByText('Present'),
     ).toBeInTheDocument();
   });
+
+  it('shows the status of each pinning provider', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      json: async () => [
+        {
+          name: 'PINNING: pinata',
+          required: false,
+          present: false,
+          pinning: {
+            status: 'unreachable',
+            error: 'Pinata returned HTTP 503',
+          },
+        },
+        {
+          name: 'PINNING: kubo',
+          required: false,
+          present: true,
+          pinning: { status: 'ok' },
+        },
+      ],
+    } as Response) as unknown as typeof fetch;
+
+    render(<ConfigStatus />);
+
+    const pinata = (await screen.findByText('PINNING: pinata')).closest('tr')!;
+    expect(within(pinata).getByText('Unreachable')).toHaveAttribute(
+      'title',
+      'Pinata returned HTTP 503',
+    );
+    const kubo = screen.getByText('PINNING: kubo').closest('tr')!;
+    expect(within(kubo).getByText('Healthy')).toBeInTheDocument();
+  });
 });

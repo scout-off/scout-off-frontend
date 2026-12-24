@@ -7,7 +7,7 @@ import { recordSupersededCid } from '@/lib/supersededMediaStore';
 
 /**
  * Records a CID as superseded so the admin cleanup run can unpin it from
- * Pinata after the grace period.
+ * the pinning provider after the grace period.
  *
  * Security (issue #1284): this route used to be fully open, which let anyone
  * schedule any player's live media for unpinning. It now requires an

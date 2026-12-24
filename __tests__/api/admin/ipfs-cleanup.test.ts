@@ -9,6 +9,7 @@ import {
 } from '@/lib/supersededMediaStore';
 import { createSessionToken } from '@/lib/session';
 import { SessionStore } from '@/lib/sessionStore';
+import { UploadTrackingStore } from '@/lib/uploadTrackingStore';
 import { getPlayer } from '@/lib/contract';
 
 // The cleanup route re-checks each candidate against the player's on-chain
@@ -137,6 +138,23 @@ describe('/api/admin/ipfs-cleanup', () => {
     const again = await POST(postRequest(ADMIN));
     expect((await again.json()).unpinned).toEqual([]);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('unpins from the provider recorded as holding the CID', async () => {
+    process.env.KUBO_API_URL = 'http://kubo.internal:5001';
+    try {
+      UploadTrackingStore.getInstance().recordPinLocation('bafyOnKubo', 'kubo');
+      supersede('bafyOnKubo', 'p1', UNPIN_GRACE_PERIOD_MS + 1_000);
+
+      const body = await (await POST(postRequest(ADMIN))).json();
+      expect(body.unpinned).toEqual(['bafyOnKubo']);
+      expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+        'http://kubo.internal:5001/api/v0/pin/rm?arg=bafyOnKubo',
+      ]);
+    } finally {
+      delete process.env.KUBO_API_URL;
+      UploadTrackingStore.resetInstance();
+    }
   });
 
   it('a Pinata failure for one record does not abort the others', async () => {

@@ -380,6 +380,7 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SOROBAN_RPC`  | Soroban RPC endpoint                               |
 | `PINATA_API_KEY`           | Pinata API key for IPFS uploads (server-side only) |
 | `PINATA_SECRET`            | Pinata secret (server-side only)                   |
+| `PINNING_PROVIDERS`        | IPFS pinning providers in order (default: pinata)  |
 | `NEXT_PUBLIC_IPFS_GATEWAY` | IPFS gateway for serving media                     |
 | `NEXT_PUBLIC_API_URL`      | Backend API base URL (default: localhost:4000)     |
 | `PLATFORM_CONTACT_FEE_XLM` | XLM fee for pay-to-contact (default: 1)            |

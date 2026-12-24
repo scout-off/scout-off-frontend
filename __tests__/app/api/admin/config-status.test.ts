@@ -41,5 +41,9 @@ describe('Config Status API', () => {
     expect(networkEntry.present).toBe(true);
     const pinataEntry = data.find((d: any) => d.name === 'PINATA_API_KEY');
     expect(pinataEntry.present).toBe(false);
+    expect(data.find((d: any) => d.name === 'PINNING: pinata')).toMatchObject({
+      present: false,
+      pinning: { status: 'not_configured' },
+    });
   });
 });

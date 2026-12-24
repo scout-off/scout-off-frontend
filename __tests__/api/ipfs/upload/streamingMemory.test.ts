@@ -22,6 +22,7 @@
  * only the streaming-correctness checks run there and the budget is
  * enforced by the memory-regression CI job.)
  */
+import { Readable } from 'stream';
 import {
   initSession,
   writeChunk,
@@ -29,6 +30,7 @@ import {
   cleanupSession,
   CHUNK_SIZE_BYTES,
 } from '@/lib/chunkedUploadStore';
+import { pinFile } from '@/lib/pinning';
 import { buildStreamingMultipartBody } from '@/lib/streamingMultipart';
 
 /** 100 chunks x 1 MB = the 100 MB /init cap. */
@@ -111,5 +113,95 @@ describe('issue #1295: 100 MB complete stays under the memory budget', () => {
     }
 
     await cleanupSession(sessionId);
+  }, 120_000);
+
+  it('stays under the budget through the pinning layer, failover included', async () => {
+    const { sessionId } = await initSession({
+      filename: 'big.mp4',
+      fileType: 'video/mp4',
+      fileSize: FILE_SIZE,
+      totalChunks: TOTAL_CHUNKS,
+    });
+    const source = Buffer.alloc(CHUNK_SIZE_BYTES, 0x5a);
+    for (let i = 0; i < TOTAL_CHUNKS; i++) {
+      await writeChunk(sessionId, i, source);
+    }
+
+    const originalEnv = process.env;
+    const originalFetch = global.fetch;
+    process.env = {
+      ...originalEnv,
+      PINNING_PROVIDERS: 'pinata,kubo',
+      PINATA_API_KEY: 'k',
+      PINATA_SECRET: 's',
+      KUBO_API_URL: 'http://kubo.internal:5001',
+    };
+    try {
+      const baseline = await liveMb();
+      let peak = baseline;
+      const received: number[] = [];
+
+      /** Reads an upload the way a socket would, sampling memory as it goes. */
+      const drain = async (body: AsyncIterable<Uint8Array>) => {
+        let bytes = 0;
+        let nextSample = 10 * CHUNK_SIZE_BYTES;
+        for await (const piece of body) {
+          bytes += piece.length;
+          if (bytes >= nextSample) {
+            nextSample += 10 * CHUNK_SIZE_BYTES;
+            peak = Math.max(peak, await liveMb());
+          }
+        }
+        received.push(bytes);
+      };
+
+      const assembly = await prepareStreamedAssembly(sessionId);
+      global.fetch = (async (url: string, init: RequestInit) => {
+        if (url.includes('/cat')) {
+          const chunks = assembly.chunks();
+          return new Response(
+            new ReadableStream({
+              pull(controller) {
+                const next = chunks.next();
+                if (next.done) controller.close();
+                else controller.enqueue(new Uint8Array(next.value));
+              },
+            }),
+          );
+        }
+        await drain(init.body as unknown as AsyncIterable<Uint8Array>);
+        return url.includes('pinata')
+          ? new Response('', { status: 503 })
+          : new Response('{"Hash":"bafyBig","Size":"1"}');
+      }) as unknown as typeof fetch;
+
+      const result = await pinFile({
+        open: () => Readable.from(assembly.chunks(), { objectMode: false }),
+        filename: assembly.filename,
+        contentType: assembly.fileType,
+        size: assembly.totalBytes,
+        sha256: assembly.sha256,
+      });
+      peak = Math.max(peak, await liveMb());
+
+      expect(result.provider).toBe('kubo');
+      // Both providers were sent the whole file.
+      expect(received).toHaveLength(2);
+      expect(Math.min(...received)).toBeGreaterThan(FILE_SIZE);
+
+      const growthMb = peak - baseline;
+      // eslint-disable-next-line no-console
+      console.log(
+        `[#1818] 100 MB pin with failover live-memory growth: ` +
+          `${growthMb.toFixed(1)} MB (budget ${PEAK_MEMORY_BUDGET_MB} MB, gc forced: ${hasGc})`,
+      );
+      if (hasGc) {
+        expect(growthMb).toBeLessThan(PEAK_MEMORY_BUDGET_MB);
+      }
+    } finally {
+      process.env = originalEnv;
+      global.fetch = originalFetch;
+      await cleanupSession(sessionId);
+    }
   }, 120_000);
 });

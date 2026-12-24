@@ -19,7 +19,7 @@ const PIN_PER_MB_MS = 1_000;
 // Stay below the 60 s function limit so the route can still answer with 504.
 const PIN_MAX_TIMEOUT_MS = 55_000;
 
-/** Pinata pinning timeout: ~30 s + 1 s per MB, capped below the function limit. */
+/** IPFS pinning timeout: ~30 s + 1 s per MB, capped below the function limit. */
 export function pinTimeoutMs(bytes: number): number {
   const mb = Math.ceil(Math.max(0, bytes) / (1024 * 1024));
   return Math.min(PIN_BASE_TIMEOUT_MS + mb * PIN_PER_MB_MS, PIN_MAX_TIMEOUT_MS);

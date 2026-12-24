@@ -51,6 +51,7 @@ function StatusBadge({ status }: { status: CheckStatus }) {
 const DEPENDENCY_LABELS: Record<string, string> = {
   redis: 'Redis',
   pinata: 'Pinata',
+  kubo: 'Kubo',
   sessionStore: 'Session Store',
   sorobanRpc: 'Soroban RPC',
   contract: 'Contract Version',
