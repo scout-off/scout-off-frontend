@@ -69,6 +69,25 @@ describe('proxy — /health is forwarded', () => {
     const body = await res.json();
     expect(body).toHaveProperty('status', 'ok');
   });
+
+  test('GET /api/indexer/analytics/timeseries is allowed and forwarded', async () => {
+    const req = new NextRequest(
+      'http://localhost/api/indexer/analytics/timeseries?type=milestone_approved&bucket=week',
+      { method: 'GET' },
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ path: ['analytics', 'timeseries'] }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  test('GET /api/indexer/analytics/totals is allowed and forwarded', async () => {
+    const req = makeRequest(['analytics', 'totals']);
+    const res = await GET(req, {
+      params: Promise.resolve({ path: ['analytics', 'totals'] }),
+    });
+    expect(res.status).toBe(200);
+  });
 });
 
 // ── Upstream unavailable ──────────────────────────────────────────────────────

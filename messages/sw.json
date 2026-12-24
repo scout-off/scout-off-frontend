@@ -256,7 +256,9 @@
       "total": "Jumla",
       "xlm_amount": "XLM {amount}",
       "table_caption": "Mapato ya kila siku ya ada (XLM)",
-      "date": "Tarehe"
+      "date": "Tarehe",
+      "utc_buckets_note": "Vikundi vyote vya kila siku vinahesabiwa kwa saa za UTC.",
+      "data_truncated": "Data imekatwa (inaonyesha matukio 2,000 ya hivi punde)"
     },
     "analytics": {
       "title": "Takwimu za Jukwaa",
@@ -270,6 +272,7 @@
       "players_cumulative": "Jumla ya Wachezaji Waliosajiliwa",
       "scouts_cumulative": "Jumla ya Skauti Waliosajiliwa",
       "milestones_per_week": "Hatua Zilizoidhinishwa kwa Wiki",
+      "utc_buckets_note": "Vikundi vyote vya kila siku na kila wiki vinahesabiwa kwa saa za UTC.",
       "date": "Tarehe",
       "total": "Jumla",
       "week_starting": "Wiki inayoanza",
@@ -605,6 +608,7 @@
     "roster_retry": "Jaribu tena",
     "roster_count_one": "mchezaji 1",
     "roster_count_other": "wachezaji {count}",
+    "roster_truncated": "Data imekatwa (inaonyesha matukio 2,000 ya hivi punde)",
     "chip": {
       "loading": "Inakagua mthibitishaji…",
       "active": "Mthibitishaji hai",

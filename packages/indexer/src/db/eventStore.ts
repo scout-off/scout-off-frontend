@@ -66,6 +66,15 @@ CREATE INDEX IF NOT EXISTS idx_events_validator_type_timestamp ON events(validat
 `;
 
 /**
+ * Supports server-side analytics aggregation (`getAnalyticsTimeseries` and
+ * `getAnalyticsTotals`, issue #1821) by indexing `(event_type, timestamp)` so
+ * time-bounded bucket queries avoid full table scans.
+ */
+const TYPE_TIMESTAMP_INDEX = `
+CREATE INDEX IF NOT EXISTS idx_events_type_timestamp ON events(event_type, timestamp);
+`;
+
+/**
  * Unique index enforcing exactly-once ingestion (issue #1180): `event_id`
  * is the content-derived id `eventPoller.decodeEvent` computes per raw
  * on-chain event (see `computeEventId`), so the same event observed across
@@ -160,6 +169,47 @@ export interface Checkpoint {
  * `PgEventStore` (multi-replica prod), hence the `T | Promise<T>` returns —
  * callers always `await`.
  */
+export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+export interface AnalyticsTimeseriesParams {
+  /** One or more event types to aggregate together. */
+  types: EventType[];
+  bucket: AnalyticsBucket;
+  /** Inclusive lower bound (unix seconds, UTC). */
+  from?: number;
+  /** Inclusive upper bound (unix seconds, UTC). */
+  to?: number;
+  /** Optional scout wallet filter (e.g. per-scout spending summary). */
+  scout?: string;
+  /**
+   * When `'first_seen'`, each distinct entity (`player_id` for
+   * `player_registered`, `scout` for scout activity events) is counted once in
+   * the bucket of its earliest matching event.
+   */
+  distinct?: 'first_seen';
+}
+
+export interface AnalyticsTimeseriesPoint {
+  /** UTC bucket start: `'YYYY-MM-DD'` for day/week (Monday), `'YYYY-MM'` for month. */
+  bucketStart: string;
+  count: number;
+  /** Present for fee-bearing event types (`player_contacted`, `scout_subscribed`). */
+  sumXlm?: number;
+}
+
+export interface AnalyticsTotals {
+  playersTotal: number;
+  scoutsTotal: number;
+  milestonesApprovedTotal: number;
+  milestonesRevokedTotal: number;
+  contactsTotal: number;
+  subscriptionsTotal: number;
+  totalContactFeesXlm: number;
+  totalSubscriptionsXlm: number;
+  totalRevenueXlm: number;
+  eventCounts: Record<string, number>;
+}
+
 export interface IndexerStore {
   insertBatch(
     events: DecodedEvent[],
@@ -175,6 +225,10 @@ export interface IndexerStore {
     range: { start: number; end: number },
     wallets: WalletApprovalWindow[],
   ): ApprovalCountsByWallet | Promise<ApprovalCountsByWallet>;
+  getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): AnalyticsTimeseriesPoint[] | Promise<AnalyticsTimeseriesPoint[]>;
+  getAnalyticsTotals(): AnalyticsTotals | Promise<AnalyticsTotals>;
 }
 
 export interface QueryFilter {
@@ -453,6 +507,7 @@ export class EventStore implements IndexerStore {
     this.migrateContractVersionColumn();
     this.db.exec(UNIQUE_EVENT_ID_INDEX);
     this.db.exec(VALIDATOR_TIMESTAMP_INDEX);
+    this.db.exec(TYPE_TIMESTAMP_INDEX);
     this.db.exec(PLAYERS_SCHEMA);
   }
 
@@ -1059,6 +1114,224 @@ export class EventStore implements IndexerStore {
       counts,
     });
     return counts;
+  }
+
+  /**
+   * Server-side UTC time-bucketed analytics aggregation (issue #1821).
+   * Replaces client-side 2,000-event pagination with indexed SQL grouping over
+   * the full event history.
+   */
+  getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): AnalyticsTimeseriesPoint[] {
+    if (params.types.length === 0) return [];
+
+    const bucketExpr = (col: string): string => {
+      switch (params.bucket) {
+        case 'day':
+          return `strftime('%Y-%m-%d', ${col}, 'unixepoch')`;
+        case 'week':
+          // ISO Monday-start UTC week. Subtracting 6 days then advancing to
+          // 'weekday 1' (Monday) maps every day Mon..Sun to that week's Monday.
+          return `date(${col}, 'unixepoch', '-6 days', 'weekday 1')`;
+        case 'month':
+          return `strftime('%Y-%m', ${col}, 'unixepoch')`;
+      }
+    };
+
+    const typePlaceholders = params.types.map((_, i) => `@type${i}`).join(', ');
+    const sqlParams: Record<string, unknown> = {};
+    params.types.forEach((t, i) => {
+      sqlParams[`type${i}`] = t;
+    });
+
+    if (params.distinct === 'first_seen') {
+      const allScoutTypes = params.types.every(
+        (t) => t === 'scout_subscribed' || t === 'player_contacted',
+      );
+      const entityCol = allScoutTypes ? 'scout' : 'player_id';
+      const innerWhere = [
+        `event_type IN (${typePlaceholders})`,
+        `${entityCol} IS NOT NULL`,
+      ];
+      if (params.scout) {
+        innerWhere.push('scout = @scout');
+        sqlParams.scout = params.scout;
+      }
+
+      const outerWhere: string[] = [];
+      if (params.from !== undefined) {
+        outerWhere.push('first_ts >= @from');
+        sqlParams.from = params.from;
+      }
+      if (params.to !== undefined) {
+        outerWhere.push('first_ts <= @to');
+        sqlParams.to = params.to;
+      }
+      const outerWhereClause =
+        outerWhere.length > 0 ? `WHERE ${outerWhere.join(' AND ')}` : '';
+
+      const rows = this.db
+        .prepare(
+          `WITH first_seen AS (
+             SELECT ${entityCol} AS entity_id, MIN(timestamp) AS first_ts
+             FROM events
+             WHERE ${innerWhere.join(' AND ')}
+             GROUP BY ${entityCol}
+           )
+           SELECT ${bucketExpr('first_ts')} AS bucketStart, COUNT(*) AS count
+           FROM first_seen
+           ${outerWhereClause}
+           GROUP BY bucketStart
+           ORDER BY bucketStart ASC`,
+        )
+        .all(sqlParams) as { bucketStart: string; count: number }[];
+
+      return rows.map((r) => ({
+        bucketStart: r.bucketStart,
+        count: Number(r.count),
+      }));
+    }
+
+    const where = [`event_type IN (${typePlaceholders})`];
+    if (params.from !== undefined) {
+      where.push('timestamp >= @from');
+      sqlParams.from = params.from;
+    }
+    if (params.to !== undefined) {
+      where.push('timestamp <= @to');
+      sqlParams.to = params.to;
+    }
+    if (params.scout) {
+      where.push('scout = @scout');
+      sqlParams.scout = params.scout;
+    }
+
+    const includeFeeSum = params.types.every(
+      (t) => t === 'player_contacted' || t === 'scout_subscribed',
+    );
+
+    const feeExtractSql = (jsonPath: string) =>
+      `CASE
+         WHEN typeof(json_extract(data, '${jsonPath}')) IN ('integer', 'real')
+           THEN CAST(json_extract(data, '${jsonPath}') AS REAL)
+         WHEN typeof(json_extract(data, '${jsonPath}')) = 'text'
+           AND TRIM(json_extract(data, '${jsonPath}')) != ''
+           AND (CAST(json_extract(data, '${jsonPath}') AS REAL) != 0
+                OR TRIM(json_extract(data, '${jsonPath}')) IN ('0', '0.0', '-0', '+0'))
+           THEN CAST(json_extract(data, '${jsonPath}') AS REAL)
+         ELSE NULL
+       END`;
+
+    const feeCaseSql = `CASE event_type
+      WHEN 'player_contacted' THEN COALESCE(
+        ${feeExtractSql('$.fee_xlm')},
+        ${feeExtractSql('$.amount_xlm')},
+        ${feeExtractSql('$.contact_fee_xlm')},
+        ${feeExtractSql('$.fee')},
+        ${feeExtractSql('$.amount')},
+        1.0
+      )
+      WHEN 'scout_subscribed' THEN COALESCE(
+        ${feeExtractSql('$.fee_xlm')},
+        ${feeExtractSql('$.amount_xlm')},
+        ${feeExtractSql('$.subscription_fee_xlm')},
+        ${feeExtractSql('$.fee')},
+        ${feeExtractSql('$.amount')},
+        CASE json_extract(data, '$.tier')
+          WHEN 'basic' THEN 5.0
+          WHEN 'pro' THEN 12.0
+          WHEN 'elite' THEN 20.0
+          ELSE 5.0
+        END
+      )
+      ELSE 0.0
+    END`;
+
+    const selectFee = includeFeeSum
+      ? `, ROUND(SUM(${feeCaseSql}), 7) AS sumXlm`
+      : '';
+
+    const rows = this.db
+      .prepare(
+        `SELECT ${bucketExpr('timestamp')} AS bucketStart, COUNT(*) AS count${selectFee}
+         FROM events
+         WHERE ${where.join(' AND ')}
+         GROUP BY bucketStart
+         ORDER BY bucketStart ASC`,
+      )
+      .all(sqlParams) as {
+      bucketStart: string;
+      count: number;
+      sumXlm?: number;
+    }[];
+
+    return rows.map((r) => ({
+      bucketStart: r.bucketStart,
+      count: Number(r.count),
+      ...(includeFeeSum ? { sumXlm: Number(r.sumXlm ?? 0) } : {}),
+    }));
+  }
+
+  /**
+   * Headline platform KPI totals computed directly in SQL (issue #1821).
+   */
+  getAnalyticsTotals(): AnalyticsTotals {
+    const countRows = this.db
+      .prepare(
+        `SELECT event_type, COUNT(*) AS count FROM events GROUP BY event_type`,
+      )
+      .all() as { event_type: string; count: number }[];
+
+    const eventCounts: Record<string, number> = {};
+    for (const r of countRows) {
+      eventCounts[r.event_type] = Number(r.count);
+    }
+
+    const playersRow = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT player_id) AS cnt FROM events
+         WHERE event_type = 'player_registered' AND player_id IS NOT NULL`,
+      )
+      .get() as { cnt: number };
+
+    const scoutsRow = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT scout) AS cnt FROM events
+         WHERE event_type IN ('scout_subscribed', 'player_contacted') AND scout IS NOT NULL`,
+      )
+      .get() as { cnt: number };
+
+    const contactBuckets = this.getAnalyticsTimeseries({
+      types: ['player_contacted'],
+      bucket: 'month',
+    });
+    const subBuckets = this.getAnalyticsTimeseries({
+      types: ['scout_subscribed'],
+      bucket: 'month',
+    });
+
+    const totalContactFeesXlm = Number(
+      contactBuckets.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+    const totalSubscriptionsXlm = Number(
+      subBuckets.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+
+    return {
+      playersTotal: Number(playersRow?.cnt ?? 0),
+      scoutsTotal: Number(scoutsRow?.cnt ?? 0),
+      milestonesApprovedTotal: eventCounts['milestone_approved'] ?? 0,
+      milestonesRevokedTotal: eventCounts['milestone_revoked'] ?? 0,
+      contactsTotal: eventCounts['player_contacted'] ?? 0,
+      subscriptionsTotal: eventCounts['scout_subscribed'] ?? 0,
+      totalContactFeesXlm,
+      totalSubscriptionsXlm,
+      totalRevenueXlm: Number(
+        (totalContactFeesXlm + totalSubscriptionsXlm).toFixed(7),
+      ),
+      eventCounts,
+    };
   }
 
   /** Runs `fn` inside a single SQLite transaction (rolled back if it throws). */
