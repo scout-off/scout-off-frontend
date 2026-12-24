@@ -82,6 +82,17 @@ export const tunedRuntimeCaching: RuntimeCachingEntry[] = [
       expiration: { maxEntries: 64, maxAgeSeconds: 30 * 24 * 60 * 60 },
     },
   },
+  // Poster images for watchlisted players — cached offline with a size cap
+  // (issue #1826). Full videos are excluded; only poster/thumbnail images.
+  // LRU eviction via maxEntries keeps total storage within ~50 MB.
+  {
+    urlPattern: /\/api\/media\/poster\/.*/i,
+    handler: 'CacheFirst',
+    options: {
+      cacheName: 'watchlist-poster-cache',
+      expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+    },
+  },
   {
     urlPattern: /\/api\/(?:leaderboard|players\/search).*/i,
     handler: 'StaleWhileRevalidate',
@@ -102,8 +113,11 @@ export const tunedRuntimeCaching: RuntimeCachingEntry[] = [
  * Best-effort deletion of API/user-scoped Cache Storage entries and SW notification.
  * Called on wallet disconnect and account switch to prevent cross-account
  * data leakage on shared devices.
+ *
+ * Also posts CLEAR_OFFLINE_SNAPSHOTS to the service worker so it can relay
+ * the cleanup to all open tabs (issue #1826).
  */
-export async function clearUserCaches(): Promise<void> {
+export async function clearUserCaches(wallet?: string): Promise<void> {
   if (typeof window === 'undefined') return;
 
   // 1. Direct Cache Storage deletion
@@ -114,6 +128,7 @@ export async function clearUserCaches(): Promise<void> {
         cacheNames.map(async (name) => {
           if (
             name === 'api-cache' ||
+            name === 'watchlist-poster-cache' ||
             name.includes('api') ||
             name.includes('player-scout')
           ) {
@@ -132,6 +147,12 @@ export async function clearUserCaches(): Promise<void> {
       navigator.serviceWorker.controller.postMessage({
         type: 'CLEAR_USER_CACHES',
       });
+      if (wallet) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'CLEAR_OFFLINE_SNAPSHOTS',
+          wallet,
+        });
+      }
     } catch {
       // Best effort
     }

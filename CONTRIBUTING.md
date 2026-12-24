@@ -104,6 +104,12 @@ node scripts/validate-env.js
 - Fix it by adding the missing variable name to `.env.example` or removing the unused environment reference.
 - If the script cannot read `.env.example`, make sure the file exists in the repository root.
 
+## E2E Tests and the Server-side Soroban RPC Mock
+
+E2E tests run against a local server-side Soroban RPC mock (issue #1824) instead of the testnet. The mock starts automatically when you run `npm run test:e2e` via Playwright's `globalSetup`. It listens on port `8765` (override with `MOCK_RPC_PORT`).
+
+For per-test RPC overrides (e.g., simulating a player-not-found or RPC 503 error), see [`docs/development/mock-rpc.md`](docs/development/mock-rpc.md).
+
 ## Branch Naming Convention
 
 Use clear, descriptive branch names based on the type of work.
