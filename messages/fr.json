@@ -875,7 +875,8 @@
       "statuses": {
         "submitted": "soumise",
         "confirmed": "confirmée",
-        "failed": "échouée"
+        "failed": "échouée",
+        "pending": "en attente"
       },
       "actions": {
         "validator_add": "Validateur ajouté",

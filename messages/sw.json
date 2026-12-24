@@ -358,7 +358,8 @@
       "statuses": {
         "submitted": "imewasilishwa",
         "confirmed": "imethibitishwa",
-        "failed": "imeshindwa"
+        "failed": "imeshindwa",
+        "pending": "inasubiri"
       },
       "actions": {
         "validator_add": "Mthibitishaji Ameongezwa",

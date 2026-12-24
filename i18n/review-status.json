@@ -1082,6 +1082,9 @@
     },
     "settings.data_saver_hint": {
       "status": "machine"
+    },
+    "admin.audit_log.statuses.pending": {
+      "status": "machine"
     }
   },
   "sw": {
@@ -2166,6 +2169,9 @@
       "status": "machine"
     },
     "settings.data_saver_hint": {
+      "status": "machine"
+    },
+    "admin.audit_log.statuses.pending": {
       "status": "machine"
     }
   },
@@ -6530,6 +6536,9 @@
       "status": "placeholder_en"
     },
     "settings.data_saver_hint": {
+      "status": "placeholder_en"
+    },
+    "admin.audit_log.statuses.pending": {
       "status": "placeholder_en"
     }
   }

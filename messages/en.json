@@ -881,7 +881,8 @@
       "statuses": {
         "submitted": "submitted",
         "confirmed": "confirmed",
-        "failed": "failed"
+        "failed": "failed",
+        "pending": "pending"
       },
       "actions": {
         "validator_add": "Validator Added",

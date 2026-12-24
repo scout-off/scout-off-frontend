@@ -171,6 +171,12 @@ jest.mock('@/lib/transactionSimulation', () => ({
     }),
 }));
 
+// Audit capture is covered by adminAuditOutbox.test.ts; here just run the action.
+jest.mock('@/lib/adminAuditOutbox', () => ({
+  ...jest.requireActual('@/lib/adminAuditOutbox'),
+  runAuditedAdminAction: (_input: unknown, run: () => Promise<string>) => run(),
+}));
+
 jest.mock('@/lib/contractErrorMessage', () => ({
   CONTRACT_ERROR_MESSAGES: {},
   extractContractErrorKey: () => 'unknown',
