@@ -16,7 +16,7 @@
 
 import type { Player, Milestone } from '@/types';
 import { downloadBlob } from './download';
-import type { ContactAccessLogEvent } from './contactAccessLog';
+import type { ContactAccessLogEntry } from './contactAccessLog';
 
 export interface DataExportPayload {
   /** Schema version — bump when adding/removing fields. */
@@ -57,7 +57,7 @@ export interface DataExportPayload {
     timestamp: number;
   }>;
   /** Scouts who unlocked contact details, with public event references. */
-  contactAccessHistory: ContactAccessLogEvent[];
+  contactAccessHistory: ContactAccessLogEntry[];
 }
 
 function resolveIpfsUrl(cid: string): string | null {
@@ -77,7 +77,7 @@ function resolveIpfsUrl(cid: string): string | null {
 export function buildExportPayload(
   player: Player,
   milestones: Milestone[],
-  contactAccessHistory: ContactAccessLogEvent[] = [],
+  contactAccessHistory: ContactAccessLogEntry[] = [],
 ): DataExportPayload {
   return {
     schemaVersion: 2,

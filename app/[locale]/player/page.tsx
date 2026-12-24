@@ -30,7 +30,7 @@ import PullToRefresh from '@/components/ui/PullToRefresh';
 import Spinner from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { ARCHIVED_ENTRY_MESSAGE } from '@/lib/errors';
-import ContactAccessLog from '@/components/player/ContactAccessLog';
+import ContactAccessLogPanel from '@/components/player/ContactAccessLogPanel';
 import { fetchAllContactAccessLog } from '@/lib/contactAccessLog';
 import { downloadBlob } from '@/lib/download';
 import { fetchWithTimeout } from '@/lib/fetchWithRetry';
@@ -404,7 +404,7 @@ function PlayerDashboardContent() {
                 onDispute={(milestone) => setDisputeTarget(milestone)}
               />
 
-              <ContactAccessLog playerId={player.id} />
+              <ContactAccessLogPanel playerId={player.id} />
 
               <div className="flex flex-wrap gap-2">
                 {dataExportEnabled && (

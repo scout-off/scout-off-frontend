@@ -110,11 +110,11 @@ describe('buildExportPayload', () => {
         id: 1,
         scoutWallet: 'GSCOUT',
         scoutName: 'Alex Scout',
-        organisation: 'North Club',
-        timestamp: 1_700_000_000,
+        scoutOrganisation: 'North Club',
+        unlockedAt: 1_700_000_000,
         ledger: 123,
         explorerUrl: 'https://stellar.expert/explorer/testnet/ledger/123',
-        threadId: null,
+        txHash: null,
       },
     ];
     expect(buildExportPayload(PLAYER, [], history).contactAccessHistory).toEqual(
