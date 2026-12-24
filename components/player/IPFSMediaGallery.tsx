@@ -3,6 +3,7 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
+import { useDataSaver } from '@/hooks/useDataSaver';
 import { useVideoPosterFrame } from '@/hooks/useVideoPosterFrame';
 import { getMediaProxyUrl } from '@/lib/mediaUrl';
 import MediaReportButton from './MediaReportButton';
@@ -149,6 +150,7 @@ interface IPFSMediaItemProps {
 
 function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
   const t = useTranslations('player_profile.mediaGallery');
+  const { dataSaver } = useDataSaver();
   const [isVisible, setIsVisible] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [sourceKey, setSourceKey] = useState(0);
@@ -187,7 +189,8 @@ function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
   const videoMime = cid.endsWith('.webm') ? 'video/webm' : 'video/mp4';
 
   const generatedPoster = useVideoPosterFrame(mediaUrl, {
-    enabled: isVideo && isVisible,
+    // Capturing a poster downloads part of the video.
+    enabled: isVideo && isVisible && !dataSaver,
   });
 
   const clearStuckTimer = useCallback(() => {
@@ -319,7 +322,7 @@ function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
           return;
         }
         const hls = new Hls({
-          startLevel: prefersLowestRung() ? 0 : -1,
+          startLevel: dataSaver || prefersLowestRung() ? 0 : -1,
           capLevelToPlayerSize: true,
         });
         hlsInstance = hls;
@@ -348,7 +351,7 @@ function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
         hlsRef.current = null;
       }
     };
-  }, [isVisible, isPlaying, isVideo, hlsUrl, mediaUrl, sourceKey]);
+  }, [isVisible, isPlaying, isVideo, hlsUrl, mediaUrl, sourceKey, dataSaver]);
 
   if (isVideo) {
     return (
@@ -365,6 +368,7 @@ function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
             className="w-full h-full object-cover"
             poster={generatedPoster ?? undefined}
             controls
+            preload={dataSaver ? 'none' : undefined}
             crossOrigin="anonymous"
             onClick={() => setIsPlaying(!isPlaying)}
           >
@@ -391,6 +395,7 @@ function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
             className="w-full h-full object-cover"
             poster={generatedPoster ?? undefined}
             controls
+            preload={dataSaver ? 'none' : undefined}
             onClick={() => setIsPlaying(!isPlaying)}
           >
             {isVisible && isPlaying && !hlsUrl && (

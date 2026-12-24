@@ -13,11 +13,13 @@ import {
 } from '@/lib/notifications';
 import { useNotificationPreferences } from './useNotificationPreferences';
 import { useIndexerEventCache } from './useIndexerEventCache';
+import { useDataSaver } from './useDataSaver';
 import { useUserStream } from './useUserStream';
 import type { Notification } from '@/types';
 
 /** Poll cadence while the user event stream is unavailable. */
 const FALLBACK_POLL_MS = 60_000;
+const DATA_SAVER_POLL_MS = 300_000;
 
 /** SWR key for the current wallet's notification-center cache. */
 export function notificationsKey(wallet: string | null): string | null {
@@ -44,6 +46,7 @@ function readIdsKey(wallet: string | null): string | null {
  */
 export function useNotifications(wallet: string | null) {
   const { preferences } = useNotificationPreferences(wallet);
+  const { dataSaver } = useDataSaver();
 
   // Shared indexer event cache — no independent pagination loop here.
   const eventCache = useIndexerEventCache();
@@ -67,7 +70,8 @@ export function useNotifications(wallet: string | null) {
       void mutateAlerts();
     },
   });
-  const refreshInterval = shouldPoll('notification') ? FALLBACK_POLL_MS : 0;
+  const pollMs = dataSaver ? DATA_SAVER_POLL_MS : FALLBACK_POLL_MS;
+  const refreshInterval = shouldPoll('notification') ? pollMs : 0;
 
   // Separate SWR for server-persisted read IDs, keyed by wallet.
   const {

@@ -1220,7 +1220,11 @@
       "stored_at": "Coordonnées enregistrées (dernière mise à jour le {date}).",
       "telegram_label": "Telegram",
       "too_long": "Chaque moyen de contact doit faire 320 caractères ou moins."
-    }
+    },
+    "data_saver_title": "Économiseur de données",
+    "data_saver_desc": "Réduit l'utilisation des données sur les connexions lentes ou limitées en suspendant la lecture automatique des vidéos et en réduisant la fréquence d'actualisation.",
+    "data_saver_label": "Activer l'économiseur de données",
+    "data_saver_hint": "Détecté automatiquement depuis votre réseau. Vous pouvez modifier ce paramètre à tout moment."
   },
   "dataDeletion": {
     "modal_title": "Demander la suppression des données",

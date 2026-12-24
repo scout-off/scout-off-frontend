@@ -1220,7 +1220,11 @@
       "stored_at": "Taarifa za mawasiliano zimehifadhiwa (mwisho wa mwisho {date}).",
       "telegram_label": "Telegram",
       "too_long": "Kila njia ya mawasiliano lazima iwe na herufi 320 au kidogo."
-    }
+    },
+    "data_saver_title": "Kiokoa Data",
+    "data_saver_desc": "Hupunguza matumizi ya data kwenye miunganiko ya polepole au yenye kiwango kwa kusimamisha uchezaji wa video na kupunguza mzunguko wa kuomba data.",
+    "data_saver_label": "Washa Kiokoa Data",
+    "data_saver_hint": "Inagundulika kiotomatiki kutoka kwa mtandao wako. Unaweza kubadilisha mipangilio hii wakati wowote."
   },
   "dataDeletion": {
     "modal_title": "Omba Ufutaji wa Data",

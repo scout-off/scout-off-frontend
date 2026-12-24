@@ -1070,6 +1070,18 @@
     },
     "watchlist_notes.tag_placeholder": {
       "status": "machine"
+    },
+    "settings.data_saver_title": {
+      "status": "machine"
+    },
+    "settings.data_saver_desc": {
+      "status": "machine"
+    },
+    "settings.data_saver_label": {
+      "status": "machine"
+    },
+    "settings.data_saver_hint": {
+      "status": "machine"
     }
   },
   "sw": {
@@ -2142,6 +2154,18 @@
       "status": "machine"
     },
     "watchlist_notes.tag_placeholder": {
+      "status": "machine"
+    },
+    "settings.data_saver_title": {
+      "status": "machine"
+    },
+    "settings.data_saver_desc": {
+      "status": "machine"
+    },
+    "settings.data_saver_label": {
+      "status": "machine"
+    },
+    "settings.data_saver_hint": {
       "status": "machine"
     }
   },
@@ -6494,6 +6518,18 @@
       "status": "placeholder_en"
     },
     "apiErrors.RATE_LIMIT_UNAVAILABLE": {
+      "status": "placeholder_en"
+    },
+    "settings.data_saver_title": {
+      "status": "placeholder_en"
+    },
+    "settings.data_saver_desc": {
+      "status": "placeholder_en"
+    },
+    "settings.data_saver_label": {
+      "status": "placeholder_en"
+    },
+    "settings.data_saver_hint": {
       "status": "placeholder_en"
     }
   }
