@@ -3,7 +3,7 @@
 - **Date:** 2024-08-10
 - **Status:** Accepted
 - **Deciders:** ScoutOff engineering team
-- **Last revised:** 2024-08-10
+- **Last revised:** 2026-12-21
 
 ## Context
 
@@ -69,8 +69,9 @@ Key implementation files:
 
 **Negative:**
 
-- Vendor lock-in on Pinata for uploads — switching providers requires changing
-  the upload endpoint and re-pinning all files.
+- Vendor lock-in on Pinata for uploads. Since #1818, uploads go through a
+  provider interface and can fail over to a self-hosted Kubo node (see
+  `docs/ipfs-pinning.md`). Existing files still need re-pinning to move them.
 - Pinata has no native chunked-upload API; client-side chunking in
   `lib/ipfs.ts` re-assembles files server-side before the single Pinata call
   (see `docs/chunked-video-upload.md`).

@@ -2,6 +2,7 @@
   "ignore": [
     "BASE_REF",
     "CI",
+    "NEXT_RUNTIME",
     "NODE_ENV",
     "VERCEL",
     "E2E_ALT_WALLET_SECRET",
@@ -146,14 +147,22 @@
       "name": "UPSTASH_REDIS_REST_TOKEN",
       "requiredIn": ["production"],
       "secret": true,
-      "usedBy": ["lib/chunkedUploadStore.ts", "lib/rateLimit.ts"],
+      "usedBy": [
+        "lib/chunkedUploadStore.ts",
+        "lib/rateLimit.ts",
+        "lib/userEventBus.ts"
+      ],
       "description": "Bearer token for the Upstash Redis REST API. Server-side only — never expose to the client or commit to version control."
     },
     {
       "name": "UPSTASH_REDIS_REST_URL",
       "requiredIn": ["production"],
       "secret": false,
-      "usedBy": ["lib/chunkedUploadStore.ts", "lib/rateLimit.ts"],
+      "usedBy": [
+        "lib/chunkedUploadStore.ts",
+        "lib/rateLimit.ts",
+        "lib/userEventBus.ts"
+      ],
       "description": "Full REST URL of your Upstash Redis database (e.g. https://<db>.upstash.io)."
     },
     {
@@ -424,30 +433,39 @@
       "description": "Public site key for the Cloudflare Turnstile bot-protection widget shown on unauthenticated public forms (e.g. referral code generation). Leave blank to disable the challenge locally — the server-side check is skipped when its corresponding secret is unset (see server/.env.example). Obtain from: https://dash.cloudflare.com — Turnstile → Add widget."
     },
     {
+      "name": "KUBO_API_TOKEN",
+      "requiredIn": [],
+      "secret": true,
+      "usedBy": ["lib/healthChecks.ts", "lib/pinning/kuboProvider.ts"],
+      "description": "Optional bearer token for the Kubo RPC API (API.Authorizations in the node config). Server-side only — never expose to the client or commit to version control."
+    },
+    {
+      "name": "KUBO_API_URL",
+      "requiredIn": [],
+      "secret": true,
+      "usedBy": ["lib/healthChecks.ts", "lib/pinning/kuboProvider.ts"],
+      "description": "Base URL of a self-hosted Kubo node RPC API, e.g. http://127.0.0.1:5001. Required when PINNING_PROVIDERS includes kubo. The API controls the whole node, so never expose it publicly."
+    },
+    {
       "name": "PINATA_API_KEY",
       "requiredIn": [],
       "secret": true,
-      "usedBy": [
-        "app/api/admin/ipfs-cleanup/route.ts",
-        "app/api/ipfs/upload/complete/route.ts",
-        "app/api/ipfs/upload/route.ts",
-        "lib/pinJson.ts",
-        "lib/pinataUnpin.ts"
-      ],
+      "usedBy": ["lib/healthChecks.ts", "lib/pinataConfig.ts"],
       "description": "Pinata API key for IPFS uploads via the server-side proxy (app/api/ipfs/upload). Obtain from: https://app.pinata.cloud/keys — create a key with pinFileToIPFS scope. Server-side only — never expose to the client or commit to version control."
     },
     {
       "name": "PINATA_SECRET",
       "requiredIn": [],
       "secret": true,
-      "usedBy": [
-        "app/api/admin/ipfs-cleanup/route.ts",
-        "app/api/ipfs/upload/complete/route.ts",
-        "app/api/ipfs/upload/route.ts",
-        "lib/pinJson.ts",
-        "lib/pinataUnpin.ts"
-      ],
+      "usedBy": ["lib/healthChecks.ts", "lib/pinataConfig.ts"],
       "description": "Pinata API secret paired with PINATA_API_KEY. Server-side only — never expose to the client or commit to version control."
+    },
+    {
+      "name": "PINNING_PROVIDERS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/pinning/index.ts"],
+      "description": "Comma-separated IPFS pinning providers, tried in order: pinata, kubo. Leave blank for pinata only. See docs/ipfs-pinning.md."
     },
     {
       "name": "PINJSON_CACHE_TTL_MS",
@@ -536,6 +554,13 @@
       "usedBy": ["server/src/index.js"],
       "envFile": "server/.env.example",
       "description": "How long (ms) a client may take to send a complete request."
+    },
+    {
+      "name": "TRACE_PROPAGATION_ORIGINS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/tracePropagation.ts"],
+      "description": "Comma-separated extra origins that may receive x-request-id and traceparent headers, e.g. a self-hosted Soroban RPC node. The backend and indexer always do. Never list a third party."
     },
     {
       "name": "SENTRY_AUTH_TOKEN",
@@ -649,15 +674,30 @@
     {
       "name": "CV_SIGNING_PUBLIC_KEY",
       "requiredIn": [],
-      "usedBy": ["lib/cvSigning.ts"],
-      "description": "Optional. See .env.example and lib/cvSigning.ts."
+      "secret": false,
+      "usedBy": ["lib/cvSigning.ts", "lib/verifiableCredentials.ts"],
+      "description": "Optional Ed25519 public key for the active credential signing key. May be derived from CV_SIGNING_SECRET."
     },
     {
       "name": "CV_SIGNING_SECRET",
-      "requiredIn": [],
+      "requiredIn": ["production"],
       "secret": true,
-      "usedBy": ["lib/cvSigning.ts"],
-      "description": "Optional. See .env.example and lib/cvSigning.ts."
+      "usedBy": ["lib/cvSigning.ts", "lib/verifiableCredentials.ts"],
+      "description": "Server-only PKCS#8 Ed25519 private key used to sign CV and W3C milestone credentials."
+    },
+    {
+      "name": "CV_SIGNING_KEY_ID",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/verifiableCredentials.ts"],
+      "description": "Optional stable DID verification-method key identifier. Defaults to a deterministic identifier derived from the active public key."
+    },
+    {
+      "name": "CV_SIGNING_PUBLIC_KEYS",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/verifiableCredentials.ts"],
+      "description": "Optional JSON array of historical Ed25519 public keys (id and publicKey), retained in the DID document for verification across key rotations."
     },
     {
       "name": "DEFAULT_REFRESH_TTL_SEC",
@@ -730,8 +770,13 @@
       "name": "BACKEND_SERVICE_TOKEN",
       "requiredIn": [],
       "secret": true,
-      "usedBy": ["lib/backendUserData.ts", "server/src/routes/users.js"],
-      "description": "Shared secret the Next server sends to the Express backend /users/me export and deletion endpoints. Set the same value in the backend environment. Server-only."
+      "usedBy": [
+        "app/api/internal/user-events/route.ts",
+        "app/api/me/stream/route.ts",
+        "lib/backendUserData.ts",
+        "server/src/routes/users.js"
+      ],
+      "description": "Shared secret the Next server sends to the Express backend /users/me export and deletion endpoints, and the backend sends to /api/internal/user-events to push chat updates. Set the same value in the backend environment. Server-only."
     },
     {
       "name": "NEXT_PUBLIC_USDC_ISSUER",
@@ -860,6 +905,13 @@
       "secret": false,
       "usedBy": ["server/src/referralService.js"],
       "description": "Backend cap on unredeemed referral codes per wallet."
+    },
+    {
+      "name": "CSP_STYLE_SRC_REPORT_ONLY",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/csp.ts"],
+      "description": "Set to \"true\" to trial the strict style-src: violations are reported to /api/csp-report but not blocked. Unset enforces it."
     }
   ]
 }

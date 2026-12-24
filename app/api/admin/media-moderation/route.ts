@@ -6,7 +6,7 @@
  *   - approve:   resolves the reports and keeps the media.
  *   - deny:      resolves the reports and denylists the CID (/api/media then
  *                returns 451). With `unpin: true` the CID is also queued for
- *                Pinata unpinning through the superseded-media flow, so it
+ *                unpinning through the superseded-media flow, so it
  *                gets the same 72-hour grace period and current-CID guard
  *                (see app/api/admin/ipfs-cleanup).
  *   - reinstate: removes the CID from the denylist.

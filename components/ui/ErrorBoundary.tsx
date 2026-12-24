@@ -1,31 +1,64 @@
 import React, { Component, ReactNode } from 'react';
 import * as Sentry from '@sentry/nextjs';
+import { logger } from '@/lib/clientLogger';
 
-interface ErrorBoundaryProps {
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
+
+interface Props {
   children: ReactNode;
   fallback?: ReactNode;
 }
 
-interface ErrorBoundaryState {
+interface State {
   hasError: boolean;
-  error: Error | null;
+  error?: Error;
 }
 
-export default class ErrorBoundary extends Component<
-  ErrorBoundaryProps,
-  ErrorBoundaryState
-> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false, error: null };
+function DefaultFallback({ onRetry }: { onRetry: () => void }) {
+  let title = 'Something went wrong';
+  let description = 'An error occurred while rendering this page. Please try again.';
+  let retryLabel = 'Try again';
+
+  try {
+    const t = useTranslations('errors.boundary');
+    title = t('title');
+    description = t('description');
+    retryLabel = t('retry');
+  } catch {
+    // Intl provider may have failed; fall back to English defaults.
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  return (
+    <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 p-6 text-center">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{description}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+      >
+        {retryLabel}
+      </button>
+    </div>
+  );
+}
+
+export class ErrorBoundary extends Component<Props, State> {
+  constructor(props: Props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(error: Error): State {
     return { hasError: true, error };
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+    logger.error('ErrorBoundary caught an error', {
+      error: String(error),
+      componentStack: errorInfo.componentStack,
+    });
 
     // Forward to Sentry via the npm package's exported API (issue #1495).
     // The previous code checked `window.Sentry`, but @sentry/nextjs (v10)
@@ -42,7 +75,7 @@ export default class ErrorBoundary extends Component<
   }
 
   handleRetry = () => {
-    this.setState({ hasError: false, error: null });
+    this.setState({ hasError: false, error: undefined });
   };
 
   render() {
@@ -50,32 +83,11 @@ export default class ErrorBoundary extends Component<
       if (this.props.fallback) {
         return this.props.fallback;
       }
-
-      const isDev = process.env.NODE_ENV !== 'production';
-      return (
-        <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-            Something went wrong
-          </h2>
-          <p className="text-gray-500 dark:text-gray-400 text-center max-w-md">
-            An error occurred while rendering this page. Please try again.
-          </p>
-          {isDev && this.state.error && (
-            <pre className="text-xs text-red-600 dark:text-red-400 bg-gray-100 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg p-4 max-w-xl w-full overflow-auto text-left">
-              {this.state.error.message}
-              {this.state.error.stack ? `\n\n${this.state.error.stack}` : ''}
-            </pre>
-          )}
-          <button
-            onClick={this.handleRetry}
-            className="bg-brand-green text-black font-semibold px-6 py-2 rounded-lg hover:opacity-90 transition"
-          >
-            Try again
-          </button>
-        </div>
-      );
+      return <DefaultFallback onRetry={this.handleRetry} />;
     }
 
     return this.props.children;
   }
 }
+
+export default ErrorBoundary;

@@ -1,11 +1,8 @@
-/** Pinata API credentials used by the IPFS pin/unpin routes. */
+/** Pinata API credentials used by lib/pinning/pinataProvider.ts. */
 export interface PinataCredentials {
   apiKey: string;
   secret: string;
 }
-
-/** Error body returned by upload routes when Pinata is not configured. */
-export const PINATA_NOT_CONFIGURED_ERROR = 'IPFS uploads are not configured';
 
 /** Names of the Pinata env vars that are unset (empty when fully configured). */
 export function getMissingPinataEnvVars(): string[] {

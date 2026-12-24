@@ -16,9 +16,15 @@ export const CACHE_DEDUP_INTERVAL_MS = 30_000;
 // SWR key for the shared cache
 export const INDEXER_CACHE_KEY = 'indexer:events:shared';
 
-async function fetchAllEvents(): Promise<IndexedEvent[]> {
+interface IndexerEventCacheSnapshot {
+  events: IndexedEvent[];
+  truncated: boolean;
+}
+
+async function fetchAllEvents(): Promise<IndexerEventCacheSnapshot> {
   const all: IndexedEvent[] = [];
   let cursor: number | undefined;
+  let truncated = false;
   for (let page = 0; page < MAX_PAGES; page++) {
     const { events, nextCursor } = await fetchEvents({
       limit: PAGE_SIZE,
@@ -26,14 +32,18 @@ async function fetchAllEvents(): Promise<IndexedEvent[]> {
     });
     all.push(...events);
     if (nextCursor === null || events.length === 0) break;
+    if (page === MAX_PAGES - 1) truncated = true;
     cursor = nextCursor;
   }
-  // Apply memory bound: keep only the most-recent CACHE_MAX_EVENTS events
-  return all.length > CACHE_MAX_EVENTS ? all.slice(0, CACHE_MAX_EVENTS) : all;
+  if (all.length > CACHE_MAX_EVENTS) {
+    return { events: all.slice(0, CACHE_MAX_EVENTS), truncated: true };
+  }
+  return { events: all, truncated };
 }
 
 export interface UseIndexerEventCacheResult {
   events: IndexedEvent[];
+  truncated?: boolean;
   loading: boolean;
   error: string | null;
 }
@@ -49,10 +59,10 @@ export interface UseIndexerEventCacheResult {
  * shared cache becomes visible to ALL consumers within 30 s.
  *
  * Memory bound: CACHE_MAX_EVENTS (2000) events max; oldest are dropped
- * when the limit is exceeded on a refresh.
+ * when the limit is exceeded on a refresh and `truncated` is set to true.
  */
 export function useIndexerEventCache(): UseIndexerEventCacheResult {
-  const { data, error, isValidating } = useSWR<IndexedEvent[]>(
+  const { data, error, isValidating } = useSWR<IndexerEventCacheSnapshot>(
     INDEXER_CACHE_KEY,
     fetchAllEvents,
     {
@@ -62,7 +72,8 @@ export function useIndexerEventCache(): UseIndexerEventCacheResult {
     },
   );
   return {
-    events: data ?? [],
+    events: data?.events ?? [],
+    truncated: data?.truncated ?? false,
     loading: isValidating && !data,
     error: error?.message ?? null,
   };

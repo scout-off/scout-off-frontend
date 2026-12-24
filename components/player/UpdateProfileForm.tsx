@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { parseContractError } from '@/lib/contractErrorMessage';
 import VideoUpload from '@/components/ui/VideoUpload';
 import Button from '@/components/ui/Button';
+import ExternalLink from '@/components/ui/ExternalLink';
 
 interface UpdateProfileFormProps {
   player: Player;
@@ -124,14 +125,12 @@ export default function UpdateProfileForm({
           <p className="block text-sm font-medium text-gray-300 mb-1">
             {t('current_media_cid')}
           </p>
-          <a
+          <ExternalLink
             href={ipfsMediaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
             className="text-brand-green hover:underline font-mono text-sm"
           >
             {truncatedCid}
-          </a>
+          </ExternalLink>
         </div>
 
         <div className="bg-amber-900/20 border border-amber-900/50 p-4 rounded-lg">

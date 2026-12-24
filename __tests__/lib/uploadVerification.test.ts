@@ -1,13 +1,21 @@
 /** @jest-environment node */
-import axios from 'axios';
 import {
   sha256Hex,
-  verifyUploadedContent,
+  verifyUploadedDigest,
   UploadVerificationError,
 } from '@/lib/uploadVerification';
 
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
+const originalFetch = global.fetch;
+const mockFetch = jest.fn();
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  global.fetch = mockFetch as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
+});
 
 describe('sha256Hex', () => {
   it('produces a deterministic hash for the same bytes', () => {
@@ -20,38 +28,63 @@ describe('sha256Hex', () => {
   });
 });
 
-describe('verifyUploadedContent (issue #699)', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
+describe('verifyUploadedDigest (issue #699)', () => {
+  const digest = sha256Hex(Buffer.from('the uploaded file'));
 
   it('resolves when the gateway serves byte-identical content', async () => {
-    const uploadedBytes = Buffer.from('the uploaded file');
-    mockedAxios.get.mockResolvedValueOnce({
-      data: new Uint8Array(uploadedBytes).buffer,
-    });
+    mockFetch.mockResolvedValueOnce(new Response('the uploaded file'));
 
     await expect(
-      verifyUploadedContent('QmSomeCid', uploadedBytes),
+      verifyUploadedDigest('QmSomeCid', digest),
     ).resolves.toBeUndefined();
+    expect(mockFetch.mock.calls[0][0]).toMatch(/\/ipfs\/QmSomeCid$/);
   });
 
   it('throws UploadVerificationError when the gateway content does not match', async () => {
-    const uploadedBytes = Buffer.from('the uploaded file');
-    mockedAxios.get.mockResolvedValueOnce({
-      data: new Uint8Array(Buffer.from('a different file')).buffer,
-    });
+    mockFetch.mockResolvedValueOnce(new Response('a different file'));
 
-    await expect(
-      verifyUploadedContent('QmSomeCid', uploadedBytes),
-    ).rejects.toThrow(UploadVerificationError);
+    await expect(verifyUploadedDigest('QmSomeCid', digest)).rejects.toThrow(
+      UploadVerificationError,
+    );
   });
 
-  it('throws UploadVerificationError when the gateway request fails', async () => {
-    mockedAxios.get.mockRejectedValueOnce(new Error('network error'));
+  it.each([
+    ['cannot be reached', () => Promise.reject(new Error('network error'))],
+    [
+      'answers with an error',
+      () => Promise.resolve(new Response('', { status: 504 })),
+    ],
+  ])('throws a retryable error when the gateway %s', async (_label, answer) => {
+    mockFetch.mockImplementationOnce(answer);
 
-    await expect(
-      verifyUploadedContent('QmSomeCid', Buffer.from('anything')),
-    ).rejects.toThrow(/could not verify the upload/i);
+    await expect(verifyUploadedDigest('QmSomeCid', digest)).rejects.toThrow(
+      /could not verify the upload/i,
+    );
+  });
+
+  it('gives up when the gateway stops sending partway', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetch.mockImplementationOnce(
+        async (_url: string, init: RequestInit) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new Uint8Array([1]));
+                init.signal!.addEventListener('abort', () =>
+                  controller.error(init.signal!.reason),
+                );
+              },
+            }),
+          ),
+      );
+      const result = expect(
+        verifyUploadedDigest('QmSomeCid', digest),
+      ).rejects.toThrow(/could not verify the upload/i);
+      await jest.advanceTimersByTimeAsync(16_000);
+      await result;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

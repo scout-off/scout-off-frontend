@@ -46,10 +46,81 @@ export interface CvVerification {
   contentHash: string;
 }
 
+/**
+ * Translator shape accepted by the CV builder. Matches next-intl's
+ * `useTranslations('cv')` return value closely enough to be passed directly,
+ * while keeping this module free of a next-intl runtime dependency.
+ */
+export type CvTranslator = (
+  key: string,
+  values?: Record<string, string | number>,
+) => string;
+
+export interface CvExportOptions {
+  /** Active app locale (from `useLocale()`), used for date formatting. */
+  locale?: string;
+  /** Translator scoped to the `cv` namespace (from `useTranslations('cv')`). */
+  t?: CvTranslator;
+}
+
+const DEFAULT_LOCALE = 'en';
+
+/** English fallbacks used when no translator is supplied (e.g. unit tests). */
+const CV_FALLBACK_STRINGS: Record<string, string> = {
+  title: 'ScoutOff — Player CV',
+  meta: '{position} · {region} · Age {age} · {nationality}',
+  progress_level: 'Progress Level',
+  progress_value: '{label} (Level {level} of 3)',
+  stats: 'Stats',
+  goals: 'Goals: {count}',
+  assists: 'Assists: {count}',
+  appearances: 'Appearances: {count}',
+  clean_sheets: 'Clean Sheets: {count}',
+  milestone_history: 'Milestone History',
+  no_milestones: 'No milestones recorded yet.',
+  validated_by: 'Validated by {validator} · {date}',
+  verify_this_cv: 'Verify this CV',
+  token: 'Token: {token}…',
+  generated: 'Generated {date} · scoutoff.app',
+};
+
+function interpolate(
+  template: string,
+  values?: Record<string, string | number>,
+): string {
+  if (!values) return template;
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}
+
+function makeTranslator(t?: CvTranslator): CvTranslator {
+  return (key, values) => {
+    if (t) {
+      try {
+        const translated = t(key, values);
+        if (translated && translated !== key) return translated;
+      } catch {
+        // fall through to the English fallback
+      }
+    }
+    return interpolate(CV_FALLBACK_STRINGS[key] ?? key, values);
+  };
+}
+
+function formatCvDate(timestampSeconds: number, locale: string): string {
+  try {
+    return new Date(timestampSeconds * 1000).toLocaleDateString(locale);
+  } catch {
+    return new Date(timestampSeconds * 1000).toLocaleDateString(DEFAULT_LOCALE);
+  }
+}
+
 /** Requests a server signature bound to the currently displayed chain data. */
 export async function requestCvVerification(
   player: Player,
   milestones: Milestone[],
+  locale: string = DEFAULT_LOCALE,
 ): Promise<CvVerification> {
   const contentHash = await hashCvContent(buildCvContent(player, milestones));
   const response = await fetchWithTimeout('/api/cv/sign', {
@@ -74,7 +145,6 @@ export async function requestCvVerification(
     );
   }
 
-  const locale = window.location.pathname.split('/')[1] || 'en';
   return {
     ...result,
     url: `${window.location.origin}/${locale}/verify/${result.token}`,
@@ -200,7 +270,10 @@ export async function generatePlayerCvPdf(
   player: Player,
   milestones: Milestone[],
   verification?: CvVerification,
+  options: CvExportOptions = {},
 ): Promise<Uint8Array> {
+  const locale = options.locale || DEFAULT_LOCALE;
+  const t = makeTranslator(options.t);
   // Dynamic imports keep pdf-lib and fontkit out of every route's initial JS.
   const [{ PDFDocument, rgb }, fontkit] = await Promise.all([
     import('pdf-lib'),
@@ -271,7 +344,7 @@ export async function generatePlayerCvPdf(
     y -= size + gapAfter;
   }
 
-  drawText('ScoutOff — Player CV', {
+  drawText(t('title'), {
     size: 11,
     font: boldFont,
     color: GREEN,
@@ -280,33 +353,41 @@ export async function generatePlayerCvPdf(
 
   drawText(player.vitals.name, { size: 24, font: boldFont, gapAfter: 4 });
   drawText(
-    `${player.vitals.position} · ${player.vitals.region} · Age ${player.vitals.age} · ${player.vitals.nationality}`,
+    t('meta', {
+      position: player.vitals.position,
+      region: player.vitals.region,
+      age: player.vitals.age,
+      nationality: player.vitals.nationality,
+    }),
     { size: 11, color: MUTED, gapAfter: 20 },
   );
 
-  drawText('Progress Level', { size: 13, font: boldFont, gapAfter: 6 });
+  drawText(t('progress_level'), { size: 13, font: boldFont, gapAfter: 6 });
   drawText(
-    `${getProgressLabel(player.progressLevel)} (Level ${player.progressLevel} of 3)`,
+    t('progress_value', {
+      label: getProgressLabel(player.progressLevel),
+      level: player.progressLevel,
+    }),
     { size: 11, gapAfter: 20 },
   );
 
   if (player.stats) {
-    drawText('Stats', { size: 13, font: boldFont, gapAfter: 6 });
+    drawText(t('stats'), { size: 13, font: boldFont, gapAfter: 6 });
     const statLines = [
-      `Goals: ${player.stats.goals}`,
-      `Assists: ${player.stats.assists}`,
-      `Appearances: ${player.stats.appearances}`,
+      t('goals', { count: player.stats.goals }),
+      t('assists', { count: player.stats.assists }),
+      t('appearances', { count: player.stats.appearances }),
     ];
     if (player.vitals.position === 'GK') {
-      statLines.push(`Clean Sheets: ${player.stats.clean_sheets ?? 0}`);
+      statLines.push(t('clean_sheets', { count: player.stats.clean_sheets ?? 0 }));
     }
     drawText(statLines.join('   ·   '), { size: 11, gapAfter: 20 });
   }
 
-  drawText('Milestone History', { size: 13, font: boldFont, gapAfter: 8 });
+  drawText(t('milestone_history'), { size: 13, font: boldFont, gapAfter: 8 });
 
   if (milestones.length === 0) {
-    drawText('No milestones recorded yet.', { size: 11, color: MUTED });
+    drawText(t('no_milestones'), { size: 11, color: MUTED });
   } else {
     const chronological = [...milestones].sort(
       (a, b) => a.timestamp - b.timestamp,

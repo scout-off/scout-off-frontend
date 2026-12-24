@@ -35,45 +35,8 @@ import {
 } from '@/lib/supersededMediaStore';
 import { getPlayer } from '@/lib/contract';
 import { privateJson } from '@/lib/httpResponses';
-import { withTimeoutSignal } from '@/lib/fetchTimeout';
-
-const PINATA_UNPIN_TIMEOUT_MS = 10_000;
-
-function pinataunpinUrl(cid: string): string {
-  return `https://api.pinata.cloud/pinning/unpin/${encodeURIComponent(cid)}`;
-}
-
-/** Calls Pinata's unpin API for a single CID. Returns null on success, error message on failure. */
-async function unpinFromPinata(cid: string): Promise<string | null> {
-  const apiKey = process.env.PINATA_API_KEY;
-  const apiSecret = process.env.PINATA_SECRET;
-
-  if (!apiKey || !apiSecret) {
-    return 'Pinata credentials not configured (PINATA_API_KEY / PINATA_SECRET missing)';
-  }
-
-  try {
-    return await withTimeoutSignal(PINATA_UNPIN_TIMEOUT_MS, async (signal) => {
-      const res = await fetch(pinataunpinUrl(cid), {
-        method: 'DELETE',
-        headers: {
-          pinata_api_key: apiKey,
-          pinata_secret_api_key: apiSecret,
-        },
-        signal,
-      });
-
-      if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        return `Pinata responded ${res.status}: ${body}`;
-      }
-
-      return null; // success
-    });
-  } catch (err) {
-    return err instanceof Error ? err.message : 'Unknown fetch error';
-  }
-}
+import { unpinCid } from '@/lib/pinning';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * Collects every CID currently referenced by a player's on-chain record:
@@ -101,7 +64,7 @@ async function getReferencedCids(playerId: string): Promise<Set<string>> {
 
 // ─── GET ─────────────────────────────────────────────────────────────────────
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -118,7 +81,7 @@ export interface CleanupResponse {
   errors: Array<{ cid: string; error: string }>;
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const admin = requireAdminWallet(req);
   if (!admin) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -159,9 +122,12 @@ export async function POST(req: NextRequest) {
         return;
       }
 
-      const err = await unpinFromPinata(record.cid);
-      if (err) {
-        errors.push({ cid: record.cid, error: err });
+      const result = await unpinCid(record.cid);
+      if (!result.ok) {
+        errors.push({
+          cid: record.cid,
+          error: result.error ?? 'Unknown unpin error',
+        });
       } else {
         markUnpinned(record.id);
         unpinned.push(record.cid);
@@ -172,3 +138,6 @@ export async function POST(req: NextRequest) {
   const response: CleanupResponse = { unpinned, skipped, errors };
   return privateJson(response);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/admin/ipfs-cleanup');
+export const POST = withRouteTelemetry(handlePost, '/api/admin/ipfs-cleanup');

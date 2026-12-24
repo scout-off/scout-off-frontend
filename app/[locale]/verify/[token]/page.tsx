@@ -4,6 +4,7 @@ import { getMilestoneHistory, getPlayer } from '@/lib/contract';
 import { buildCvContent, canonicalizeCvContent } from '@/lib/cvVerification';
 import { hashCanonicalCvContent, verifyCvToken } from '@/lib/cvSigning';
 import type { Milestone, Player } from '@/types';
+import VerifyCredentialForm from '@/components/player/VerifyCredentialForm';
 
 interface VerifyPageProps {
   params: Promise<{ locale: string; token: string }>;
@@ -40,6 +41,7 @@ function Result({
         <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="mt-3 text-sm leading-6">{message}</p>
       </section>
+      <VerifyCredentialForm />
     </main>
   );
 }

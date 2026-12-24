@@ -46,7 +46,7 @@ export default function ContractPausedBanner() {
   const visible = paused && !dismissed;
 
   return (
-    <div aria-live="polite" style={{ minHeight: visible ? undefined : 0 }}>
+    <div aria-live="polite">
       {visible && (
         <div className="w-full bg-yellow-300 text-black px-4 py-3 flex items-center justify-between gap-4 sticky top-0 z-40 border-b border-yellow-400">
           <div>

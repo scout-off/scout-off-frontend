@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { IPFS_FALLBACK_GATEWAYS } from './ipfsGateways';
+import { parseRetryAfter } from './retryAfter';
 
 const PRIMARY_GATEWAY =
   process.env.NEXT_PUBLIC_IPFS_GATEWAY ?? 'https://gateway.pinata.cloud/ipfs';
@@ -191,11 +192,26 @@ export class ChunkedUploadError extends Error {
 /**
  * `uploading` covers the byte-transfer of chunks to our server, which has
  * real, granular progress. `processing` covers the server assembling the
- * chunks and pinning the result to IPFS/Pinata via `/complete` — a single
+ * chunks and pinning the result to IPFS via `/complete` — a single
  * request with no sub-progress, so it's surfaced as a distinct phase rather
  * than a progress percentage that would otherwise appear stuck at 100%.
  */
 export type ChunkedUploadPhase = 'uploading' | 'processing';
+
+export interface ChunkedUploadStatus {
+  receivedChunks: number[];
+  totalChunks: number;
+}
+
+export async function getChunkedUploadStatus(
+  sessionId: string,
+): Promise<ChunkedUploadStatus> {
+  const response = await axios.get<ChunkedUploadStatus>(
+    '/api/ipfs/upload/status',
+    { params: { sessionId } },
+  );
+  return response.data;
+}
 
 export interface ChunkedUploadOptions {
   /** Called after each chunk is confirmed uploaded, with overall progress in [0, 1]. */
@@ -217,73 +233,57 @@ function sleep(ms: number): Promise<void> {
 async function uploadChunkWithRetry(
   sessionId: string,
   chunkIndex: number,
-  blob: Blob,
+  chunk: Blob,
+  totalChunks: number,
 ): Promise<void> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= MAX_CHUNK_RETRIES; attempt++) {
-    if (attempt > 0) {
-      await sleep(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1));
-    }
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < MAX_CHUNK_RETRIES; attempt++) {
     try {
       const form = new FormData();
-      form.set('sessionId', sessionId);
-      form.set('chunkIndex', String(chunkIndex));
-      form.set('chunk', blob);
+      form.append('sessionId', sessionId);
+      form.append('chunkIndex', String(chunkIndex));
+      form.append('chunk', chunk);
+
       await axios.post('/api/ipfs/upload/chunk', form);
       return;
     } catch (err) {
-      lastErr = err;
-      // If this is a 429 response, extract retryAfterSec and throw immediately
-      // rather than retrying (retries won't help against a rate limit)
+      lastError = err;
+
       if (axios.isAxiosError(err) && err.response?.status === 429) {
-        const retryAfter = (err.response?.headers as any)?.['retry-after'];
-        const retryAfterSec = retryAfter ? parseInt(retryAfter, 10) : undefined;
+        const retryAfterSec = parseRetryAfter(
+          err.response.headers?.get('retry-after'),
+        );
         throw new ChunkedUploadError(
-          'Upload rate limited. Please wait and try again.',
+          `Rate limited while uploading chunk ${chunkIndex}`,
           sessionId,
           chunkIndex,
-          0, // totalChunks not known at this point
+          totalChunks,
           retryAfterSec,
         );
       }
-      // Other 4xx responses (bad chunk index, unknown/expired session) won't
-      // succeed on retry — surface them immediately.
-      if (
-        axios.isAxiosError(err) &&
-        err.response &&
-        err.response.status >= 400 &&
-        err.response.status < 500
-      ) {
-        throw err;
+
+      if (attempt < MAX_CHUNK_RETRIES - 1) {
+        await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt);
       }
     }
   }
-  throw lastErr;
+
+  throw new ChunkedUploadError(
+    `Failed to upload chunk ${chunkIndex} after ${MAX_CHUNK_RETRIES} attempts`,
+    sessionId,
+    chunkIndex,
+    totalChunks,
+  );
 }
 
 /**
- * Fetches which chunk indices a session has already received — used both
- * internally (resuming from a `resumeSessionId`) and by callers that want
- * to inspect progress independently.
- */
-export async function getChunkedUploadStatus(
-  sessionId: string,
-): Promise<{ receivedChunks: number[]; totalChunks: number }> {
-  const { data } = await axios.get('/api/ipfs/upload/status', {
-    params: { sessionId },
-  });
-  return data;
-}
-
-/**
- * Uploads a file in fixed-size chunks that can resume after a mid-transfer
- * failure instead of restarting from byte zero.
+ * Upload a file to IPFS in fixed-size chunks with per-chunk retries and
+ * resumable session state.
  *
- * @param file - The file to upload.
- * @param options - Progress callback and/or a session id to resume.
+ * @param file    - The file to upload.
+ * @param options - Progress/phase callbacks and optional resume session id.
  * @returns The IPFS CID string assigned by the pinning service.
- * @throws {ChunkedUploadError} When a chunk fails after exhausting retries —
- *   catch this and pass `err.sessionId` as `resumeSessionId` on retry.
  */
 export async function uploadToIPFSChunked(
   file: File,
@@ -291,29 +291,24 @@ export async function uploadToIPFSChunked(
 ): Promise<string> {
   const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE_BYTES));
 
-  options.onPhaseChange?.('uploading');
-
   let sessionId = options.resumeSessionId;
-  let startChunk = 0;
+  let uploadedChunks = 0;
 
-  if (sessionId) {
-    const status = await getChunkedUploadStatus(sessionId);
-    startChunk = status.receivedChunks.length;
-  } else {
+  if (!sessionId) {
     try {
       const { data } = await axios.post('/api/ipfs/upload/init', {
-        filename: file.name,
-        fileType: file.type,
+        fileName: file.name,
         fileSize: file.size,
         totalChunks,
       });
       sessionId = data.sessionId as string;
     } catch (err) {
       if (axios.isAxiosError(err) && err.response?.status === 429) {
-        const retryAfter = (err.response?.headers as any)?.['retry-after'];
-        const retryAfterSec = retryAfter ? parseInt(retryAfter, 10) : undefined;
+        const retryAfterSec = parseRetryAfter(
+          err.response.headers?.get('retry-after'),
+        );
         throw new ChunkedUploadError(
-          'Upload rate limited. Please wait and try again.',
+          'Rate limited while initialising upload',
           '',
           0,
           totalChunks,
@@ -324,78 +319,38 @@ export async function uploadToIPFSChunked(
     }
   }
 
-  options.onProgress?.(startChunk / totalChunks);
+  options.onPhaseChange?.('uploading');
 
-  for (let i = startChunk; i < totalChunks; i++) {
+  for (let i = uploadedChunks; i < totalChunks; i++) {
     const start = i * CHUNK_SIZE_BYTES;
-    const end = Math.min(start + CHUNK_SIZE_BYTES, file.size);
-    const chunkBlob = file.slice(start, end);
+    const chunk = file.slice(start, start + CHUNK_SIZE_BYTES);
 
-    try {
-      await uploadChunkWithRetry(sessionId, i, chunkBlob);
-    } catch {
-      throw new ChunkedUploadError(
-        'Upload interrupted. You can resume from where it left off.',
-        sessionId,
-        i,
-        totalChunks,
-      );
-    }
-    options.onProgress?.((i + 1) / totalChunks);
+    await uploadChunkWithRetry(sessionId, i, chunk, totalChunks);
+    uploadedChunks = i + 1;
+    options.onProgress?.(uploadedChunks / totalChunks);
   }
 
   options.onPhaseChange?.('processing');
+
   try {
     const { data } = await axios.post('/api/ipfs/upload/complete', {
       sessionId,
+      totalChunks,
     });
     return data.cid as string;
   } catch (err) {
     if (axios.isAxiosError(err) && err.response?.status === 429) {
-      const retryAfter = (err.response?.headers as any)?.['retry-after'];
-      const retryAfterSec = retryAfter ? parseInt(retryAfter, 10) : undefined;
+      const retryAfterSec = parseRetryAfter(
+        err.response.headers?.get('retry-after'),
+      );
       throw new ChunkedUploadError(
-        'Upload rate limited. Please wait and try again.',
+        'Rate limited while finalising upload',
         sessionId,
-        totalChunks,
+        uploadedChunks,
         totalChunks,
         retryAfterSec,
       );
     }
     throw err;
   }
-}
-
-/**
- * Resolve a full URL for an IPFS CID using concurrent gateway racing.
- *
- * All gateways are probed simultaneously with HEAD requests. The first to
- * return a successful response wins; the rest are cancelled. This replaces
- * the former sequential loop (which tried one gateway at a time, waiting up
- * to 8 s per failure before moving on) and is now the backing implementation
- * used by both this function and the hooks that drive {@link IPFSMediaGallery}.
- *
- * A console warning is emitted when the winning gateway is not the primary.
- *
- * @param cid       - The IPFS content identifier to resolve.
- * @param fallbacks - Optional ordered list of fallback gateway base URLs.
- *                    Defaults to {@link DEFAULT_IPFS_FALLBACKS}.
- * @returns The resolved URL string from the fastest-responding gateway.
- *
- * @throws {Error} When all gateways fail or time out without a successful response.
- *
- * @example
- * // Basic usage — uses default fallbacks
- * const url = await ipfsUrl("QmXyz...");
- *
- * @example
- * // Custom fallback list
- * const url = await ipfsUrl("QmXyz...", ["https://my-gateway.example.com/ipfs"]);
- */
-export async function ipfsUrl(
-  cid: string,
-  fallbacks: string[] = DEFAULT_IPFS_FALLBACKS,
-): Promise<string> {
-  const result = await raceGateways(cid, fallbacks);
-  return result.url;
 }

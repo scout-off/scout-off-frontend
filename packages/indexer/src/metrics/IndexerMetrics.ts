@@ -268,6 +268,14 @@ export class IndexerMetrics {
     this._lastCursorSeenByMetrics = toLedger;
   }
 
+  /**
+   * Clears the active retention-window gap indicator after archival backfill
+   * closes all open gaps (issue #1827).
+   */
+  clearRetentionWindowGap(): void {
+    this._lastRetentionWindowGap = null;
+  }
+
   // ── Snapshot ─────────────────────────────────────────────────────────────────
 
   /** Returns an immutable snapshot of current metrics. */

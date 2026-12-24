@@ -8,6 +8,7 @@ import {
   SavedSearchAlertStore,
   type SavedSearchAlert,
 } from './savedSearchAlertStore';
+import { publishUserEvent } from './userEventBus';
 
 export interface SavedSearchAlertChannel {
   name: string;
@@ -28,6 +29,18 @@ export const inAppAlertChannel: SavedSearchAlertChannel = {
   },
 };
 
+/**
+ * Tells connected clients to reload their alerts (issue #1816). Must run after
+ * the in-app channel, which is what makes the alerts visible.
+ */
+export const streamAlertChannel: SavedSearchAlertChannel = {
+  name: 'stream',
+  async deliver(wallet) {
+    await publishUserEvent(wallet, 'notification', { kind: 'alerts' });
+  },
+};
+
 export const SAVED_SEARCH_ALERT_CHANNELS: SavedSearchAlertChannel[] = [
   inAppAlertChannel,
+  streamAlertChannel,
 ];

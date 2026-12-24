@@ -58,17 +58,25 @@ jobs:
       - run: npm run lint
       - name: i18n hard-coded string check (warning mode)
         run: node scripts/check-hardcoded-strings.js
+      - name: OpenAPI coverage check (#1849)
+        run: node scripts/check-openapi-coverage.js
       - run: npm run type-check
-      - run: npm run test
-      # Explicit, named accessibility gate: existing *.a11y.test.tsx specs
-      # (jest-axe based) already run as part of `npm run test` above, but
-      # calling them out as their own step makes the a11y gate visible in
-      # the CI UI and fails loudly/separately if a new critical/serious
-      # axe violation is introduced. New page-level a11y coverage (player,
-      # scout, validator dashboards; player public profile) should follow
-      # this same *.a11y.test.tsx convention.
-      - name: Accessibility (axe) checks
-        run: npx jest --ci --testPathPattern='a11y'
+      # Issue #1867: Jest runs exactly once per CI run, here, with coverage
+      # enabled. The coverage output is uploaded as an artifact and consumed by
+      # the `coverage` job below (threshold gating, Codecov upload and the job
+      # summary), so the suite is no longer executed twice. The a11y specs
+      # (*.a11y.test.tsx) are part of this same run — see the `coverage` job for
+      # the named accessibility gate that reads the results.
+      - name: Run tests with coverage
+        run: npm run test -- --coverage --ci --coverageReporters=lcov --coverageReporters=text-summary --coverageReporters=json-summary
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 7
       - run: node scripts/validate-env.js
       - run: node scripts/check-locale-keys.js
       # Storybook coverage check (issue #1524): components/ui/ is now a BLOCKING
@@ -160,6 +168,10 @@ jobs:
           BASE_REF: origin/${{ github.event.pull_request.base.ref }}
         run: node scripts/check-test-coverage-diff.js
 
+  # Issue #1867: this job no longer runs Jest. It consumes the coverage output
+  # produced by the single Jest run in the `lint` job (uploaded as the
+  # `coverage` artifact) and reuses it for threshold gating, the Codecov upload
+  # and the job summary.
   coverage:
     runs-on: ubuntu-latest
     steps:
@@ -172,11 +184,33 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
-      # Run tests with coverage collection. Thresholds (lines: 80 %, branches: 70 %,
-      # functions: 80 %, statements: 80 %) are enforced via coverageThreshold in
-      # jest.config.js — the step fails automatically if any threshold is breached.
-      - name: Run tests with coverage
-        run: npm run test -- --coverage --ci --coverageReporters=lcov --coverageReporters=text-summary
+      - name: Download coverage artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: coverage
+          path: coverage
+
+      # Thresholds (lines: 80 %, branches: 70 %, functions: 80 %, statements: 80 %)
+      # are enforced via coverageThreshold in jest.config.js. Jest already
+      # enforced them during the single test run; this step re-checks the
+      # downloaded coverage-summary.json so the gate stays visible here and
+      # fails loudly if the artifact is missing or below threshold.
+      - name: Enforce coverage thresholds
+        run: |
+          node -e "
+            const fs = require('fs');
+            const data = JSON.parse(fs.readFileSync('coverage/coverage-summary.json', 'utf8'));
+            const t = data.total;
+            const thresholds = { lines: 80, branches: 70, functions: 80, statements: 80 };
+            let failed = false;
+            for (const [key, min] of Object.entries(thresholds)) {
+              const pct = t[key].pct;
+              const ok = pct >= min;
+              console.log((ok ? 'PASS' : 'FAIL') + ' ' + key + ': ' + pct + '% (min ' + min + '%)');
+              if (!ok) failed = true;
+            }
+            if (failed) process.exit(1);
+          "
 
       # Upload the lcov report to Codecov for per-file drill-down and PR annotations.
       - name: Upload coverage to Codecov
@@ -266,10 +300,16 @@ jobs:
 
       - run: npm ci
 
+      - name: Lint backend
+        run: npm run lint
+
+      - name: Type-check backend
+        run: npm run typecheck
+
       - name: Test backend
         # Node 22+ treats --test args as globs, so a bare directory no longer
         # expands to the files inside it.
-        run: node --test --experimental-test-coverage 'test/**/*.test.js'
+        run: node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=70 'test/**/*.test.js'
 
   build:
     # Standalone build job — separated from the `lint` job so its

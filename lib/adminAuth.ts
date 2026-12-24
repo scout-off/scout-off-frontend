@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getSessionWallet } from './session';
+import { currentTraceHeaders } from './tracePropagation';
 
 /**
  * Returns the admin's wallet address if `req`'s session cookie verifies
@@ -65,7 +66,9 @@ export async function loadAdminAccount(
   const adminAddress = process.env.NEXT_PUBLIC_ADMIN_ADDRESS;
   if (!adminAddress) return null;
 
-  const res = await fetch(`${horizonUrl}/accounts/${adminAddress}`);
+  const res = await fetch(`${horizonUrl}/accounts/${adminAddress}`, {
+    headers: currentTraceHeaders(horizonUrl),
+  });
   if (!res.ok) return null;
 
   const data = (await res.json()) as {
