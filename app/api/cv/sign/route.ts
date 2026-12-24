@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMilestoneHistory, getPlayer } from '@/lib/contract';
 import { fetchPlayerEvents } from '@/lib/indexerClient';
-import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import { buildCvContent, canonicalizeCvContent } from '@/lib/cvVerification';
 import { createCvToken, hashCanonicalCvContent } from '@/lib/cvSigning';
 import type { Milestone, Player } from '@/types';
 
 export const runtime = 'nodejs';
 
-const RATE_LIMIT = 10;
-const WINDOW_MS = 60 * 1000;
 const MAX_INDEXER_PAGES = 10;
 
 async function getLedgerReferences(playerId: string, milestones: Milestone[]) {
@@ -45,20 +43,8 @@ async function getLedgerReferences(playerId: string, milestones: Milestone[]) {
 }
 
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req);
-  const rateLimit = await checkRateLimit(`cv-sign:${ip}`, {
-    limit: RATE_LIMIT,
-    windowMs: WINDOW_MS,
-  });
-  if (rateLimit.limited) {
-    return NextResponse.json(
-      { error: 'Too many CV export requests. Please try again shortly.' },
-      {
-        status: 429,
-        headers: { 'Retry-After': String(rateLimit.retryAfterSec ?? 60) },
-      },
-    );
-  }
+  const limited = await applyRateLimit(req, POLICIES.cvSign);
+  if (limited) return limited;
 
   let body: unknown;
   try {

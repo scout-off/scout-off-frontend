@@ -25,3 +25,5 @@ export const logger = {
   error: (message: string, fields?: LogFields) =>
     emit('error', message, fields),
 };
+
+export const clientLogger = logger;

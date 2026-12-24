@@ -198,6 +198,21 @@ export class ChunkedUploadError extends Error {
  */
 export type ChunkedUploadPhase = 'uploading' | 'processing';
 
+export interface ChunkedUploadStatus {
+  receivedChunks: number[];
+  totalChunks: number;
+}
+
+export async function getChunkedUploadStatus(
+  sessionId: string,
+): Promise<ChunkedUploadStatus> {
+  const response = await axios.get<ChunkedUploadStatus>(
+    '/api/ipfs/upload/status',
+    { params: { sessionId } },
+  );
+  return response.data;
+}
+
 export interface ChunkedUploadOptions {
   /** Called after each chunk is confirmed uploaded, with overall progress in [0, 1]. */
   onProgress?: (fraction: number) => void;

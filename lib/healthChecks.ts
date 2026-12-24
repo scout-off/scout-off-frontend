@@ -198,7 +198,7 @@ export async function checkContract(): Promise<CheckResult> {
 
 export const DEPENDENCY_HINTS: Record<string, string> = {
   redis:
-    'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN; rate limiting and chunked uploads fall back to per-instance memory without them.',
+    'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. Security-critical rate limits fail closed without Redis; upload paths may degrade to local limits.',
   pinata:
     'Check PINATA_API_KEY and PINATA_SECRET; uploads fail at the pinning step when they are wrong.',
   sessionStore:

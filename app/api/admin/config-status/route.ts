@@ -39,6 +39,16 @@ export async function GET(req: NextRequest) {
   return privateJson([
     ...result,
     {
+      name: 'RATE_LIMIT_STORE',
+      required: process.env.NODE_ENV === 'production',
+      secret: false,
+      present: Boolean(
+        process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+          process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+      ),
+      policy: 'fail-closed',
+    },
+    {
       name: 'TURNSTILE',
       required: false,
       secret: false,
