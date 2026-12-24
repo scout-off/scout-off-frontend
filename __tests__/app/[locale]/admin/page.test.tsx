@@ -554,7 +554,9 @@ describe('AdminDashboard page', () => {
 
   it('withdraws platform fees and shows a success transaction status', async () => {
     mockPublicKey = ADMIN_ADDRESS;
-    mockGetPlatformFees.mockResolvedValueOnce(1_000_000_000).mockResolvedValueOnce(0);
+    mockGetPlatformFees
+      .mockResolvedValueOnce(1_000_000_000)
+      .mockResolvedValueOnce(0);
     mockBuildWithdrawFees.mockResolvedValue('withdraw-xdr');
     mockSignAndSubmit.mockResolvedValue({ hash: 'withdraw-hash' });
 
