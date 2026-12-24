@@ -897,6 +897,13 @@
       "secret": false,
       "usedBy": ["server/src/referralService.js"],
       "description": "Backend cap on unredeemed referral codes per wallet."
+    },
+    {
+      "name": "CSP_STYLE_SRC_REPORT_ONLY",
+      "requiredIn": [],
+      "secret": false,
+      "usedBy": ["lib/csp.ts"],
+      "description": "Set to \"true\" to trial the strict style-src: violations are reported to /api/csp-report but not blocked. Unset enforces it."
     }
   ]
 }

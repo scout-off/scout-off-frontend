@@ -69,22 +69,11 @@ export default async function HomePage(props: {
         <ReturnToRedirect returnTo={searchParams.returnTo} />
       )}
       {/* ── Hero ──────────────────────────────────────────────────────────── */}
-      <section
-        className="relative flex flex-col items-center text-center gap-8 py-24 px-4 overflow-hidden rounded-2xl"
-        style={{
-          background:
-            'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,200,83,0.12) 0%, transparent 70%), linear-gradient(180deg, #0d1526 0%, #0A0F1E 100%)',
-        }}
-      >
+      <section className="hero-gradient relative flex flex-col items-center text-center gap-8 py-24 px-4 overflow-hidden rounded-2xl">
         {/* Subtle grid overlay */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.04]"
-          style={{
-            backgroundImage:
-              'linear-gradient(#00C853 1px, transparent 1px), linear-gradient(90deg, #00C853 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-          }}
+          className="hero-grid pointer-events-none absolute inset-0 opacity-[0.04]"
         />
 
         <div className="relative z-10 flex flex-col items-center gap-6 max-w-3xl mx-auto">

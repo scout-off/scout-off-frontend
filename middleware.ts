@@ -13,7 +13,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 // Edge-safe policy table (rateLimitPolicies itself imports the session store).
 import { POLICIES, type RateLimitPolicy } from '@/lib/rateLimitPolicyRegistry';
 import { ApiErrorCode } from '@/lib/apiErrorCodes';
-import { buildCsp } from '@/lib/csp';
+import { buildCsp, buildReportOnlyCsp } from '@/lib/csp';
 import { normaliseAdminPath } from '@/lib/adminRoutePath';
 
 function getLocale(request: NextRequest): string {
@@ -60,6 +60,16 @@ export async function middleware(request: NextRequest) {
   // in the Edge runtime used by Next.js middleware.
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp({ nonce });
+  const reportOnlyCsp = buildReportOnlyCsp({ nonce });
+  const setCspHeaders = (response: NextResponse) => {
+    response.headers.set('Content-Security-Policy', csp);
+    if (reportOnlyCsp) {
+      response.headers.set(
+        'Content-Security-Policy-Report-Only',
+        reportOnlyCsp,
+      );
+    }
+  };
 
   // Admin API routes (including the bare `/api/admin` path) are JSON endpoints:
   // they must never fall through to the locale redirect below, which would
@@ -149,7 +159,7 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.next({
       request: { headers: requestHeaders },
     });
-    response.headers.set('Content-Security-Policy', csp);
+    setCspHeaders(response);
     return response;
   }
 
@@ -184,7 +194,7 @@ export async function middleware(request: NextRequest) {
     maxAge: LOCALE_COOKIE_MAX_AGE,
     sameSite: 'lax',
   });
-  response.headers.set('Content-Security-Policy', csp);
+  setCspHeaders(response);
   return response;
 }
 
