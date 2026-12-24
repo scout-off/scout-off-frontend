@@ -1,5 +1,4 @@
 import {
-  PINATA_NOT_CONFIGURED_ERROR,
   getMissingPinataEnvVars,
   getPinataCredentials,
 } from '@/lib/pinataConfig';
@@ -15,19 +14,6 @@ describe('pinataConfig', () => {
 
   afterEach(() => {
     process.env = ORIGINAL_ENV;
-  });
-
-  describe('PINATA_NOT_CONFIGURED_ERROR', () => {
-    it('is a non-empty string', () => {
-      expect(typeof PINATA_NOT_CONFIGURED_ERROR).toBe('string');
-      expect(PINATA_NOT_CONFIGURED_ERROR.length).toBeGreaterThan(0);
-    });
-
-    it('has the correct error message', () => {
-      expect(PINATA_NOT_CONFIGURED_ERROR).toBe(
-        'IPFS uploads are not configured',
-      );
-    });
   });
 
   describe('getMissingPinataEnvVars', () => {

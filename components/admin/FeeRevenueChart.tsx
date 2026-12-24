@@ -118,14 +118,14 @@ export default function FeeRevenueChart() {
             {truncated && (
               <span
                 role="status"
-                className="inline-flex items-center rounded-full border border-yellow-600/50 bg-yellow-950/30 px-2 py-0.5 text-[11px] font-medium text-yellow-300"
+                className="rounded-full border border-yellow-600/50 bg-yellow-950/40 px-2.5 py-0.5 text-xs font-medium text-yellow-300"
               >
                 {t('data_truncated')}
               </span>
             )}
           </div>
           <p className="text-sm text-gray-400 mt-1">{t('description')}</p>
-          <p className="text-xs text-gray-500 mt-1">{t('utc_note')}</p>
+          <p className="text-xs text-gray-500 mt-1">{t('utc_buckets_note')}</p>
         </div>
         <div className="flex gap-1 rounded-lg border border-gray-700 p-1">
           {PERIODS.map((p) => (

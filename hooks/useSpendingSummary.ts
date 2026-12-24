@@ -4,7 +4,6 @@ import { useEffect, useState, useMemo } from 'react';
 import { useWallet } from '@/hooks/useWallet';
 import {
   fetchAnalyticsTimeseries,
-  fetchAnalyticsTotals,
   type AnalyticsTimeseriesPoint,
 } from '@/lib/indexerClient';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -12,7 +11,7 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface MonthlyBreakdown {
-  /** 'YYYY-MM' formatted month key. */
+  /** 'YYYY-MM' formatted UTC month key. */
   monthKey: string;
   /** Human-readable month label, e.g. "Jan 2026". */
   label: string;
@@ -31,15 +30,14 @@ export interface SpendingSummaryData {
   totalSubscriptionsXlm: number;
   /** Combined total. */
   totalXlm: number;
-  /** Month-by-month breakdown, newest first. */
+  /** Month-by-month breakdown (UTC), newest first. */
   monthlyBreakdown: MonthlyBreakdown[];
 }
-
-import { resolveContactFee, resolveSubscriptionFee } from '@/lib/feeSchedule';
 
 const MONTH_LABEL_FORMAT: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'short',
+  timeZone: 'UTC',
 };
 
 const MONTH_FORMATTER = new Intl.DateTimeFormat('en-US', MONTH_LABEL_FORMAT);
@@ -49,8 +47,7 @@ const TRAILING_MONTHS = 12;
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-/** UTC 'YYYY-MM' month key. */
-function monthKey(date: Date): string {
+function utcMonthKey(date: Date): string {
   const y = date.getUTCFullYear();
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
@@ -61,33 +58,32 @@ function monthLabel(date: Date): string {
 }
 
 /**
- * Generates the last N UTC month key → label pairs so months with zero spend
+ * Generates the last N UTC month key -> label pairs so months with zero spend
  * still appear in the breakdown.
  */
 function trailingMonthKeys(count: number): { key: string; label: string }[] {
   const now = new Date();
   const months: { key: string; label: string }[] = [];
   for (let i = 0; i < count; i++) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    months.push({ key: monthKey(d), label: monthLabel(d) });
+    const d = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1),
+    );
+    months.push({ key: utcMonthKey(d), label: monthLabel(d) });
   }
   return months;
 }
 
-/** Start of the trailing window (UTC), inclusive. */
-function trailingWindowStart(count: number): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1), 1));
+interface RawSpendingBuckets {
+  contacts: AnalyticsTimeseriesPoint[];
+  subscriptions: AnalyticsTimeseriesPoint[];
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
 /**
- * Fetches a scout's spending summary from the indexer's server-side aggregate
- * endpoints (totals + monthly timeseries), scoped to the connected wallet.
- *
- * Only `scout_subscribed` and `player_contacted` events are included as they
- * represent actual XLM outflows from the scout's wallet. Buckets are UTC.
+ * Fetches a scout's server-side aggregated monthly payment series from the
+ * indexer's `/analytics/timeseries` endpoint (issue #1821) — eliminating the
+ * 2,000-event client pagination truncation cap.
  */
 export function useSpendingSummary(): {
   data: SpendingSummaryData | null;
@@ -97,11 +93,7 @@ export function useSpendingSummary(): {
   truncated: boolean;
 } {
   const { publicKey } = useWallet();
-  const [summary, setSummary] = useState<{
-    totalContactFeesXlm: number;
-    totalSubscriptionsXlm: number;
-    byMonth: Map<string, { contactFeeXlm: number; subscriptionXlm: number }>;
-  } | null>(null);
+  const [buckets, setBuckets] = useState<RawSpendingBuckets | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -119,63 +111,29 @@ export function useSpendingSummary(): {
 
     async function load() {
       try {
-        const [contactTotals, subscriptionTotals, contactSeries, subscriptionSeries] =
-          await Promise.all([
-            fetchAnalyticsTotals({ type: 'player_contacted', scout: publicKey }),
-            fetchAnalyticsTotals({ type: 'scout_subscribed', scout: publicKey }),
-            fetchAnalyticsTimeseries({
-              type: 'player_contacted',
-              bucket: 'month',
-              from,
-              to,
-              scout: publicKey,
-            }),
-            fetchAnalyticsTimeseries({
-              type: 'scout_subscribed',
-              bucket: 'month',
-              from,
-              to,
-              scout: publicKey,
-            }),
-          ]);
-
-        const byMonth = new Map<
-          string,
-          { contactFeeXlm: number; subscriptionXlm: number }
-        >();
-
-        const addSeries = (
-          points: AnalyticsTimeseriesPoint[],
-          field: 'contactFeeXlm' | 'subscriptionXlm',
-        ) => {
-          for (const point of points) {
-            const key = monthKey(new Date(point.bucketStart));
-            if (!byMonth.has(key)) {
-              byMonth.set(key, { contactFeeXlm: 0, subscriptionXlm: 0 });
-            }
-            byMonth.get(key)![field] += point.sumXlm ?? 0;
-          }
-        };
-
-        addSeries(contactSeries, 'contactFeeXlm');
-        addSeries(subscriptionSeries, 'subscriptionXlm');
+        const [contactRes, subscriptionRes] = await Promise.all([
+          fetchAnalyticsTimeseries({
+            type: 'player_contacted',
+            bucket: 'month',
+            scout: publicKey!,
+          }),
+          fetchAnalyticsTimeseries({
+            type: 'scout_subscribed',
+            bucket: 'month',
+            scout: publicKey!,
+          }),
+        ]);
 
         if (!cancelled) {
-          setSummary({
-            totalContactFeesXlm: contactTotals.sumXlm ?? 0,
-            totalSubscriptionsXlm: subscriptionTotals.sumXlm ?? 0,
-            byMonth,
+          setBuckets({
+            contacts: contactRes.series,
+            subscriptions: subscriptionRes.series,
           });
-          setTruncated(
-            Boolean(contactTotals.truncated) ||
-              Boolean(subscriptionTotals.truncated) ||
-              contactSeries.some((p) => p.truncated) ||
-              subscriptionSeries.some((p) => p.truncated),
-          );
           setLoading(false);
         }
       } catch (e: unknown) {
         if (!cancelled) {
+          setBuckets({ contacts: [], subscriptions: [] });
           setError(getErrorMessage(e, 'Failed to load spending data'));
           setLoading(false);
         }
@@ -189,37 +147,51 @@ export function useSpendingSummary(): {
   }, [publicKey]);
 
   const data = useMemo<SpendingSummaryData | null>(() => {
-    if (!summary) {
-      if (loading) return null;
-      return {
-        totalContactFeesXlm: 0,
-        totalSubscriptionsXlm: 0,
-        totalXlm: 0,
-        monthlyBreakdown: trailingMonthKeys(TRAILING_MONTHS).map((m) => ({
-          monthKey: m.key,
-          label: m.label,
-          contactFeeXlm: 0,
-          subscriptionXlm: 0,
-          totalXlm: 0,
-        })),
+    if (!buckets) return null;
+
+    let totalContactFees = 0;
+    let totalSubscriptions = 0;
+
+    const byMonth = new Map<
+      string,
+      { contactFeeXlm: number; subscriptionXlm: number }
+    >();
+
+    for (const point of buckets.contacts) {
+      const fee = point.sumXlm ?? 0;
+      totalContactFees += fee;
+      const entry = byMonth.get(point.bucketStart) ?? {
+        contactFeeXlm: 0,
+        subscriptionXlm: 0,
       };
+      entry.contactFeeXlm += fee;
+      byMonth.set(point.bucketStart, entry);
     }
 
-    // Build month breakdown — include trailing 12 UTC months, fill zeroes for missing.
+    for (const point of buckets.subscriptions) {
+      const fee = point.sumXlm ?? 0;
+      totalSubscriptions += fee;
+      const entry = byMonth.get(point.bucketStart) ?? {
+        contactFeeXlm: 0,
+        subscriptionXlm: 0,
+      };
+      entry.subscriptionXlm += fee;
+      byMonth.set(point.bucketStart, entry);
+    }
+
     const allMonths = trailingMonthKeys(TRAILING_MONTHS);
-    const monthlyBreakdown: MonthlyBreakdown[] = [];
-    for (const month of allMonths) {
-      const entry = summary.byMonth.get(month.key);
+    const monthlyBreakdown: MonthlyBreakdown[] = allMonths.map((month) => {
+      const entry = byMonth.get(month.key);
       const contactFeeXlm = entry?.contactFeeXlm ?? 0;
       const subscriptionXlm = entry?.subscriptionXlm ?? 0;
-      monthlyBreakdown.push({
+      return {
         monthKey: month.key,
         label: month.label,
         contactFeeXlm,
         subscriptionXlm,
         totalXlm: contactFeeXlm + subscriptionXlm,
-      });
-    }
+      };
+    });
 
     return {
       totalContactFeesXlm: summary.totalContactFeesXlm,
@@ -227,7 +199,7 @@ export function useSpendingSummary(): {
       totalXlm: summary.totalContactFeesXlm + summary.totalSubscriptionsXlm,
       monthlyBreakdown,
     };
-  }, [summary, loading]);
+  }, [buckets]);
 
   return { data, loading, error, truncated };
 }

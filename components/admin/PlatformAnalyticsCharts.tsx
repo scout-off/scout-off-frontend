@@ -225,18 +225,8 @@ export default function PlatformAnalyticsCharts() {
       <div>
         <h2 className="text-lg font-semibold text-white">{t('title')}</h2>
         <p className="text-sm text-gray-400 mt-1">{t('description')}</p>
-        <p className="text-xs text-gray-500 mt-1">{t('utc_note')}</p>
-        <div className="flex flex-wrap items-center gap-2 mt-2">
-          <DataFreshnessBadge />
-          {truncated && (
-            <span
-              role="status"
-              className="inline-flex items-center rounded-full border border-yellow-700 bg-yellow-900/30 px-2 py-0.5 text-xs text-yellow-300"
-            >
-              {t('data_truncated')}
-            </span>
-          )}
-        </div>
+        <p className="text-xs text-gray-500 mt-1">{t('utc_buckets_note')}</p>
+        <DataFreshnessBadge className="mt-2" />
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -260,6 +250,7 @@ export default function PlatformAnalyticsCharts() {
         </label>
         {(fromInput || toInput) && (
           <button
+            type="button"
             onClick={() => {
               setFromInput('');
               setToInput('');

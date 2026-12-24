@@ -85,6 +85,36 @@ function validateEnvVars(sourceDir, envExamplePath) {
 // fail closed rather than silently accept anonymous traffic (issue #1285).
 const REQUIRED_IN_PRODUCTION = ['MODERATION_WEBHOOK_SECRET'];
 
+// Variables each pinning provider needs. Mirrors `missingEnvVars()` in
+// lib/pinning; __tests__/lib/validate-env-pinning.test.ts keeps them in step.
+const PINNING_PROVIDER_VARS = {
+  pinata: ['PINATA_API_KEY', 'PINATA_SECRET'],
+  kubo: ['KUBO_API_URL'],
+};
+
+/** Problems with PINNING_PROVIDERS and the providers it lists (issue #1818). */
+function pinningWarnings(env = process.env) {
+  const names = (env.PINNING_PROVIDERS || 'pinata')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  return names.flatMap((name) => {
+    const required = PINNING_PROVIDER_VARS[name];
+    if (!required) {
+      const known = Object.keys(PINNING_PROVIDER_VARS).join(', ');
+      return [
+        `PINNING_PROVIDERS lists unknown provider "${name}" (known: ${known}); it will be ignored.`,
+      ];
+    }
+    const missing = required.filter((v) => !env[v]);
+    return missing.length
+      ? [
+          `Pinning provider "${name}" will be skipped: ${missing.join(', ')} not set.`,
+        ]
+      : [];
+  });
+}
+
 /**
  * Extra source files to scan, passed as `--extra <file>` (repeatable). Used
  * by the script's own tests so they never write fixtures into the repo, where
@@ -179,6 +209,12 @@ function main() {
     }
   }
 
+  // Local dev runs without pinning credentials, so only warn there when a
+  // provider list was set on purpose.
+  if (process.env.NODE_ENV === 'production' || process.env.PINNING_PROVIDERS) {
+    pinningWarnings().forEach((w) => console.error(`\n⚠ ${w}`));
+  }
+
   // Anything but mainnet/testnet silently targets testnet (lib/network.ts).
   const network = process.env.NEXT_PUBLIC_NETWORK;
   if (network && network !== 'mainnet' && network !== 'testnet') {
@@ -210,5 +246,7 @@ module.exports = {
   parseEnvExample,
   extractUsedEnvVars,
   walkDir,
+  pinningWarnings,
+  PINNING_PROVIDER_VARS,
   REQUIRED_IN_PRODUCTION,
 };

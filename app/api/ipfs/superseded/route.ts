@@ -4,17 +4,18 @@ import { getSessionWallet } from '@/lib/session';
 import { getPlayer } from '@/lib/contract';
 import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import { recordSupersededCid } from '@/lib/supersededMediaStore';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * Records a CID as superseded so the admin cleanup run can unpin it from
- * Pinata after the grace period.
+ * the pinning provider after the grace period.
  *
  * Security (issue #1284): this route used to be fully open, which let anyone
  * schedule any player's live media for unpinning. It now requires an
  * authenticated session whose wallet is the on-chain owner of `playerId`,
  * and refuses to record a CID that is still the player's current `ipfsHash`.
  */
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const limited = await applyRateLimit(req, POLICIES.ipfsSuperseded);
   if (limited) return limited;
 
@@ -72,3 +73,5 @@ export async function POST(req: NextRequest) {
   const record = recordSupersededCid(oldCid, playerId);
   return privateJson({ id: record.id, record }, { status: 201 });
 }
+
+export const POST = withRouteTelemetry(handlePost, '/api/ipfs/superseded');

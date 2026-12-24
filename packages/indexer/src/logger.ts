@@ -10,9 +10,9 @@
  *   timestamp  – ISO-8601 string   (was `ts` in the old indexer logger)
  *   level      – debug | info | warn | error
  *   message    – human-readable description  (was `msg`)
- *   requestId  – correlation id, optional for the indexer since it has no
- *                HTTP request boundary, but available via createScopedLogger
- *   route      – optional; populated by createScopedLogger
+ *   requestId  – correlation id: the HTTP request being handled (issue
+ *                #1819, see withTraceContext), or set via createScopedLogger
+ *   route      – same sources as requestId
  *   traceId / spanId – W3C trace context, present while a context is active
  *                (issue #1478, see withTraceContext)
  *   …fields    – any caller-supplied extra fields (spread last)
@@ -21,7 +21,8 @@
  * written against `timestamp` and `message` work across all three services.
  */
 
-import { randomBytes } from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
+import { randomBytes, randomUUID } from 'crypto';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -96,27 +97,64 @@ export function makeChildTraceparent(ctx: TraceContext): string {
   return `00-${ctx.traceId}-${generateHex(8)}-${ctx.sampled ? '01' : '00'}`;
 }
 
+// ── Request id ───────────────────────────────────────────────────────────────
+
+export const REQUEST_ID_HEADER = 'x-request-id';
+
+// Only UUIDs and ULIDs are accepted from callers (issue #1819): anything else
+// could inject text into logs or make them grow without limit. Same rule as
+// lib/tracePropagation.ts and server/src/logger.js.
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
+
+/** The caller's request id when it is a UUID or ULID, else a fresh one. */
+export function resolveRequestId(value: string | string[] | undefined): string {
+  return typeof value === 'string' &&
+    (UUID_RE.test(value) || ULID_RE.test(value))
+    ? value
+    : randomUUID();
+}
+
+const STELLAR_ADDRESS_RE = /\bG[A-Z2-7]{55}\b/g;
+
+/** Some paths carry a wallet address, which must not be logged. */
+export function loggableRoute(pathname: string): string {
+  return pathname.replace(STELLAR_ADDRESS_RE, '[wallet]');
+}
+
 // ── Logger ───────────────────────────────────────────────────────────────────
 
-// Module-level active trace context; set via withTraceContext() per request.
-let activeTrace: TraceContext | null = null;
+interface LogScope {
+  requestId?: string;
+  route?: string;
+}
+
+// The request being handled, if any; follows its async work.
+const activeContext = new AsyncLocalStorage<{
+  trace: TraceContext;
+  scope: LogScope;
+}>();
 
 function emit(
   level: LogLevel,
   message: string,
   fields?: LogFields,
-  scope?: { requestId?: string; route?: string },
+  ownScope?: LogScope,
 ): void {
   if (!shouldLog(level)) return;
+
+  const active = activeContext.getStore();
+  const scope = { ...active?.scope, ...ownScope };
 
   const entry: Record<string, unknown> = {
     timestamp: new Date().toISOString(),
     level,
-    ...(scope?.requestId !== undefined ? { requestId: scope.requestId } : {}),
-    ...(scope?.route !== undefined ? { route: scope.route } : {}),
+    ...(scope.requestId !== undefined ? { requestId: scope.requestId } : {}),
+    ...(scope.route !== undefined ? { route: scope.route } : {}),
     // Issue #1478: include traceId/spanId when a trace context is active.
-    ...(activeTrace
-      ? { traceId: activeTrace.traceId, spanId: activeTrace.spanId }
+    ...(active
+      ? { traceId: active.trace.traceId, spanId: active.trace.spanId }
       : {}),
     message,
     ...(fields ?? {}),
@@ -150,10 +188,7 @@ export const logger = {
  * be correlated in a log aggregator — mirrors `createRequestLogger` in
  * lib/logger.ts and server/src/logger.js.
  */
-export function createScopedLogger(scope: {
-  requestId?: string;
-  route?: string;
-}) {
+export function createScopedLogger(scope: LogScope) {
   return {
     debug(message: string, fields?: LogFields): void {
       emit('debug', message, fields, scope);
@@ -171,29 +206,16 @@ export function createScopedLogger(scope: {
 }
 
 /**
- * Sets the active trace context for the current (synchronous) execution
- * scope. Call this at the start of each incoming HTTP request handler,
- * passing the context parsed from the `traceparent` header:
- *
- * ```ts
- * const ctx = parseTraceparent(req.headers[TRACEPARENT_HEADER]) ?? newTraceContext();
- * withTraceContext(ctx, () => {
- *   // all logger calls here will carry ctx.traceId / ctx.spanId
- * });
- * ```
- *
- * NOTE: This sets a module-level variable. For concurrent async requests in
- * a single-process HTTP server, prefer passing the context explicitly as a
- * field in each `logger.*` call instead.
+ * Runs `fn` with a trace context (and optionally a request id and route) that
+ * every `logger` call made by it carries, including after an `await`. Each
+ * concurrent request keeps its own.
  */
-export function withTraceContext<T>(ctx: TraceContext, fn: () => T): T {
-  const prev = activeTrace;
-  activeTrace = ctx;
-  try {
-    return fn();
-  } finally {
-    activeTrace = prev;
-  }
+export function withTraceContext<T>(
+  trace: TraceContext,
+  fn: () => T,
+  scope: LogScope = {},
+): T {
+  return activeContext.run({ trace, scope }, fn);
 }
 
 export { TRACEPARENT_HEADER };

@@ -22,7 +22,7 @@ function indexerBaseUrl(): string {
   );
 }
 
-const indexerApi = createClient('indexer', {
+const indexerApi = createClient({
   timeoutMs: BACKEND_READ_TIMEOUT_MS,
   baseURL: indexerBaseUrl(),
   headers: { 'Content-Type': 'application/json' },
@@ -89,6 +89,8 @@ export const fetchValidatorEvents = (
 
 /** Query params for GET /players — the paginated, filterable discovery list. */
 export interface ListPlayersParams {
+  /** Free-text player name query (diacritic-insensitive, ranked server-side; issue #1832). */
+  q?: string;
   /** Exact-match region; omit/empty = all regions. */
   region?: string;
   /** Exact-match position; omit/empty = all positions. */
@@ -122,20 +124,43 @@ export const listPlayers = (
 ): Promise<ListPlayersResponse> =>
   indexerApi.get('/players', { params }).then((r) => r.data);
 
+export interface IndexerLedgerGap {
+  gap_start: number;
+  gap_end: number;
+  status: 'open' | 'backfilling' | 'closed';
+}
+
 /** GET /health — indexer liveness/ledger-lag snapshot (via the proxy). */
 export interface IndexerHealth {
   status: 'starting' | 'ok' | 'degraded' | 'unhealthy';
+  reason?: string | null;
   /** Last ledger sequence the indexer has ingested. */
   lastLedger: number;
   /** Network head minus lastLedger — drives the "up to N ledgers behind" hint. */
   ledgerLag: number;
   pollerRunning: boolean;
   lastError?: string | null;
+  gaps?: IndexerLedgerGap[];
+  ledgerGapSize?: number;
+  historyIncomplete?: boolean;
   uptime: number;
 }
 
 export const fetchIndexerHealth = (): Promise<IndexerHealth> =>
-  indexerApi.get('/health').then((r) => r.data);
+  indexerApi
+    .get('/health')
+    .then((r) => r.data)
+    .catch((err: unknown) => {
+      // Indexer /health returns HTTP 503 with structured JSON when status ===
+      // 'unhealthy' (e.g. during an unrecovered retention-window gap, #1827).
+      const resp = (
+        err as { response?: { status?: number; data?: IndexerHealth } }
+      )?.response;
+      if (resp?.status === 503 && resp.data?.status === 'unhealthy') {
+        return resp.data;
+      }
+      throw err;
+    });
 
 const MAX_PAGES = 10; // caps at 10 * 200 = 2000 events per player before giving up
 
@@ -224,92 +249,58 @@ export const fetchApprovalCountsByWallets = (
     .post('/validators/approval-counts', { ...range, wallets })
     .then((r) => r.data);
 
-// ── Server-side analytics aggregates (issue #1821) ────────────────────────────
+// ── Server-side analytics aggregation (issue #1821) ───────────────────────────
 
-/** Time bucket granularity for GET /analytics/timeseries. Buckets are UTC-aligned. */
 export type AnalyticsBucket = 'day' | 'week' | 'month';
 
 export interface AnalyticsTimeseriesParams {
-  type: IndexedEventType;
-  bucket: AnalyticsBucket;
-  /** Inclusive lower bound, unix seconds. */
+  /** Single event type or comma-separated list (e.g. `'scout_subscribed,player_contacted'`). */
+  type: string;
+  bucket?: AnalyticsBucket;
+  /** Inclusive lower bound (unix seconds, UTC). */
   from?: number;
-  /** Exclusive upper bound, unix seconds. */
+  /** Inclusive upper bound (unix seconds, UTC). */
   to?: number;
+  /** Optional scout wallet filter. */
+  scout?: string;
+  /** Count each distinct entity once in the bucket of its earliest matching event. */
+  distinct?: 'first_seen';
 }
 
 export interface AnalyticsTimeseriesPoint {
-  /** Start of the UTC bucket, unix seconds. */
-  bucketStart: number;
+  /** UTC bucket start: `'YYYY-MM-DD'` for day/week (Monday), `'YYYY-MM'` for month. */
+  bucketStart: string;
   count: number;
-  /** Sum of the event's XLM amount, present only for value-bearing event types. */
   sumXlm?: number;
 }
 
-/**
- * GET /analytics/timeseries — counts (and XLM sums where applicable) per UTC
- * time bucket, aggregated in SQL by the indexer. Replaces client-side paging
- * through the raw event log, which silently truncated at 2,000 events/type.
- */
+export interface AnalyticsTimeseriesResponse {
+  type: string;
+  bucket: AnalyticsBucket;
+  timezone: 'UTC';
+  series: AnalyticsTimeseriesPoint[];
+}
+
+export interface AnalyticsTotalsResponse {
+  playersTotal: number;
+  scoutsTotal: number;
+  milestonesApprovedTotal: number;
+  milestonesRevokedTotal: number;
+  contactsTotal: number;
+  subscriptionsTotal: number;
+  totalContactFeesXlm: number;
+  totalSubscriptionsXlm: number;
+  totalRevenueXlm: number;
+  eventCounts: Record<string, number>;
+  timezone: 'UTC';
+}
+
 export const fetchAnalyticsTimeseries = (
   params: AnalyticsTimeseriesParams,
-): Promise<AnalyticsTimeseriesPoint[]> =>
-  indexerApi
-    .get('/analytics/timeseries', { params })
-    .then((r) => r.data);
+): Promise<AnalyticsTimeseriesResponse> =>
+  indexerApi.get('/analytics/timeseries', { params }).then((r) => r.data);
 
-export interface AnalyticsTotals {
-  /** Total indexed events across all types. */
-  totalEvents: number;
-  /** Event count per event type. */
-  countsByType: Partial<Record<IndexedEventType, number>>;
-  /** Distinct registered players. */
-  totalPlayers: number;
-  /** Distinct subscribed scouts. */
-  totalScouts: number;
-  /** Total fees withdrawn, in XLM. */
-  totalFeesXlm: number;
-  /** Total milestone approvals. */
-  totalApprovals: number;
-  /** Unix seconds at which the indexer computed these totals. */
-  computedAt: number;
-}
-
-/** GET /analytics/totals — headline KPIs computed server-side. */
-export const fetchAnalyticsTotals = (): Promise<AnalyticsTotals> =>
+export const fetchAnalyticsTotals = (): Promise<AnalyticsTotalsResponse> =>
   indexerApi.get('/analytics/totals').then((r) => r.data);
-
-export interface ApprovedPlayerIdsResponse {
-  /** Distinct player ids with at least one milestone_approved event. */
-  playerIds: string[];
-  /** True when the indexer capped the result set (callers should warn). */
-  truncated?: boolean;
-}
-
-/**
- * GET /validators/approved-players — distinct player ids that have at least
- * one approved milestone, optionally scoped to a validator. Used by
- * `useApprovedPlayers` so it no longer pages through the raw event log.
- */
-export const fetchApprovedPlayerIds = (
-  validatorAddress?: string,
-): Promise<ApprovedPlayerIdsResponse> =>
-  indexerApi
-    .get(
-      validatorAddress
-        ? `/validators/${encodeURIComponent(validatorAddress)}/approved-players`
-        : '/validators/approved-players',
-    )
-    .then((r) => r.data);
-
-/**
- * Result wrapper for hooks that still page through raw events: `truncated`
- * is true when the hook stopped at its page cap before exhausting the log,
- * so the UI can show a "data truncated" badge instead of silently under-reporting.
- */
-export interface PagedResult<T> {
-  data: T;
-  truncated: boolean;
-}
 
 export default indexerApi;

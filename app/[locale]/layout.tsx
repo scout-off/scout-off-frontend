@@ -21,6 +21,7 @@ const OG_LOCALES: Record<string, string> = {
   en: 'en_US',
   fr: 'fr_FR',
   sw: 'sw_KE',
+  ha: 'ha_NG',
 };
 
 /**

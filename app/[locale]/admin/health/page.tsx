@@ -51,6 +51,7 @@ function StatusBadge({ status }: { status: CheckStatus }) {
 const DEPENDENCY_LABELS: Record<string, string> = {
   redis: 'Redis',
   pinata: 'Pinata',
+  kubo: 'Kubo',
   sessionStore: 'Session Store',
   sorobanRpc: 'Soroban RPC',
   contract: 'Contract Version',
@@ -166,6 +167,12 @@ function HealthDashboardContent() {
         indexer: emptySubsystem(message),
         backend: emptySubsystem(message),
         checks: {},
+        rateLimiting: {
+          status: 'unavailable',
+          configured: false,
+          circuitOpen: false,
+          consecutiveFailures: 0,
+        },
         checkedAt: Date.now(),
       });
     } finally {
@@ -190,7 +197,9 @@ function HealthDashboardContent() {
 
   // Poll remote health only while the tab is visible; the hook pauses while
   // document.hidden is true and refreshes immediately on becoming visible.
-  useVisibilityInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS, isAdmin);
+  useVisibilityInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS, {
+    runOnVisible: isAdmin,
+  });
 
   if (!publicKey || publicKey !== ADMIN_ADDRESS) return null;
 
@@ -208,6 +217,15 @@ function HealthDashboardContent() {
   const backendStatus: CheckStatus = remoteHealth
     ? remoteHealth.backend.status
     : 'loading';
+  const rateLimitStatus: CheckStatus = !remoteHealth
+    ? 'loading'
+    : remoteHealth.rateLimiting.status === 'configured'
+      ? 'ok'
+      : remoteHealth.rateLimiting.status === 'degraded'
+        ? 'degraded'
+        : remoteHealth.rateLimiting.status === 'not_configured'
+          ? 'not_configured'
+          : 'unhealthy';
 
   const indexerDetail = remoteHealth?.indexer.detail;
   const backendDetail = remoteHealth?.backend.detail;
@@ -254,6 +272,120 @@ function HealthDashboardContent() {
       <HealthSection
         title={t('indexer')}
         testId="Indexer"
-     
+        status={indexerStatus}
+      >
+        {remoteHealth?.indexer.error && (
+          <p className="text-sm text-red-400">{remoteHealth.indexer.error}</p>
+        )}
+        {indexerDetail && (
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-400">
+            {typeof indexerDetail.lastLedger !== 'undefined' && (
+              <>
+                <dt>{t('last_ledger')}</dt>
+                <dd className="text-gray-200">
+                  {String(indexerDetail.lastLedger)}
+                </dd>
+              </>
+            )}
+            {typeof indexerDetail.uptime !== 'undefined' && (
+              <>
+                <dt>{t('uptime')}</dt>
+                <dd className="text-gray-200">
+                  {t('uptime_seconds', {
+                    seconds: String(indexerDetail.uptime),
+                  })}
+                </dd>
+              </>
+            )}
+            {typeof indexerDetail.ledgerLag !== 'undefined' && (
+              <>
+                <dt>{t('ledger_lag')}</dt>
+                <dd className="text-gray-200">
+                  {String(indexerDetail.ledgerLag)}
+                </dd>
+              </>
+            )}
+            {typeof indexerDetail.pollerRunning === 'boolean' && (
+              <>
+                <dt>{t('poller')}</dt>
+                <dd className="text-gray-200">
+                  {indexerDetail.pollerRunning ? t('running') : t('stopped')}
+                </dd>
+              </>
+            )}
+            {typeof indexerDetail.lastError === 'string' && (
+              <>
+                <dt>{t('last_error')}</dt>
+                <dd className="break-words text-red-300">
+                  {indexerDetail.lastError}
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
+      </HealthSection>
+
+      <HealthSection
+        title={t('rate_limiting')}
+        testId="Rate Limiting"
+        status={rateLimitStatus}
+      >
+        <p className="text-sm text-gray-400">
+          {remoteHealth?.rateLimiting.configured
+            ? t('redis_configured')
+            : t('redis_not_configured')}
+        </p>
+        {remoteHealth?.rateLimiting.circuitOpen && (
+          <p className="text-sm text-yellow-400">
+            {t('rate_limit_circuit_open')}
+          </p>
+        )}
+        {remoteHealth && remoteHealth.rateLimiting.consecutiveFailures > 0 && (
+          <p className="text-sm text-gray-400">
+            {t('rate_limit_failures', {
+              count: remoteHealth.rateLimiting.consecutiveFailures,
+            })}
+          </p>
+        )}
+      </HealthSection>
+
+      <HealthSection
+        title={t('backend')}
+        testId="Backend API"
+        status={backendStatus}
+      >
+        {remoteHealth?.backend.error && (
+          <p className="text-sm text-red-400">{remoteHealth.backend.error}</p>
+        )}
+        {backendDetail && Object.keys(backendDetail).length > 0 && (
+          <pre className="text-xs text-gray-400 overflow-x-auto">
+            {JSON.stringify(backendDetail, null, 2)}
+          </pre>
+        )}
+      </HealthSection>
+
+      {remoteHealth?.checks && (
+        <DependencyChecks checks={remoteHealth.checks} />
+      )}
+
+      {remoteFetchError && (
+        <p className="text-xs text-gray-400">
+          {t.rich('proxy_note', {
+            code: (chunks) => <code>{chunks}</code>,
+            error: remoteFetchError,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function HealthDashboard() {
+  return (
+    <ErrorBoundary>
+      <HealthDashboardContent />
+    </ErrorBoundary>
+  );
+}
 
 /* … truncated 2793 chars — edit only what you need near the top … */

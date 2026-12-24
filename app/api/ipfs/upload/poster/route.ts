@@ -1,3 +1,4 @@
+import { Readable } from 'stream';
 import { NextRequest } from 'next/server';
 import { privateJson } from '@/lib/httpResponses';
 import { getSessionWallet } from '@/lib/session';
@@ -5,16 +6,17 @@ import { checkRateLimit } from '@/lib/rateLimit';
 import { isValidCid, normalizeCid } from '@/lib/cid';
 import { createRequestLogger } from '@/lib/logger';
 import {
-  getPinataCredentials,
-  getMissingPinataEnvVars,
-  PINATA_NOT_CONFIGURED_ERROR,
-} from '@/lib/pinataConfig';
+  describePinningConfigProblems,
+  isPinningConfigured,
+  PINNING_NOT_CONFIGURED_ERROR,
+  pinFile,
+} from '@/lib/pinning';
 import {
   extractPosterFrameFromBuffer,
   isPlaceholderFrame,
   posterCacheKey,
 } from '@/lib/videoPosterFrame';
-import { pinStreamedFileToIPFS } from '@/app/api/ipfs/upload/complete/route';
+import { sha256Hex } from '@/lib/uploadVerification';
 
 export const runtime = 'nodejs';
 
@@ -34,7 +36,7 @@ export const runtime = 'nodejs';
  *   2. Calls `extractPosterFrameFromBuffer()` to detect the container format
  *      and produce a JPEG thumbnail (or a deterministic placeholder for
  *      unrecognised containers).
- *   3. Pins the resulting JPEG to IPFS via Pinata and returns its CID.
+ *   3. Pins the resulting JPEG to IPFS (lib/pinning) and returns its CID.
  *
  * The poster CID is stable: pinning the same bytes always yields the same
  * CID, so concurrent calls for the same video are idempotent and the result
@@ -47,8 +49,8 @@ export const runtime = 'nodejs';
  *   401 { error: string }  — no signed-in wallet session
  *   429 { error: string }  — rate limited
  *   501 { error: string }  — server-side frame extraction not available
- *   502 { error: string }  — gateway or Pinata failure
- *   503 { error: string }  — Pinata not configured
+ *   502 { error: string }  — gateway or pinning failure
+ *   503 { error: string }  — no pinning provider configured
  */
 const RATE_LIMIT = { limit: 10, windowMs: 60 * 1000 };
 
@@ -90,15 +92,20 @@ async function fetchRange(
 
 export async function POST(req: NextRequest) {
   const log = createRequestLogger(req);
-  const pinata = getPinataCredentials();
-  if (!pinata) {
-    log.error('Pinata credentials missing; poster generation disabled', {
-      missing: getMissingPinataEnvVars().join(', '),
-    });
-    return privateJson({ error: PINATA_NOT_CONFIGURED_ERROR }, { status: 503 });
+  if (!isPinningConfigured()) {
+    log.error(
+      'No IPFS pinning provider configured; poster generation disabled',
+      {
+        reason: describePinningConfigProblems(),
+      },
+    );
+    return privateJson(
+      { error: PINNING_NOT_CONFIGURED_ERROR },
+      { status: 503 },
+    );
   }
 
-  // Pinning spends this deployment's Pinata quota, so callers must hold a
+  // Pinning spends this deployment's pinning quota, so callers must hold a
   // session — mirrors the other IPFS upload routes.
   const wallet = getSessionWallet(req);
   if (!wallet) {
@@ -215,14 +222,16 @@ export async function POST(req: NextRequest) {
   try {
     const posterBuffer = frame.jpeg;
     const filename = `poster-${cacheKey}.jpg`;
-    posterCid = await pinStreamedFileToIPFS({
-      filename,
-      fileType: 'image/jpeg',
-      totalBytes: posterBuffer.length,
-      chunks: function* () {
-        yield posterBuffer;
+    ({ cid: posterCid } = await pinFile(
+      {
+        open: () => Readable.from([posterBuffer], { objectMode: false }),
+        filename,
+        contentType: 'image/jpeg',
+        size: posterBuffer.length,
+        sha256: sha256Hex(posterBuffer),
       },
-    });
+      log,
+    ));
   } catch (err) {
     log.error('Poster pin failed', {
       videoCid,

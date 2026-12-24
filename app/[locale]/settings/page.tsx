@@ -12,12 +12,14 @@ import {
   LogOut,
   Laptop,
   Mail,
+  Gauge,
 } from 'lucide-react';
 import DataDeletionModal from '@/components/player/DataDeletionModal';
 import ContactDetailsPanel from '@/components/player/ContactDetailsPanel';
 import NotificationPreferencesPanel from '@/components/NotificationPreferencesPanel';
 import ActiveSessions from '@/components/ActiveSessions';
 import PushNotificationToggle from '@/components/PushNotificationToggle';
+import { useDataSaver } from '@/hooks/useDataSaver';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import { downloadBlob } from '@/lib/download';
@@ -30,6 +32,7 @@ export default function SettingsPage(props: {
   const t = useTranslations('settings');
   const { isAuthenticated, disconnect, publicKey } = useWallet();
   const { show } = useToast();
+  const { dataSaver, setDataSaver } = useDataSaver();
   const [showDeletionModal, setShowDeletionModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
@@ -134,10 +137,10 @@ export default function SettingsPage(props: {
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-semibold text-white">
-                Notification preferences
+                {t('notification_preferences_title')}
               </h2>
               <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
-                Choose which events send you an in-app notification.
+                {t('notification_preferences_description')}
               </p>
               <div className="mt-4">
                 <NotificationPreferencesPanel />
@@ -145,6 +148,38 @@ export default function SettingsPage(props: {
               <div className="mt-6 border-t border-gray-800 pt-4">
                 <PushNotificationToggle />
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Data saver section */}
+      <section className="px-1 sm:px-0">
+        <div className="rounded-2xl border border-gray-800 bg-brand-card/70 p-6 sm:p-8">
+          <div className="flex items-start gap-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-green/10 text-brand-green">
+              <Gauge size={18} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-semibold text-white">
+                {t('data_saver_title')}
+              </h2>
+              <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
+                {t('data_saver_desc')}
+              </p>
+              <label className="mt-4 flex w-fit cursor-pointer items-center gap-3 text-sm font-medium text-white">
+                <input
+                  type="checkbox"
+                  checked={dataSaver}
+                  onChange={(e) => setDataSaver(e.target.checked)}
+                  aria-describedby="data-saver-hint"
+                  className="h-4 w-4 accent-brand-green"
+                />
+                {t('data_saver_label')}
+              </label>
+              <p id="data-saver-hint" className="mt-2 text-xs text-gray-500">
+                {t('data_saver_hint')}
+              </p>
             </div>
           </div>
         </div>
@@ -203,8 +238,8 @@ export default function SettingsPage(props: {
           </div>
 
           {!isAuthenticated && (
-            <p className="mt-4 text-xs text-gray-500">
-              {t('connect_wallet_to_request')}
+            <p className="mt-4 text-sm text-gray-400">
+              {t('logout_all_connect_wallet')}
             </p>
           )}
         </div>
@@ -219,12 +254,8 @@ export default function SettingsPage(props: {
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-semibold text-white">
-                Active sessions
+                {t('active_sessions_title')}
               </h2>
-              <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
-                Every device and browser currently signed in to your wallet.
-                Revoke any session you don&apos;t recognize.
-              </p>
               <div className="mt-4">
                 <ActiveSessions />
               </div>
@@ -233,20 +264,50 @@ export default function SettingsPage(props: {
         </div>
       </section>
 
-      {/* Data Deletion section */}
+      {/* Data & Privacy section */}
       <section className="px-1 sm:px-0">
         <div className="rounded-2xl border border-gray-800 bg-brand-card/70 p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-green/10 text-brand-green">
+                <Download size={18} aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-white">
+                  {t('data_export_title')}
+                </h2>
+                <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
+                  {t('data_export_description')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportData}
+              disabled={!isAuthenticated || exporting}
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-brand-green/40 bg-brand-green/10 px-5 py-2.5 text-sm font-semibold text-brand-green transition hover:bg-brand-green/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download size={15} />
+              {exporting ? t('data_export_in_progress') : t('data_export_button')}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Danger Zone section */}
+      <section className="px-1 sm:px-0">
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/5 p-6 sm:p-8">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-500">
                 <Trash2 size={18} aria-hidden="true" />
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-white">
-                  {t('data_deletion_title')}
+                  {t('danger_zone_title')}
                 </h2>
                 <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
-                  {t('data_deletion_description')}
+                  {t('danger_zone_description')}
                 </p>
               </div>
             </div>
@@ -257,55 +318,18 @@ export default function SettingsPage(props: {
               className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-5 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Trash2 size={15} />
-              {t('data_deletion_button')}
+              {t('delete_account_button')}
             </button>
           </div>
-
-          <div className="mt-6 border-t border-gray-800 pt-6">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-green/10 text-brand-green">
-                  <Download size={18} aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-base font-semibold text-white">
-                    {t('data_export_title')}
-                  </h3>
-                  <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
-                    {t('data_export_description')}
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-gray-500">
-                    {t('data_export_onchain_note')}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleExportData}
-                disabled={!isAuthenticated || exporting}
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-brand-green/40 bg-brand-green/10 px-5 py-2.5 text-sm font-semibold text-brand-green transition hover:bg-brand-green/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Download size={15} />
-                {exporting
-                  ? t('data_export_exporting')
-                  : t('data_export_button')}
-              </button>
-            </div>
-          </div>
-
-          {!isAuthenticated && (
-            <p className="mt-4 text-xs text-gray-500">
-              {t('connect_wallet_to_request')}
-            </p>
-          )}
         </div>
       </section>
 
-      <DataDeletionModal
-        isOpen={showDeletionModal}
-        onClose={() => setShowDeletionModal(false)}
-        wallet={publicKey}
-      />
+      {showDeletionModal && (
+        <DataDeletionModal
+          publicKey={publicKey}
+          onClose={() => setShowDeletionModal(false)}
+        />
+      )}
     </div>
   );
 }

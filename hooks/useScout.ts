@@ -2,7 +2,6 @@
 import { useState, useCallback, useRef } from 'react';
 import useSWR from 'swr';
 import { searchPlayersByName, SearchRateLimitedError } from '@/lib/api';
-import { rankByFuzzyMatch } from '@/lib/fuzzyMatch';
 import {
   useInfinitePlayers,
   scoutSearchKey,
@@ -17,24 +16,31 @@ export { scoutSearchKey, invalidateScoutSearch };
 
 type ScoutMode =
   | { kind: 'idle' }
-  | { kind: 'name'; name: string }
+  | { kind: 'name'; name: string; filter: PlayerFilter | null }
   | { kind: 'filter'; filter: PlayerFilter };
 
 /**
- * Scout discovery (issue #1298).
+ * Scout discovery (issue #1298, consolidated server-side in issue #1832).
  *
- * Two modes:
- *  - name search → the backend's /players/search proxy (unchanged; it
- *    returns the full result set, so no cursor pagination here);
- *  - filter search → useInfinitePlayers, i.e. the indexer's paginated
- *    GET /players. The on-chain `filter_players` simulation is gone from
- *    this path: it returns every matching Player in one Vec and eventually
- *    exceeds Soroban's read-only simulation limits as the registry grows.
+ * Both name search and structured filtering now query the indexer's single
+ * server-side `GET /players` implementation (with normalized, diacritic-
+ * insensitive ranking):
+ *  - name search -> `/api/players/search` (rate-limited thin proxy to indexer
+ *    `GET /players?q=...` preserving active structured filters, with no
+ *    duplicate client-side fuzzy re-filtering);
+ *  - filter search -> `useInfinitePlayers` (cursor-paginated `GET /players`).
  */
 export function useScout() {
   const [mode, setMode] = useState<ScoutMode>({ kind: 'idle' });
+  // Last filter search, applied alongside name search and restored when cleared.
+  const lastFilter = useRef<PlayerFilter | null>(null);
 
-  const nameKey = mode.kind === 'name' ? `scout:name:${mode.name}` : null;
+  const activeNameFilter = mode.kind === 'name' ? mode.filter : null;
+  const nameKey =
+    mode.kind === 'name'
+      ? `scout:name:${mode.name}:${activeNameFilter?.region ?? ''}:${activeNameFilter?.position ?? ''}:${activeNameFilter?.minLevel ?? 0}`
+      : null;
+
   const {
     data: nameResults,
     error: nameError,
@@ -42,17 +48,19 @@ export function useScout() {
     mutate: nameMutate,
   } = useSWR<Player[]>(
     nameKey,
-    async (key: string) => {
-      const name = key.slice('scout:name:'.length);
-      const results = await searchPlayersByName(name);
-      // Typo-tolerant ranking: exact/substring matches lead and close
-      // misspellings still float to the top. Threshold 0 means we only
-      // reorder — the backend already decided what's a match (it may use
-      // signals a client-side edit-distance check can't see, e.g.
-      // aliases), so we never hide a result it chose to return.
-      const ranked = rankByFuzzyMatch(results, name, (p) => p.vitals.name, 0);
-      // Filter out archived profiles
-      return ranked.filter((p) => !p.archived);
+    async () => {
+      if (mode.kind !== 'name') return [];
+      const hasStructuredFilter = Boolean(
+        mode.filter &&
+        (mode.filter.region ||
+          mode.filter.position ||
+          (mode.filter.minLevel ?? 0) > 0),
+      );
+      const results = hasStructuredFilter
+        ? await searchPlayersByName(mode.name, mode.filter!)
+        : await searchPlayersByName(mode.name);
+      // Ranking and matching happen server-side; only drop archived profiles.
+      return results.filter((p) => !p.archived);
     },
     {
       dedupingInterval: 60_000,
@@ -76,9 +84,6 @@ export function useScout() {
         ? `scout:name:${mode.name}`
         : scoutSearchKey(mode.filter);
 
-  // Last filter search, restored when a name search is cleared.
-  const lastFilter = useRef<PlayerFilter | null>(null);
-
   /** Trigger a filter search with the given filter (indexer-backed, paginated). */
   const search = useCallback((filter: PlayerFilter) => {
     lastFilter.current = filter;
@@ -86,10 +91,9 @@ export function useScout() {
   }, []);
 
   /**
-   * Search by player name. An empty name clears the name search: it returns
-   * to the last filter search instead of querying the backend with `name=`,
-   * and never replaces a filter search that is already active (the dashboard
-   * calls this with '' on mount, after PlayerFilterForm's initial search).
+   * Search by player name. Combines the query with any active structured
+   * filters so name search and filter form results stay consistent. An empty
+   * name clears the name search and restores the last filter search.
    */
   const searchByName = useCallback((name: string) => {
     if (!name.trim()) {
@@ -101,7 +105,7 @@ export function useScout() {
       });
       return;
     }
-    setMode({ kind: 'name', name });
+    setMode({ kind: 'name', name, filter: lastFilter.current });
   }, []);
 
   const refetch = useCallback((): Promise<void> => {
@@ -110,11 +114,6 @@ export function useScout() {
 
   return {
     players,
-    /**
-     * Total players matching the current filter (server-side count from
-     * GET /players). On the name-search path the backend returns the full
-     * result set, so the local length *is* the total.
-     */
     total: isFilterMode ? infinite.total : players.length,
     loading: isFilterMode ? infinite.loading : nameValidating,
     error: isFilterMode ? infinite.error : (nameError?.message ?? null),
@@ -123,9 +122,7 @@ export function useScout() {
       nameError instanceof SearchRateLimitedError
         ? nameError.retryAfterSec
         : null,
-    /** Whether another page can be fetched (filter mode only). */
     hasNextPage: isFilterMode && infinite.hasNextPage,
-    /** Fetch the next page of the current filter search. */
     loadMore: infinite.loadMore,
     searchId,
     search,

@@ -235,6 +235,7 @@ describe('next-sitemap.config.js', () => {
         '/en/player/P1',
         '/fr/player/P1',
         '/sw/player/P1',
+        '/ha/player/P1',
       ]);
       expect(paths.some((p) => p.loc.includes('[id]'))).toBe(false);
       expect(paths[0].lastmod).toBe(

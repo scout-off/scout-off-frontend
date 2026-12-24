@@ -242,6 +242,42 @@ describe('useScout', () => {
     expect(result.current.error).toBeNull();
   });
 
+  test('searchByName preserves server ranking without client-side re-filtering and forwards active structured filters', async () => {
+    const serverRanked = [
+      makePlayer('first-from-server'),
+      makePlayer('second-from-server'),
+    ];
+    mockListPlayers.mockResolvedValue({
+      players: [makePlayer('p1')],
+      nextCursor: null,
+      total: 1,
+    });
+    mockSearchPlayersByName.mockResolvedValueOnce(serverRanked);
+
+    const { result } = renderHook(() => useScout(), { wrapper });
+
+    act(() =>
+      result.current.search({
+        region: 'West Africa',
+        position: 'ST',
+        minLevel: 2,
+      }),
+    );
+    act(() => result.current.searchByName('Amára'));
+
+    await waitFor(() =>
+      expect(result.current.players.map((p) => p.id)).toEqual([
+        'first-from-server',
+        'second-from-server',
+      ]),
+    );
+    expect(mockSearchPlayersByName).toHaveBeenCalledWith('Amára', {
+      region: 'West Africa',
+      position: 'ST',
+      minLevel: 2,
+    });
+  });
+
   test('refetch re-runs the in-flight search (mutate is called)', async () => {
     mockListPlayers.mockResolvedValue({
       players: [makePlayer('p1')],

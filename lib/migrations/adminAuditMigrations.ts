@@ -29,4 +29,21 @@ export const adminAuditMigrations: Migration[] = [
       `);
     },
   },
+  {
+    // Issue #1813: two-phase audit capture. `idempotency_key` lets the client
+    // record a `pending` row before signing and safely retry the post-submit
+    // confirm without creating duplicates. Nullable + additive, so existing
+    // rows and older clients keep working unchanged.
+    version: 2,
+    name: 'idempotency_key',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE admin_audit_log ADD COLUMN idempotency_key TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_audit_idem_key
+          ON admin_audit_log(idempotency_key) WHERE idempotency_key IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_admin_audit_status_ts
+          ON admin_audit_log(status, timestamp);
+      `);
+    },
+  },
 ];

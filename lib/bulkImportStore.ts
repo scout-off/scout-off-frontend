@@ -50,18 +50,41 @@ export interface BulkImportSession {
   rows: Map<number, BulkImportRowState>;
 }
 
+/**
+ * Stored shape of a session record in IndexedDB.
+ * `rowsData` is a plain object keyed by row number (stringified) because
+ * IndexedDB structured-clone does not preserve `Map` reliably across versions.
+ */
+export interface StoredBulkImportSession {
+  sessionId: string;
+  fileHash: string;
+  fileName: string;
+  createdAt: number;
+  lastActivityAt: number;
+  rowsData: Record<string, BulkImportRowState>;
+  /** Schema version of the persisted record (added in DB v2) */
+  schemaVersion?: number;
+}
+
 // ── Database ──────────────────────────────────────────────────────────────────
 
 const DB_NAME = 'scoutoff-bulk-import';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'sessions';
+const CURRENT_SCHEMA_VERSION = 2;
 
+/**
+ * Minimal typed IndexedDB promise wrapper.
+ * Chosen over adding the `idb` dependency to keep the bundle footprint at zero
+ * and because this store only needs a handful of operations.
+ */
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      const tx = request.transaction;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         const store = db.createObjectStore(STORE_NAME, {
           keyPath: 'sessionId',
@@ -70,6 +93,24 @@ function openDb(): Promise<IDBDatabase> {
         store.createIndex('lastActivityAt', 'lastActivityAt', {
           unique: false,
         });
+      }
+
+      // Migration from v1 → v2: stamp schemaVersion on existing records.
+      const oldVersion = event.oldVersion;
+      if (oldVersion < 2 && tx) {
+        const store = tx.objectStore(STORE_NAME);
+        const cursorRequest = store.openCursor();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (cursor) {
+            const record = cursor.value as StoredBulkImportSession;
+            if (record.schemaVersion === undefined) {
+              record.schemaVersion = CURRENT_SCHEMA_VERSION;
+              cursor.update(record);
+            }
+            cursor.continue();
+          }
+        };
       }
     };
 
@@ -85,6 +126,46 @@ async function getDb(): Promise<IDBDatabase> {
     dbPromise = openDb();
   }
   return dbPromise;
+}
+
+/**
+ * Typed promise wrapper around an IDBRequest.
+ */
+function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Typed promise wrapper around an IDBTransaction completion.
+ */
+function transactionDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/**
+ * Convert a stored session record into the in-memory session shape.
+ */
+function toSession(record: StoredBulkImportSession): BulkImportSession {
+  const rows = new Map<number, BulkImportRowState>();
+  const rowsData = record.rowsData ?? {};
+  for (const [key, val] of Object.entries(rowsData)) {
+    rows.set(parseInt(key, 10), val);
+  }
+  return {
+    sessionId: record.sessionId,
+    fileHash: record.fileHash,
+    fileName: record.fileName,
+    createdAt: record.createdAt,
+    lastActivityAt: record.lastActivityAt,
+    rows,
+  };
 }
 
 // ── File hashing (for stable resume recognition) ────────────────────────────
@@ -113,49 +194,38 @@ export async function getOrCreateSession(
   fileName: string,
 ): Promise<BulkImportSession> {
   const db = await getDb();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  const index = store.index('fileHash');
+  const results = await requestToPromise<StoredBulkImportSession[]>(
+    index.getAll(fileHash),
+  );
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const index = store.index('fileHash');
-    const query = index.getAll(fileHash);
+  if (results.length > 0) {
+    // Resume existing session
+    const existingSession = results[0];
+    existingSession.lastActivityAt = Date.now();
+    existingSession.fileName = fileName;
+    existingSession.schemaVersion = CURRENT_SCHEMA_VERSION;
+    store.put(existingSession);
+    await transactionDone(tx);
+    return toSession(existingSession);
+  }
 
-    query.onsuccess = () => {
-      const results = query.result;
-      if (results.length > 0) {
-        // Resume existing session
-        const existingSession = results[0];
-        existingSession.lastActivityAt = Date.now();
-        existingSession.fileName = fileName;
-        store.put(existingSession);
-        tx.oncomplete = () => {
-          resolve({
-            ...existingSession,
-            rows: new Map(Object.entries(existingSession.rowsData || {})),
-          });
-        };
-      } else {
-        // Create new session
-        const sessionId = `session_${fileHash}_${Date.now()}`;
-        const session: any = {
-          sessionId,
-          fileHash,
-          fileName,
-          createdAt: Date.now(),
-          lastActivityAt: Date.now(),
-          rowsData: {},
-        };
-        store.add(session);
-        tx.oncomplete = () => {
-          resolve({
-            ...session,
-            rows: new Map(),
-          });
-        };
-      }
-    };
-    query.onerror = () => reject(query.error);
-  });
+  // Create new session
+  const sessionId = `session_${fileHash}_${Date.now()}`;
+  const session: StoredBulkImportSession = {
+    sessionId,
+    fileHash,
+    fileName,
+    createdAt: Date.now(),
+    lastActivityAt: Date.now(),
+    rowsData: {},
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+  };
+  store.add(session);
+  await transactionDone(tx);
+  return toSession(session);
 }
 
 /**
@@ -169,35 +239,30 @@ export async function updateRowStatus(
   error?: string | null,
 ): Promise<void> {
   const db = await getDb();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  const session = await requestToPromise<StoredBulkImportSession | undefined>(
+    store.get(sessionId),
+  );
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const getRequest = store.get(sessionId);
+  if (!session) {
+    throw new Error(`Session ${sessionId} not found`);
+  }
 
-    getRequest.onsuccess = () => {
-      const session = getRequest.result;
-      if (!session) {
-        reject(new Error(`Session ${sessionId} not found`));
-        return;
-      }
+  session.rowsData = session.rowsData || {};
+  session.rowsData[rowNumber] = {
+    rowNumber,
+    fileHash: session.fileHash,
+    status,
+    txHash,
+    error,
+    updatedAt: Date.now(),
+  };
+  session.lastActivityAt = Date.now();
+  session.schemaVersion = CURRENT_SCHEMA_VERSION;
 
-      session.rowsData = session.rowsData || {};
-      session.rowsData[rowNumber] = {
-        rowNumber,
-        fileHash: session.fileHash,
-        status,
-        txHash,
-        error,
-        updatedAt: Date.now(),
-      };
-      session.lastActivityAt = Date.now();
-
-      store.put(session);
-      tx.oncomplete = () => resolve();
-    };
-    getRequest.onerror = () => reject(getRequest.error);
-  });
+  store.put(session);
+  await transactionDone(tx);
 }
 
 /**
@@ -207,28 +272,21 @@ export async function getSessionRows(
   sessionId: string,
 ): Promise<Map<number, BulkImportRowState>> {
   const db = await getDb();
+  const tx = db.transaction(STORE_NAME, 'readonly');
+  const store = tx.objectStore(STORE_NAME);
+  const session = await requestToPromise<StoredBulkImportSession | undefined>(
+    store.get(sessionId),
+  );
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
-    const getRequest = store.get(sessionId);
+  if (!session) {
+    return new Map();
+  }
 
-    getRequest.onsuccess = () => {
-      const session = getRequest.result;
-      if (!session) {
-        resolve(new Map());
-        return;
-      }
-      const rows = new Map<number, BulkImportRowState>(
-        Object.entries(session.rowsData || {}).map(([key, val]: any) => [
-          parseInt(key, 10),
-          val,
-        ]),
-      );
-      resolve(rows);
-    };
-    getRequest.onerror = () => reject(getRequest.error);
-  });
+  const rows = new Map<number, BulkImportRowState>();
+  for (const [key, val] of Object.entries(session.rowsData || {})) {
+    rows.set(parseInt(key, 10), val);
+  }
+  return rows;
 }
 
 /**
@@ -240,32 +298,31 @@ export async function cleanupExpiredSessions(
 ): Promise<void> {
   const db = await getDb();
   const cutoffTime = Date.now() - maxAgeMs;
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  const index = store.index('lastActivityAt');
+  const range = IDBKeyRange.upperBound(cutoffTime);
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const index = store.index('lastActivityAt');
-    const range = IDBKeyRange.upperBound(cutoffTime);
-    const deleteRequest = index.openCursor(range);
-
-    let count = 0;
-    deleteRequest.onsuccess = (event) => {
-      const cursor = (event.target as any)?.result;
+  let count = 0;
+  await new Promise<void>((resolve, reject) => {
+    const cursorRequest = index.openCursor(range);
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
       if (cursor) {
         cursor.delete();
         count++;
         cursor.continue();
       } else {
-        tx.oncomplete = () => {
-          if (count > 0) {
-            logger.info('Cleaned up expired bulk import sessions', { count });
-          }
-          resolve();
-        };
+        resolve();
       }
     };
-    deleteRequest.onerror = () => reject(deleteRequest.error);
+    cursorRequest.onerror = () => reject(cursorRequest.error);
   });
+
+  await transactionDone(tx);
+  if (count > 0) {
+    logger.info('Cleaned up expired bulk import sessions', { count });
+  }
 }
 
 /**
@@ -273,15 +330,8 @@ export async function cleanupExpiredSessions(
  */
 export async function deleteSession(sessionId: string): Promise<void> {
   const db = await getDb();
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const deleteRequest = store.delete(sessionId);
-
-    deleteRequest.onsuccess = () => {
-      tx.oncomplete = () => resolve();
-    };
-    deleteRequest.onerror = () => reject(deleteRequest.error);
-  });
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  store.delete(sessionId);
+  await transactionDone(tx);
 }

@@ -30,6 +30,10 @@ import PullToRefresh from '@/components/ui/PullToRefresh';
 import Spinner from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { ARCHIVED_ENTRY_MESSAGE } from '@/lib/errors';
+import ContactAccessLogPanel from '@/components/player/ContactAccessLogPanel';
+import { fetchAllContactAccessLog } from '@/lib/contactAccessLog';
+import { downloadBlob } from '@/lib/download';
+import { fetchWithTimeout } from '@/lib/fetchWithRetry';
 
 const SEEN_BADGES_STORAGE_PREFIX = 'scoutoff_seen_badges_';
 
@@ -76,6 +80,10 @@ function PlayerDashboardContent() {
   const [cvExportStatus, setCvExportStatus] = useState<
     'idle' | 'generating' | 'error'
   >('idle');
+  const [vcConsent, setVcConsent] = useState(false);
+  const [vcExportStatus, setVcExportStatus] = useState<
+    'idle' | 'generating' | 'error'
+  >('idle');
 
   const isRegistered = !!player;
   const dataExportEnabled = isFeatureEnabled('DATA_EXPORT');
@@ -88,14 +96,48 @@ function PlayerDashboardContent() {
     if (!player) return;
 
     try {
-      const payload = buildExportPayload(player, milestones);
+      const contactAccessHistory = await fetchAllContactAccessLog(player.id);
+      const payload = buildExportPayload(
+        player,
+        milestones,
+        contactAccessHistory,
+      );
       downloadExportPayload(payload);
       setShowDataExportSuccess(true);
       window.setTimeout(() => setShowDataExportSuccess(false), 3000);
     } catch {
-      // Download failed silently — the user can try again
+      showToast({
+        message: t('download_data_error'),
+        variant: 'error',
+      });
     }
-  }, [player, milestones]);
+  }, [player, milestones, showToast, t]);
+
+  const handleExportVerifiableCredentials = useCallback(async () => {
+    if (!player || !vcConsent) return;
+    setVcExportStatus('generating');
+    try {
+      const response = await fetchWithTimeout('/api/cv/vc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: player.id, consent: true }),
+      });
+      const result = (await response.json()) as {
+        credentials?: unknown[];
+        error?: string;
+      };
+      if (!response.ok || !Array.isArray(result.credentials)) {
+        throw new Error(result.error ?? 'Credential export failed');
+      }
+      const blob = new Blob([JSON.stringify(result.credentials, null, 2)], {
+        type: 'application/ld+json',
+      });
+      downloadBlob(blob, `scoutoff-${player.id}-milestone-credentials.json`);
+      setVcExportStatus('idle');
+    } catch {
+      setVcExportStatus('error');
+    }
+  }, [player, vcConsent]);
 
   const handleExportCv = useCallback(async () => {
     if (!player) return;
@@ -362,6 +404,8 @@ function PlayerDashboardContent() {
                 onDispute={(milestone) => setDisputeTarget(milestone)}
               />
 
+              <ContactAccessLogPanel playerId={player.id} />
+
               <div className="flex flex-wrap gap-2">
                 {dataExportEnabled && (
                   <button
@@ -399,6 +443,39 @@ function PlayerDashboardContent() {
                   Archive profile
                 </button>
               </div>
+              <section className="max-w-2xl rounded-lg border border-gray-200 bg-white p-4">
+                <h2 className="font-semibold text-gray-900">
+                  {t('verified_credentials.title')}
+                </h2>
+                <label className="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={vcConsent}
+                    onChange={(event) => setVcConsent(event.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>{t('verified_credentials.consent')}</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleExportVerifiableCredentials()}
+                  disabled={
+                    !vcConsent ||
+                    vcExportStatus === 'generating' ||
+                    milestones.length === 0
+                  }
+                  className="mt-3 rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {vcExportStatus === 'generating'
+                    ? t('verified_credentials.exporting')
+                    : t('verified_credentials.export')}
+                </button>
+                {vcExportStatus === 'error' && (
+                  <p role="alert" className="mt-2 text-sm text-red-700">
+                    {t('verified_credentials.error')}
+                  </p>
+                )}
+              </section>
 
               {showDataExportSuccess && (
                 <p className="text-sm text-green-700">

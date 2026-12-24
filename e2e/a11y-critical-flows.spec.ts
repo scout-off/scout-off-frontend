@@ -1,5 +1,13 @@
 import { test, expect } from './fixtures';
-import { DEFAULT_PLAYER, mockSorobanRpc, scv } from './fixtures/mock-contract';
+import { xdr } from '@stellar/stellar-sdk';
+import { AxeBuilder } from '@axe-core/playwright';
+import {
+  DEFAULT_PLAYER,
+  mockSorobanRpc,
+  scv,
+  type SorobanRpcMock,
+} from './fixtures/mock-contract';
+import { MOCK_UPLOAD_CID, mockChunkedUploadApi } from './fixtures/mock-upload';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',

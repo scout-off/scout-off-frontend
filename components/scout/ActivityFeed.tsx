@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import api from '@/lib/api';
+import { useDataSaver } from '@/hooks/useDataSaver';
 import { logger } from '@/lib/clientLogger';
 import {
   useContractEvents,
@@ -101,6 +102,7 @@ export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const intervalRef = useRef<number | null>(null);
+  const { dataSaver } = useDataSaver();
   const seenRef = useRef<Set<string>>(new Set());
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const t = useTranslations('scout_dashboard.activityFeed');
@@ -155,15 +157,18 @@ export default function ActivityFeed({ scoutId }: ActivityFeedProps) {
 
   useEffect(() => {
     loadEvents();
-    intervalRef.current = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      loadEvents();
-    }, 30_000);
+    intervalRef.current = window.setInterval(
+      () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        loadEvents();
+      },
+      dataSaver ? 120_000 : 30_000,
+    );
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dataSaver]);
 
   return (
     <section className="bg-brand-card border border-gray-800 rounded-xl p-5">

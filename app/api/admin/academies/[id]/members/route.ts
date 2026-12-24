@@ -4,6 +4,7 @@ import { requireAcademyManager } from '@/lib/academyAuth';
 import { privateJson } from '@/lib/httpResponses';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { upstreamStatus } from '@/lib/httpClient';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Stellar public key: 'G' followed by 55 uppercase base32 characters (A-Z, 2-7).
 const STELLAR_PUBLIC_KEY_RE = /^G[A-Z2-7]{55}$/;
@@ -11,7 +12,7 @@ const STELLAR_PUBLIC_KEY_RE = /^G[A-Z2-7]{55}$/;
 // Reachable by the super-admin (any academy) or that academy's recorded
 // ownerWallet (their own academy only) — see lib/academyAuth.ts and
 // docs/academy-validator-model.md's "Admin flow" section (issue #1173).
-export async function POST(
+async function handlePost(
   req: NextRequest,
   props: { params: Promise<{ id: string }> },
 ) {
@@ -47,3 +48,8 @@ export async function POST(
     return privateJson({ error: message }, { status });
   }
 }
+
+export const POST = withRouteTelemetry(
+  handlePost,
+  '/api/admin/academies/[id]/members',
+);

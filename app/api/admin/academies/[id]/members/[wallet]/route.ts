@@ -4,10 +4,11 @@ import { requireAcademyManager } from '@/lib/academyAuth';
 import { privateJson } from '@/lib/httpResponses';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { upstreamStatus } from '@/lib/httpClient';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Reachable by the super-admin (any academy) or that academy's recorded
 // ownerWallet (their own academy only) — see lib/academyAuth.ts (issue #1173).
-export async function DELETE(
+async function handleDelete(
   req: NextRequest,
   props: { params: Promise<{ id: string; wallet: string }> },
 ) {
@@ -28,3 +29,8 @@ export async function DELETE(
     return privateJson({ error: message }, { status });
   }
 }
+
+export const DELETE = withRouteTelemetry(
+  handleDelete,
+  '/api/admin/academies/[id]/members/[wallet]',
+);

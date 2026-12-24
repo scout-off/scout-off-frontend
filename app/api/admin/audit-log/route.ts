@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requireAdminWallet } from '@/lib/adminAuth';
 import { AdminAuditStore } from '@/lib/adminAuditStore';
-import { isAdminAuditActionType } from '@/lib/adminAudit';
+import { isAdminAuditActionType, isAdminAuditStatus } from '@/lib/adminAudit';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
 
@@ -80,8 +80,15 @@ export async function POST(req: NextRequest) {
     return privateJson({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { actionType, target, amountStroops, txHash, status, data } =
-    body as Record<string, unknown>;
+  const {
+    actionType,
+    target,
+    amountStroops,
+    txHash,
+    status,
+    data,
+    idempotencyKey,
+  } = body as Record<string, unknown>;
 
   if (!isAdminAuditActionType(actionType)) {
     return privateJson(
@@ -89,16 +96,31 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  if (status !== 'submitted' && status !== 'confirmed' && status !== 'failed') {
+  if (!isAdminAuditStatus(status)) {
     return privateJson(
-      { error: 'status must be "submitted", "confirmed", or "failed"' },
+      {
+        error:
+          'status must be "pending", "submitted", "confirmed", or "failed"',
+      },
+      { status: 400 },
+    );
+  }
+  if (idempotencyKey !== undefined && !isValidIdempotencyKey(idempotencyKey)) {
+    return privateJson(
+      { error: 'idempotencyKey must be 8-128 chars of [A-Za-z0-9_-]' },
+      { status: 400 },
+    );
+  }
+  if (status === 'pending' && idempotencyKey === undefined) {
+    return privateJson(
+      { error: 'pending entries require an idempotencyKey' },
       { status: 400 },
     );
   }
 
   try {
     const store = AdminAuditStore.getInstance();
-    const entry = store.insertEntry({
+    const fields = {
       actionType,
       adminWallet: admin,
       target: typeof target === 'string' ? target : null,
@@ -110,7 +132,22 @@ export async function POST(req: NextRequest) {
         data && typeof data === 'object'
           ? (data as Record<string, unknown>)
           : {},
-    });
+    };
+    if (typeof idempotencyKey === 'string') {
+      // Issue #1813: retried writes return the original row, never a duplicate.
+      const { entry, created } = store.insertOrGetByIdempotencyKey({
+        ...fields,
+        idempotencyKey,
+      });
+      if (entry.adminWallet !== admin) {
+        return privateJson(
+          { error: 'Idempotency key conflict' },
+          { status: 409 },
+        );
+      }
+      return privateJson(entry, { status: created ? 201 : 200 });
+    }
+    const entry = store.insertEntry(fields);
     return privateJson(entry, { status: 201 });
   } catch (err) {
     log.error('Failed to record admin audit log entry', {
@@ -118,6 +155,75 @@ export async function POST(req: NextRequest) {
     });
     return privateJson(
       { error: 'Failed to record audit log entry' },
+      { status: 500 },
+    );
+  }
+}
+
+function isValidIdempotencyKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(value);
+}
+
+/**
+ * PATCH /api/admin/audit-log
+ *
+ * Second phase of a two-phase audit entry (issue #1813): moves a `pending`
+ * row (written before signing) to `submitted` / `confirmed` / `failed` and
+ * attaches the tx hash. Idempotent — replaying the same body is harmless, so
+ * the client outbox can retry it freely. Body: `{ idempotencyKey, status,
+ * txHash?, data? }`.
+ */
+export async function PATCH(req: NextRequest) {
+  const admin = requireAdminWallet(req);
+  if (!admin) {
+    return privateJson({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const log = createRequestLogger(req);
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return privateJson({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+  const { idempotencyKey, status, txHash, data } = body as Record<
+    string,
+    unknown
+  >;
+  if (!isValidIdempotencyKey(idempotencyKey)) {
+    return privateJson(
+      { error: 'idempotencyKey is required' },
+      { status: 400 },
+    );
+  }
+  if (!isAdminAuditStatus(status) || status === 'pending') {
+    return privateJson(
+      { error: 'status must be "submitted", "confirmed", or "failed"' },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const entry = AdminAuditStore.getInstance().updateByIdempotencyKey(
+      idempotencyKey,
+      admin,
+      {
+        status,
+        txHash: typeof txHash === 'string' ? txHash : null,
+        data:
+          data && typeof data === 'object'
+            ? (data as Record<string, unknown>)
+            : undefined,
+      },
+    );
+    if (!entry) {
+      return privateJson({ error: 'Audit entry not found' }, { status: 404 });
+    }
+    return privateJson(entry);
+  } catch (err) {
+    log.error('Failed to confirm admin audit log entry', {
+      reason: err instanceof Error ? err.message : String(err),
+    });
+    return privateJson(
+      { error: 'Failed to confirm audit log entry' },
       { status: 500 },
     );
   }

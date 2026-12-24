@@ -1,11 +1,8 @@
 import { createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-import {
-  getOrCreateTraceContext,
-  outboundTraceparent,
-  TRACEPARENT_HEADER,
-} from '@/lib/traceContext';
+import { outboundHeaders } from '@/lib/requestContext';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Same-origin proxy for packages/indexer's query API (issue #1332, extended
 // by #1298 for /players and /health, #1478 for W3C trace context propagation).
@@ -15,8 +12,9 @@ import {
 // routes to INDEXER_API_URL_INTERNAL — keeping the indexer on a private
 // network.
 //
-// Issue #1478: the incoming `traceparent` (or a freshly minted one) is
-// forwarded to the indexer so a cross-service trace can be assembled end-to-end.
+// Issues #1478 and #1819: the request id and `traceparent` (incoming or freshly
+// minted) are forwarded to the indexer so a cross-service trace can be
+// assembled end-to-end.
 //
 // Issue #1522: the indexer serves /players, /players/:id/events and
 // /validators/:id/events with no ETag or Last-Modified, so SWR
@@ -33,6 +31,8 @@ const CACHE_CONTROL = 'public, s-maxage=10, stale-while-revalidate=30';
 
 const GET_ROUTES = [
   /^events$/,
+  /^analytics\/timeseries$/,
+  /^analytics\/totals$/,
   /^health$/,
   /^players$/,
   /^players\/[^/]+\/events$/,
@@ -107,11 +107,6 @@ async function proxy(
     );
   }
 
-  // Issue #1478: propagate W3C trace context to the indexer so a single user
-  // action that spans Next.js → indexer can be correlated end-to-end.
-  const traceCtx = getOrCreateTraceContext(req.headers);
-  const traceparent = outboundTraceparent(traceCtx);
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -121,7 +116,7 @@ async function proxy(
         method,
         headers: {
           'Content-Type': 'application/json',
-          [TRACEPARENT_HEADER]: traceparent,
+          ...outboundHeaders(req, indexerBaseUrl()),
         },
         body: method === 'POST' ? await req.text() : undefined,
         signal: controller.signal,
@@ -174,12 +169,15 @@ async function proxy(
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
-export async function GET(req: NextRequest, props: RouteContext) {
+async function handleGet(req: NextRequest, props: RouteContext) {
   const params = await props.params;
   return proxy(req, 'GET', params.path);
 }
 
-export async function POST(req: NextRequest, props: RouteContext) {
+async function handlePost(req: NextRequest, props: RouteContext) {
   const params = await props.params;
   return proxy(req, 'POST', params.path);
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/indexer/[...path]');
+export const POST = withRouteTelemetry(handlePost, '/api/indexer/[...path]');

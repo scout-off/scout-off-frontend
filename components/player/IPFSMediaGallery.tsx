@@ -3,9 +3,11 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
+import { useDataSaver } from '@/hooks/useDataSaver';
 import { useVideoPosterFrame } from '@/hooks/useVideoPosterFrame';
 import { getMediaProxyUrl } from '@/lib/mediaUrl';
 import MediaReportButton from './MediaReportButton';
+import type { CaptionTrack, CaptionsByVideo } from '@/lib/mediaCaptions';
 
 /**
  * 10×10 gray WebP encoded as base64.
@@ -25,6 +27,8 @@ interface IPFSMediaGalleryProps {
   cids: string[];
   /** Enables the per-item "Report" control and attributes reports to this player. */
   playerId?: string;
+  /** WebVTT caption tracks per video CID (issue #1811); see lib/mediaCaptions.ts. */
+  captions?: CaptionsByVideo;
 }
 
 /** Fetches which of `cids` moderation has removed (issue #1320). */
@@ -94,6 +98,7 @@ function prefersLowestRung(): boolean {
 export default function IPFSMediaGallery({
   cids,
   playerId,
+  captions,
 }: IPFSMediaGalleryProps) {
   const denylisted = useDenylistedCids(cids);
   const renditions = useHlsRenditions(cids);
@@ -109,7 +114,11 @@ export default function IPFSMediaGallery({
           <RemovedMediaItem key={cid} />
         ) : (
           <div key={cid} className="relative">
-            <IPFSMediaItem cid={cid} hlsUrl={renditions[cid]} />
+            <IPFSMediaItem
+              cid={cid}
+              hlsUrl={renditions[cid]}
+              captions={captions?.[cid]}
+            />
             {playerId && <MediaReportButton cid={cid} playerId={playerId} />}
           </div>
         ),
@@ -135,10 +144,13 @@ interface IPFSMediaItemProps {
   cid: string;
   /** HLS master playlist URL when adaptive renditions exist (issue #1674). */
   hlsUrl?: string;
+  /** Caption tracks for this video (issue #1811). */
+  captions?: CaptionTrack[];
 }
 
-function IPFSMediaItem({ cid, hlsUrl }: IPFSMediaItemProps) {
+function IPFSMediaItem({ cid, hlsUrl, captions }: IPFSMediaItemProps) {
   const t = useTranslations('player_profile.mediaGallery');
+  const { dataSaver } = useDataSaver();
   const [isVisible, setIsVisible] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [sourceKey, setSourceKey] = useState(0);
@@ -177,7 +189,8 @@ function IPFSMediaItem({ cid, hlsUrl }: IPFSMediaItemProps) {
   const videoMime = cid.endsWith('.webm') ? 'video/webm' : 'video/mp4';
 
   const generatedPoster = useVideoPosterFrame(mediaUrl, {
-    enabled: isVideo && isVisible,
+    // Capturing a poster downloads part of the video.
+    enabled: isVideo && isVisible && !dataSaver,
   });
 
   const clearStuckTimer = useCallback(() => {
@@ -309,7 +322,7 @@ function IPFSMediaItem({ cid, hlsUrl }: IPFSMediaItemProps) {
           return;
         }
         const hls = new Hls({
-          startLevel: prefersLowestRung() ? 0 : -1,
+          startLevel: dataSaver || prefersLowestRung() ? 0 : -1,
           capLevelToPlayerSize: true,
         });
         hlsInstance = hls;
@@ -338,7 +351,7 @@ function IPFSMediaItem({ cid, hlsUrl }: IPFSMediaItemProps) {
         hlsRef.current = null;
       }
     };
-  }, [isVisible, isPlaying, isVideo, hlsUrl, mediaUrl, sourceKey]);
+  }, [isVisible, isPlaying, isVideo, hlsUrl, mediaUrl, sourceKey, dataSaver]);
 
   if (isVideo) {
     return (
@@ -346,18 +359,50 @@ function IPFSMediaItem({ cid, hlsUrl }: IPFSMediaItemProps) {
         ref={containerRef}
         className="aspect-video bg-gray-800 rounded-xl overflow-hidden relative"
       >
-        {/* eslint-disable-next-line jsx-a11y/media-has-caption -- player-uploaded highlight videos on IPFS have no caption track to attach. */}
-        <video
-          ref={videoRef}
-          className="w-full h-full object-cover"
-          poster={generatedPoster ?? undefined}
-          controls
-          onClick={() => setIsPlaying(!isPlaying)}
-        >
-          {isVisible && isPlaying && !hlsUrl && (
-            <source key={sourceKey} src={mediaUrl} type={videoMime} />
-          )}
-        </video>
+        {captions && captions.length > 0 ? (
+          // Tracks are rendered from `captions` below; the rule can't see
+          // <track> children produced by .map().
+          // eslint-disable-next-line jsx-a11y/media-has-caption
+          <video
+            ref={videoRef}
+            className="w-full h-full object-cover"
+            poster={generatedPoster ?? undefined}
+            controls
+            preload={dataSaver ? 'none' : undefined}
+            crossOrigin="anonymous"
+            onClick={() => setIsPlaying(!isPlaying)}
+          >
+            {isVisible && isPlaying && !hlsUrl && (
+              <source key={sourceKey} src={mediaUrl} type={videoMime} />
+            )}
+            {captions.map((track, i) => (
+              <track
+                key={track.cid}
+                kind="captions"
+                srcLang={track.lang}
+                label={track.label}
+                src={getMediaProxyUrl(track.cid)}
+                default={i === 0}
+              />
+            ))}
+          </video>
+        ) : (
+          // Scoped suppression (issue #1811): only videos whose player has
+          // not attached a WebVTT track yet render without captions.
+          // eslint-disable-next-line jsx-a11y/media-has-caption
+          <video
+            ref={videoRef}
+            className="w-full h-full object-cover"
+            poster={generatedPoster ?? undefined}
+            controls
+            preload={dataSaver ? 'none' : undefined}
+            onClick={() => setIsPlaying(!isPlaying)}
+          >
+            {isVisible && isPlaying && !hlsUrl && (
+              <source key={sourceKey} src={mediaUrl} type={videoMime} />
+            )}
+          </video>
+        )}
         {!isPlaying && (
           <button
             onClick={() => {

@@ -1,7 +1,8 @@
 /** @jest-environment node */
 import {
   checkContract,
-  checkPinata,
+  checkPinningProvider,
+  checkRateLimiter,
   checkRedis,
   checkSessionStore,
   checkSorobanRpc,
@@ -10,6 +11,10 @@ import {
   runCheck,
   runDependencyChecks,
 } from '@/lib/healthChecks';
+import {
+  _resetRateLimitBreakerForTests,
+  _resetRateLimitStoreForTests,
+} from '@/lib/rateLimit';
 
 const mockPing = jest.fn();
 jest.mock('@upstash/redis', () => ({
@@ -80,7 +85,7 @@ describe('checkRedis', () => {
   });
 });
 
-describe('checkPinata', () => {
+describe('checkPinningProvider', () => {
   beforeEach(() => {
     process.env.PINATA_API_KEY = 'key';
     process.env.PINATA_SECRET = 'secret';
@@ -88,8 +93,8 @@ describe('checkPinata', () => {
 
   it('is ok when authentication succeeds and caches the result', async () => {
     global.fetch = jest.fn().mockResolvedValue(new Response('{}'));
-    expect((await checkPinata()).status).toBe('ok');
-    await checkPinata();
+    expect((await checkPinningProvider('pinata')).status).toBe('ok');
+    await checkPinningProvider('pinata');
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -97,10 +102,44 @@ describe('checkPinata', () => {
     global.fetch = jest
       .fn()
       .mockResolvedValue(new Response('{}', { status: 401 }));
-    expect(await checkPinata()).toMatchObject({
+    expect(await checkPinningProvider('pinata')).toMatchObject({
       status: 'degraded',
       error: 'Pinata returned HTTP 401',
     });
+  });
+
+  it('does not cache an outage, so recovery shows up', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+      .mockResolvedValue(new Response('{}'));
+    expect((await checkPinningProvider('pinata')).status).toBe('unreachable');
+    expect((await checkPinningProvider('pinata')).status).toBe('ok');
+  });
+
+  it('flags an unknown name in PINNING_PROVIDERS', async () => {
+    expect(await checkPinningProvider('pinatta')).toMatchObject({
+      status: 'degraded',
+      error: expect.stringContaining('pinatta'),
+    });
+  });
+
+  it('reports every provider separately', async () => {
+    process.env.PINNING_PROVIDERS = 'pinata,kubo';
+    process.env.KUBO_API_URL = 'http://kubo.internal:5001';
+    global.fetch = jest.fn(async (url: string) =>
+      url.startsWith('http://kubo.internal')
+        ? new Response('{}')
+        : new Response('{}', { status: 503 }),
+    ) as unknown as typeof fetch;
+
+    const checks = await runDependencyChecks();
+    expect(checks.pinata).toMatchObject({
+      status: 'unreachable',
+      error: 'Pinata returned HTTP 503',
+      hint: expect.stringContaining('PINATA_API_KEY'),
+    });
+    expect(checks.kubo).toMatchObject({ status: 'ok' });
   });
 });
 
@@ -160,6 +199,37 @@ describe('checkContract', () => {
   });
 });
 
+describe('checkRateLimiter', () => {
+  beforeEach(() => {
+    _resetRateLimitStoreForTests();
+    _resetRateLimitBreakerForTests();
+  });
+
+  it('reports ok outside production when Redis is not configured', async () => {
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    expect(await checkRateLimiter()).toMatchObject({
+      status: 'ok',
+      detail: { mode: 'memory', redisConfigured: false },
+    });
+  });
+
+  it('reports degraded in production when Redis is not configured', async () => {
+    Object.defineProperty(process.env, 'NODE_ENV', {
+      value: 'production',
+      configurable: true,
+    });
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    expect(await checkRateLimiter()).toMatchObject({
+      status: 'degraded',
+      error: expect.stringContaining('Upstash Redis'),
+      detail: { mode: 'memory', redisConfigured: false },
+    });
+  });
+});
+
 describe('runDependencyChecks', () => {
   it('isolates failures between dependencies', async () => {
     delete process.env.UPSTASH_REDIS_REST_URL;
@@ -176,6 +246,7 @@ describe('runDependencyChecks', () => {
 
     const checks = await runDependencyChecks();
     expect(checks.redis.status).toBe('not_configured');
+    expect(checks.rateLimiter.status).toBe('ok');
     expect(checks.pinata.status).toBe('not_configured');
     expect(checks.sessionStore.status).toBe('ok');
     expect(checks.sorobanRpc).toMatchObject({

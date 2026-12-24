@@ -1,11 +1,19 @@
-import { randomUUID } from 'crypto';
+import * as Sentry from '@sentry/nextjs';
 import { NextResponse } from 'next/server';
 import {
-  getOrCreateTraceContext,
-  outboundTraceparent,
-  TRACEPARENT_HEADER,
-  type TraceContext,
-} from './traceContext';
+  redactFields,
+  type LogFields,
+  type LogLevel,
+} from './structuredLogger';
+import { getRequestContext } from './requestContext';
+import { outboundTraceparent, TRACEPARENT_HEADER } from './traceContext';
+import { REQUEST_ID_HEADER } from './tracePropagation';
+
+export {
+  logStructured,
+  type LogFields,
+  type LogLevel,
+} from './structuredLogger';
 
 /**
  * Shared request-scoped structured logging for API routes (issue #707).
@@ -15,40 +23,26 @@ import {
  * both `requestId` (kept for backwards-compat with existing log queries) and
  * `traceId`/`spanId` (for cross-service correlation in a W3C-compliant way).
  *
+ * Issue #1819: the ids come from lib/requestContext.ts, so they are validated,
+ * stay the same for the whole request, and match what outbound calls send.
+ *
  * Framework-agnostic on purpose: it only depends on the standard `Request`/
  * `Headers` interfaces (not `NextRequest`), so the same module works in any
  * Next.js API route (Node or Edge runtime).
  */
 
-export const REQUEST_ID_HEADER = 'x-request-id';
+export { REQUEST_ID_HEADER };
 
-export type LogLevel = 'info' | 'warn' | 'error';
+const STELLAR_ADDRESS_RE = /\bG[A-Z2-7]{55}\b/g;
 
-export type LogFields = Record<string, unknown>;
-
-/**
- * Key-name patterns that are stripped from logged fields regardless of
- * caller intent — a defense-in-depth backstop, not a substitute for callers
- * choosing what to log in the first place. Matches are case-insensitive and
- * substring-based (e.g. "signedXdr", "contactEmail" both match).
- */
-const SENSITIVE_KEY_PATTERN =
-  /secret|password|token|signed[-_]?xdr|xdr|signature|authorization|cookie|contact|email|phone/i;
-
-const REDACTED = '[REDACTED]';
-
-function redactFields(fields: LogFields | undefined): LogFields | undefined {
-  if (!fields) return undefined;
-  const redacted: LogFields = {};
-  for (const [key, value] of Object.entries(fields)) {
-    redacted[key] = SENSITIVE_KEY_PATTERN.test(key) ? REDACTED : value;
-  }
-  return redacted;
+/** Some routes carry a wallet address in the path; it must not be logged. */
+function loggableRoute(pathname: string): string {
+  return pathname.replace(STELLAR_ADDRESS_RE, '[wallet]');
 }
 
-/** Reads an incoming trace header, or generates a fresh request id. */
+/** The caller's request id when it is a UUID or ULID, else a fresh one. */
 export function getOrCreateRequestId(request: Request): string {
-  return request.headers.get(REQUEST_ID_HEADER) || randomUUID();
+  return getRequestContext(request).requestId;
 }
 
 export interface RequestLogger {
@@ -105,10 +99,11 @@ function emit(
  * to include when forwarding a request to the indexer or Express backend.
  */
 export function createRequestLogger(request: Request): RequestLogger {
-  const requestId = getOrCreateRequestId(request);
-  const route = new URL(request.url).pathname;
+  const { requestId, trace: traceCtx } = getRequestContext(request);
+  const route = loggableRoute(new URL(request.url).pathname);
 
-  const traceCtx: TraceContext = getOrCreateTraceContext(request.headers);
+  // Every Sentry event sent while handling this request carries its id.
+  Sentry.getIsolationScope().setTag('request_id', requestId);
 
   return {
     requestId,

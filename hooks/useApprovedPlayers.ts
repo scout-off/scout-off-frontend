@@ -17,12 +17,45 @@ interface ApprovedPlayersResult {
  * endpoint (no client-side event paging), then fetches the corresponding
  * Player profiles.
  */
+interface ApprovedPlayersResult {
+  players: Player[];
+  truncated: boolean;
+}
+
 async function fetchApprovedPlayers(
   validatorAddress: string,
 ): Promise<ApprovedPlayersResult> {
-  // 1. Ask the indexer for the distinct approved player IDs (server-side)
-  const { playerIds, truncated } =
-    await fetchValidatorApprovedPlayerIds(validatorAddress);
+  const allEvents: IndexedEvent[] = [];
+  let cursor: number | undefined;
+  let truncated = false;
+
+  // 1. Fetch all milestone_approved events by this validator
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { events, nextCursor } = await fetchValidatorEvents(
+      validatorAddress,
+      {
+        type: 'milestone_approved',
+        limit: 200,
+        before: cursor,
+      },
+    );
+
+    allEvents.push(...events);
+    if (nextCursor === null) break;
+    if (page === MAX_PAGES - 1) {
+      truncated = true;
+    }
+    cursor = nextCursor;
+  }
+
+  // 2. Deduplicate to unique player IDs
+  const playerIds = [
+    ...new Set(
+      allEvents
+        .map((e) => e.playerId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
 
   if (playerIds.length === 0) return { players: [], truncated };
 
@@ -68,7 +101,7 @@ export function useApprovedPlayers(validatorAddress: string | null) {
   );
 
   const refetch = useCallback(() => {
-    if (validatorAddress) mutate(undefined, { revalidate: true });
+    if (validatorAddress) void mutate(undefined, { revalidate: true });
   }, [validatorAddress, mutate]);
 
   return {
