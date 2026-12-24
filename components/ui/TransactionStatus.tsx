@@ -19,7 +19,8 @@ export type TxStatus =
   | 'error'
   | 'failed'
   | 'timeout'
-  | 'event_lag';
+  | 'event_lag'
+  | 'stuck';
 
 export interface TransactionStatusProps {
   status: TxStatus | null;
@@ -30,6 +31,25 @@ export interface TransactionStatusProps {
   /** Milliseconds before success/event_lag state auto-hides. Defaults to 8000. */
   autoHideMs?: number;
   onHide?: () => void;
+  /**
+   * Extra XLM the fee-bump would cost over the original inclusion fee,
+   * derived from the p90 fee estimate. Shown in the `stuck` prompt.
+   */
+  speedUpFeeDeltaXlm?: string | null;
+  /**
+   * Called when the user confirms the speed-up. Should build and submit a
+   * fee-bump transaction around the original inner transaction.
+   */
+  onSpeedUp?: () => void | Promise<void>;
+  /** Called when the user dismisses the speed-up prompt. */
+  onCancelSpeedUp?: () => void;
+  /** True while the fee-bump is being signed/submitted. Disables actions. */
+  speedUpPending?: boolean;
+  /**
+   * When true, the connected wallet cannot sign fee-bump transactions, so the
+   * speed-up option is hidden and an explanation is shown instead.
+   */
+  speedUpUnsupported?: boolean;
 }
 
 function explorerUrl(hash: string): string {
@@ -59,6 +79,11 @@ export default function TransactionStatus({
   feePaid,
   autoHideMs = 8000,
   onHide,
+  speedUpFeeDeltaXlm,
+  onSpeedUp,
+  onCancelSpeedUp,
+  speedUpPending = false,
+  speedUpUnsupported = false,
 }: TransactionStatusProps) {
   const t = useTranslations('tx_status');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,6 +153,51 @@ export default function TransactionStatus({
           </span>
         )}
         {txHash && <ExplorerLink txHash={txHash} />}
+      </div>
+    );
+  }
+
+  if (status === 'stuck') {
+    const delta = speedUpFeeDeltaXlm ?? null;
+    return (
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="flex flex-col gap-3 rounded-xl border border-amber-500 bg-brand-card px-4 py-3 text-sm"
+      >
+        <div className="flex items-start gap-3">
+          <span className="text-amber-400 mt-0.5" aria-hidden="true">
+            !
+          </span>
+          <span className="text-gray-700 dark:text-gray-200">
+            {speedUpUnsupported
+              ? t('speed_up_unsupported')
+              : delta
+                ? t('stuck_prompt', { amount: delta })
+                : t('stuck_prompt_no_estimate')}
+          </span>
+          {txHash && <ExplorerLink txHash={txHash} />}
+        </div>
+        {!speedUpUnsupported && onSpeedUp && (
+          <div className="flex items-center gap-2 pl-6">
+            <button
+              type="button"
+              onClick={() => void onSpeedUp()}
+              disabled={speedUpPending}
+              className="rounded-lg bg-brand-green px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {speedUpPending ? t('speed_up_submitting') : t('speed_up_confirm')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onCancelSpeedUp?.()}
+              disabled={speedUpPending}
+              className="rounded-lg border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t('speed_up_cancel')}
+            </button>
+          </div>
+        )}
       </div>
     );
   }

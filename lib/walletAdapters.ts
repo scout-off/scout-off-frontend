@@ -20,6 +20,12 @@ let _ledgerPublicKey: string | null = null;
 export const walletAdapters: Record<
   WalletProvider,
   {
+    /**
+     * Whether this adapter can sign a `FeeBumpTransaction` envelope
+     * (issue #1820). The speed-up / fee-bump resubmission flow is hidden
+     * with an explanation when this is false.
+     */
+    supportsFeeBump: boolean;
     getPublicKey(): Promise<string>;
     signTransaction(xdr: string, networkPassphrase: string): Promise<string>;
   }
@@ -32,6 +38,8 @@ export const walletAdapters: Record<
   // `getAddress()` which returns `{ address, error? }`, and `isConnected()`
   // now returns `{ isConnected: boolean }` instead of a bare boolean.
   freighter: {
+    // Freighter signs arbitrary envelopes, including fee-bump transactions.
+    supportsFeeBump: true,
     async getPublicKey() {
       const { getAddress, isConnected } =
         await import('@stellar/freighter-api');
@@ -78,6 +86,8 @@ export const walletAdapters: Record<
   // imported on first use so SSR / Node test processes never touch the
   // `window`-coupled SDK at module-load time.
   albedo: {
+    // Albedo's `tx()` signs any envelope XDR, including fee-bumps.
+    supportsFeeBump: true,
     async getPublicKey() {
       try {
         const { default: albedo } = await import('@albedo-link/intent');
@@ -113,6 +123,8 @@ export const walletAdapters: Record<
     },
   },
   lobstr: {
+    // The LOBSTR adapter is not configured, so it cannot sign fee-bumps.
+    supportsFeeBump: false,
     async getPublicKey() {
       throw new Error('LOBSTR adapter not configured');
     },
@@ -125,6 +137,9 @@ export const walletAdapters: Record<
   // namespace (`stellar:pubnet` / `stellar:testnet`). The SDK is dynamically
   // imported on first use so the shared runtime chunk budget is unaffected.
   walletconnect: {
+    // WalletConnect forwards the raw XDR to the wallet for signing, which
+    // covers fee-bump envelopes as well.
+    supportsFeeBump: true,
     async getPublicKey() {
       try {
         return await connectWalletConnect(getNetworkPassphrase());
@@ -152,6 +167,9 @@ export const walletAdapters: Record<
   // deliberate connection path, not something every page load should pay
   // the parse/eval cost for.
   ledger: {
+    // The Ledger Stellar app signs the inner transaction's signature base
+    // only; it cannot produce a fee-bump envelope signature.
+    supportsFeeBump: false,
     async getPublicKey() {
       let transport;
       try {
@@ -209,6 +227,14 @@ export const walletAdapters: Record<
     },
   },
 };
+
+/**
+ * Whether the given wallet provider can sign fee-bump transactions
+ * (issue #1820). Unknown providers are treated as unsupported.
+ */
+export function walletSupportsFeeBump(provider: WalletProvider): boolean {
+  return walletAdapters[provider]?.supportsFeeBump === true;
+}
 
 /**
  * Tear down the WalletConnect session (issue #1673). Called from

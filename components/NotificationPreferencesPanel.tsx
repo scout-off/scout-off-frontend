@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useWallet } from '@/hooks/useWallet';
 import { useNotificationPreferences } from '@/hooks/useNotificationPreferences';
 import { useSavedSearchAlertPreferences } from '@/hooks/useSavedSearchAlertPreferences';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import Select from '@/components/ui/Select';
 import type { NotificationPreferences } from '@/types';
 
@@ -63,8 +64,9 @@ export default function NotificationPreferencesPanel() {
   const savedSearchAlerts = useSavedSearchAlertPreferences(
     isAuthenticated ? publicKey : null,
   );
+  const push = usePushNotifications();
   const [saving, setSaving] = useState<
-    keyof NotificationPreferences | 'savedSearchMatches' | null
+    keyof NotificationPreferences | 'savedSearchMatches' | 'savedSearchPush' | null
   >(null);
   const t = useTranslations('notifications.preferences');
 
@@ -83,6 +85,25 @@ export default function NotificationPreferencesPanel() {
     setSaving('savedSearchMatches');
     try {
       await savedSearchAlerts.update(next);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function toggleSavedSearchPush() {
+    const nextPush = !savedSearchAlerts.preferences.push;
+    setSaving('savedSearchPush');
+    try {
+      await savedSearchAlerts.update({
+        ...savedSearchAlerts.preferences,
+        push: nextPush,
+      });
+      // Turning push on requires a browser subscription; prompt the user if
+      // they haven't subscribed yet. Failures here don't roll back the
+      // preference — the runner simply skips scouts with no subscription.
+      if (nextPush && !push.isSubscribed && push.isSupported) {
+        await push.subscribe();
+      }
     } finally {
       setSaving(null);
     }
@@ -138,22 +159,48 @@ export default function NotificationPreferencesPanel() {
             />
           </div>
           {savedSearchAlerts.preferences.enabled && (
-            <Select
-              id="saved-search-alert-delivery"
-              label={t('saved_search_delivery_label')}
-              value={savedSearchAlerts.preferences.delivery}
-              onChange={(e) =>
-                updateSavedSearchAlerts({
-                  ...savedSearchAlerts.preferences,
-                  delivery: e.target.value === 'daily' ? 'daily' : 'instant',
-                })
-              }
-            >
-              <option value="instant">
-                {t('saved_search_delivery_instant')}
-              </option>
-              <option value="daily">{t('saved_search_delivery_daily')}</option>
-            </Select>
+            <>
+              <Select
+                id="saved-search-alert-delivery"
+                label={t('saved_search_delivery_label')}
+                value={savedSearchAlerts.preferences.delivery}
+                onChange={(e) =>
+                  updateSavedSearchAlerts({
+                    ...savedSearchAlerts.preferences,
+                    delivery: e.target.value === 'daily' ? 'daily' : 'instant',
+                  })
+                }
+              >
+                <option value="instant">
+                  {t('saved_search_delivery_instant')}
+                </option>
+                <option value="daily">
+                  {t('saved_search_delivery_daily')}
+                </option>
+              </Select>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-white">
+                    {t('saved_search_push_label')}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    {t('saved_search_push_description')}
+                  </p>
+                </div>
+                <Toggle
+                  checked={savedSearchAlerts.preferences.push}
+                  onChange={() => toggleSavedSearchPush()}
+                  label={t('saved_search_push_label')}
+                />
+              </div>
+              {savedSearchAlerts.preferences.push && !push.isSubscribed && (
+                <p className="text-xs text-amber-400" role="status">
+                  {push.isSupported
+                    ? t('saved_search_push_not_subscribed')
+                    : t('saved_search_push_unsupported')}
+                </p>
+              )}
+            </>
           )}
         </li>
       </ul>

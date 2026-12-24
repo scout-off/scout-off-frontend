@@ -360,6 +360,33 @@ function interpolate(
   );
 }
 
+/** Extracts the locale prefix from a path such as `/fr/scout?...`. */
+function localeFromUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return 'en';
+  const match = /^\/([a-zA-Z]{2})(?:\/|$)/.exec(raw.trim());
+  return match ? match[1].toLowerCase() : 'en';
+}
+
+function localizeSavedSearchMatch(
+  payload: PushPayload,
+): { title: string; body: string } {
+  const locale = localeFromUrl(payload.url);
+  const entry =
+    SAVED_SEARCH_MATCH_MESSAGES[locale] ?? DEFAULT_SAVED_SEARCH_MATCH;
+  const count =
+    typeof payload.count === 'number' && Number.isFinite(payload.count)
+      ? Math.max(0, Math.floor(payload.count))
+      : 0;
+  const search =
+    typeof payload.params?.search === 'string' && payload.params.search.trim()
+      ? payload.params.search.trim()
+      : 'saved search';
+  return {
+    title: entry.title,
+    body: interpolate(entry.body, { count, search }),
+  };
+}
+
 function localizePush(payload: PushPayload): { title: string; body: string } {
   const key = payload.messageKey;
   const base = payload.locale?.toLowerCase().split('-')[0];
@@ -401,7 +428,13 @@ export function buildPushNotification(
   payload: PushPayload,
 ): { title: string; options: NotificationOptions } {
   const localized = localizePush(payload);
-  const tag = payload.tag || payload.type || 'push';
+  // Saved-search pushes are deduped per search so a burst of matches in one
+  // cron run collapses into a single notification (issue #1815).
+  const tag =
+    payload.tag ||
+    (payload.type === 'saved_search_match' && payload.searchId != null
+      ? `saved_search_match:${String(payload.searchId)}`
+      : payload.type || 'push');
   const url = normalizePushUrl(payload.url, self.location.origin);
   return {
     title: localized.title,
@@ -497,6 +530,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  // The payload `url` (e.g. `/<locale>/scout?savedSearch=<id>` for a
+  // saved_search_match push) is normalized to a same-origin path by
+  // handleNotificationClick, which focuses an existing tab on that
+  // pathname+search or opens/navigates to it.
   const rawUrl = event.notification.data?.url;
   event.waitUntil(
     handleNotificationClick(

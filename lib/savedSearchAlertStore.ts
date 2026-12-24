@@ -206,4 +206,92 @@ export class SavedSearchAlertStore {
       .prepare('DELETE FROM saved_search_alert WHERE scout_wallet = ?')
       .run(wallet).changes;
   }
+
+  /**
+   * Number of web-push notifications already sent to this scout on the given
+   * UTC day (`day` is a `YYYY-MM-DD` string). Used to enforce the daily cap.
+   */
+  getPushCountForDay(wallet: string, day: string): number {
+    const row = this.db
+      .prepare(
+        'SELECT count FROM saved_search_alert_push_quota WHERE scout_wallet = ? AND day = ?',
+      )
+      .get(wallet, day) as { count: number } | undefined;
+    return row?.count ?? 0;
+  }
+
+  /**
+   * Atomically increments the per-scout daily push counter and returns the new
+   * value. Callers should check the cap before calling, or use `tryConsumePush`.
+   */
+  incrementPushCountForDay(wallet: string, day: string): number {
+    this.db
+      .prepare(
+        `INSERT INTO saved_search_alert_push_quota (scout_wallet, day, count)
+         VALUES (?, ?, 1)
+         ON CONFLICT(scout_wallet, day) DO UPDATE SET count = count + 1`,
+      )
+      .run(wallet, day);
+    return this.getPushCountForDay(wallet, day);
+  }
+
+  /**
+   * Reserves one push slot for this scout on `day` if the daily cap allows it.
+   * Returns true when the slot was reserved, false when the cap is reached.
+   */
+  tryConsumePush(wallet: string, day: string, cap: number): boolean {
+    const consume = this.db.transaction((): boolean => {
+      const current = this.getPushCountForDay(wallet, day);
+      if (current >= cap) return false;
+      this.incrementPushCountForDay(wallet, day);
+      return true;
+    });
+    return consume();
+  }
+
+  /**
+   * Undoes a previously reserved push slot (e.g. when the push sender fails
+   * before reaching the push service).
+   */
+  releasePush(wallet: string, day: string): void {
+    this.db
+      .prepare(
+        `UPDATE saved_search_alert_push_quota
+         SET count = MAX(count - 1, 0)
+         WHERE scout_wallet = ? AND day = ?`,
+      )
+      .run(wallet, day);
+  }
+
+  /**
+   * Undelivered alerts grouped by search id, preserving oldest-first order
+   * within each group. Used by the web-push channel to send at most one push
+   * per search per run.
+   */
+  listPendingBySearch(): Map<number, SavedSearchAlert[]> {
+    const grouped = new Map<number, SavedSearchAlert[]>();
+    for (const alert of this.listPending()) {
+      const bucket = grouped.get(alert.searchId);
+      if (bucket) bucket.push(alert);
+      else grouped.set(alert.searchId, [alert]);
+    }
+    return grouped;
+  }
+
+  /**
+   * Deletes push-quota rows older than `retentionDays` (relative to `nowSec`).
+   * Called by the prune-data job so the quota table respects retention.
+   * Returns the number of deleted rows.
+   */
+  prunePushQuota(
+    retentionDays: number,
+    nowSec = Math.floor(Date.now() / 1000),
+  ): number {
+    const cutoffDay = new Date((nowSec - retentionDays * 86400) * 1000)
+      .toISOString()
+      .slice(0, 10);
+    return this.db
+      .prepare('DELETE FROM saved_search_alert_push_quota WHERE day < ?')
+      .run(cutoffDay).changes;
+  }
 }

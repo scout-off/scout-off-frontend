@@ -10,6 +10,7 @@ import {
   type PendingOnboardingSubmission,
 } from '@/lib/onboardingSyncStore';
 import { submitSignedTransaction, isNetworkError } from '@/lib/sorobanRpc';
+import { isStuckSubmissionError } from '@/lib/stuckDetection';
 import type { PlayerVitals } from '@/types';
 
 const SYNC_TAG = 'onboarding-sync';
@@ -90,7 +91,12 @@ export function useOnboardingSync(wallet: string | null) {
   const retryNow = useCallback(async () => {
     if (!wallet) return;
     const record = await getOnboardingSubmission(wallet);
-    if (!record || (record.status !== 'pending' && record.status !== 'failed'))
+    if (
+      !record ||
+      (record.status !== 'pending' &&
+        record.status !== 'failed' &&
+        record.status !== 'stuck')
+    )
       return;
 
     await updateOnboardingSubmission(wallet, {
@@ -106,15 +112,24 @@ export function useOnboardingSync(wallet: string | null) {
         txHash: result.hash,
       });
     } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
       if (isNetworkError(err)) {
         await updateOnboardingSubmission(wallet, {
           status: 'pending',
-          lastError: err instanceof Error ? err.message : String(err),
+          lastError: message,
+        });
+      } else if (isStuckSubmissionError(err)) {
+        // TRY_AGAIN_LATER / no inclusion before timeout: the transaction is
+        // still queued, not rejected. Keep it retryable and surface the
+        // stuck state so the fee-bump prompt can be offered.
+        await updateOnboardingSubmission(wallet, {
+          status: 'stuck',
+          lastError: message,
         });
       } else {
         await updateOnboardingSubmission(wallet, {
           status: 'failed',
-          lastError: err instanceof Error ? err.message : String(err),
+          lastError: message,
         });
       }
     } finally {
@@ -168,7 +183,8 @@ export function useOnboardingSync(wallet: string | null) {
       const current = walletRef.current;
       if (!current) return;
       const record = await getOnboardingSubmission(current);
-      if (!record || record.status !== 'pending') return;
+      if (!record || (record.status !== 'pending' && record.status !== 'stuck'))
+        return;
 
       if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
         navigator.serviceWorker.controller.postMessage({
@@ -208,8 +224,13 @@ export function useOnboardingSync(wallet: string | null) {
   }, [refresh]);
 
   return {
-    /** The current wallet's queued/complete/failed submission, or null. */
+    /** The current wallet's queued/complete/stuck/failed submission, or null. */
     submission,
+    /**
+     * True when the queued submission is stuck (TRY_AGAIN_LATER or no ledger
+     * inclusion before timeout) — retryable, and eligible for a fee-bump.
+     */
+    isStuck: submission?.status === 'stuck',
     /** True once the initial IndexedDB lookup for this wallet has settled. */
     loaded,
     queueSubmission,
