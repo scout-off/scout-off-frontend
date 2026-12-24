@@ -731,6 +731,8 @@
       "yes": "Oui",
       "no": "Non",
       "mismatched": "Incohérente (clé de site / secret)",
+      "redis_missing_in_prod": "Redis manquant en production (mode fail-closed actif)",
+      "redis_partial": "Configuration Redis incomplète (URL / jeton)",
       "configured": "Configurée",
       "unconfigured": "Non configurée",
       "present": "Présente",
@@ -1264,6 +1266,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Trop de requêtes. Veuillez ralentir et réessayer dans un instant.",
+    "RATE_LIMIT_UNAVAILABLE": "Le service de limitation de débit est temporairement indisponible. Veuillez réessayer dans un instant.",
     "INVALID_REQUEST": "La requête est invalide. Vérifiez vos informations et réessayez.",
     "QUERY_TOO_LONG": "Le texte de recherche doit comporter au plus {max} caractères.",
     "UPSTREAM_FAILED": "Le service est temporairement indisponible. Veuillez réessayer.",

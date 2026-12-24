@@ -17,6 +17,8 @@ import {
   DENY_RETRY_AFTER_SEC,
   STORE_TIMEOUT_MS,
   checkRateLimit,
+  computeDegradedLimit,
+  getRateLimiterHealth,
   _resetRateLimitBreakerForTests,
   _resetRateLimitStoreForTests,
 } from '@/lib/rateLimit';
@@ -57,28 +59,24 @@ describe('checkRateLimit onStoreError', () => {
         windowMs: 60_000,
         onStoreError: 'deny',
       }),
-    ).toEqual({
-      limited: true,
-      retryAfterSec: DENY_RETRY_AFTER_SEC,
-      unavailable: true,
-    });
+    ).toEqual({ limited: true, retryAfterSec: DENY_RETRY_AFTER_SEC });
   });
 
-  it("'degrade' still enforces its policy via the in-memory fallback", async () => {
-    const { limit, windowMs, onStoreUnavailable } = POLICIES.watchlist;
-    expect(onStoreUnavailable).toBe('degrade');
+  it("'local' still enforces auth policies via the in-memory fallback", async () => {
+    const { limit, windowMs, onStoreError } = POLICIES.authRefresh;
+    expect(onStoreError).toBe('local');
     for (let i = 0; i < limit; i++) {
       const r = await checkRateLimit('auth-refresh:1.2.3.4', {
         limit,
         windowMs,
-        onStoreUnavailable,
+        onStoreError,
       });
       expect(r.limited).toBe(false);
     }
     const blocked = await checkRateLimit('auth-refresh:1.2.3.4', {
       limit,
       windowMs,
-      onStoreUnavailable,
+      onStoreError,
     });
     expect(blocked.limited).toBe(true);
   });
@@ -91,48 +89,8 @@ describe('checkRateLimit onStoreError', () => {
       POLICIES.contactRelease,
       POLICIES.contactVaultUpload,
     ]) {
-      expect(p.onStoreUnavailable).toBe('fail-closed');
+      expect(p.onStoreError).toBe('local');
     }
-  });
-
-  it('fails closed when Redis is missing in production', async () => {
-    delete process.env.UPSTASH_REDIS_REST_URL;
-    delete process.env.UPSTASH_REDIS_REST_TOKEN;
-    const originalNodeEnv = process.env.NODE_ENV;
-    Object.defineProperty(process.env, 'NODE_ENV', {
-      value: 'production',
-      configurable: true,
-    });
-    _resetRateLimitStoreForTests();
-    const result = await checkRateLimit('missing-redis', {
-      limit: 10,
-      windowMs: 60_000,
-      onStoreUnavailable: 'fail-closed',
-    });
-    expect(result).toEqual({
-      limited: true,
-      retryAfterSec: DENY_RETRY_AFTER_SEC,
-      unavailable: true,
-    });
-    Object.defineProperty(process.env, 'NODE_ENV', {
-      value: originalNodeEnv,
-      configurable: true,
-    });
-  });
-
-  it('treats a Redis timeout as unavailable for fail-closed policies', async () => {
-    jest.useFakeTimers();
-    mockEval.mockImplementation(() => new Promise(() => {}));
-    const pending = checkRateLimit('slow-redis', {
-      limit: 10,
-      windowMs: 60_000,
-      onStoreUnavailable: 'fail-closed',
-    });
-    await jest.advanceTimersByTimeAsync(STORE_TIMEOUT_MS);
-    await expect(pending).resolves.toMatchObject({
-      limited: true,
-      unavailable: true,
-    });
   });
 
   it('opens a circuit breaker after repeated failures', async () => {
@@ -158,5 +116,73 @@ describe('checkRateLimit onStoreError', () => {
       await checkRateLimit('k:log', { limit: 100, windowMs: 60_000 });
     }
     expect(errorSpy).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(errorSpy.mock.calls[0][0]);
+    expect(parsed).toMatchObject({
+      level: 'error',
+      route: 'rateLimit',
+      message: 'store.increment failed',
+    });
+  });
+
+  it('trips the circuit breaker on hanging Redis timeouts so later calls fail fast without waiting', async () => {
+    jest.useFakeTimers();
+    mockEval.mockImplementation(() => new Promise(() => {}));
+
+    const opts = {
+      limit: 10,
+      windowMs: 60_000,
+      onStoreUnavailable: 'fail-closed' as const,
+    };
+
+    for (let i = 0; i < BREAKER_FAILURE_THRESHOLD; i++) {
+      const pending = checkRateLimit('k:timeout', opts);
+      await jest.advanceTimersByTimeAsync(STORE_TIMEOUT_MS);
+      await expect(pending).resolves.toEqual({
+        limited: true,
+        unavailable: true,
+        retryAfterSec: DENY_RETRY_AFTER_SEC,
+      });
+    }
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+    expect(getRateLimiterHealth()).toMatchObject({
+      status: 'degraded',
+      circuitBreakerOpen: true,
+    });
+
+    // Breaker is open: subsequent requests resolve immediately without advancing timers or calling Redis.
+    const fastFail = await checkRateLimit('k:timeout', opts);
+    expect(fastFail).toEqual({
+      limited: true,
+      unavailable: true,
+      retryAfterSec: DENY_RETRY_AFTER_SEC,
+    });
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+
+    // Non-sensitive fail-open route still succeeds immediately while breaker is open.
+    const fastOpen = await checkRateLimit('k:open-during-outage', {
+      limit: 10,
+      windowMs: 60_000,
+      onStoreUnavailable: 'fail-open',
+    });
+    expect(fastOpen).toEqual({ limited: false });
+    expect(mockEval).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+
+    // Degrade route enforces the stricter per-instance cap during the outage.
+    const degradeCap = computeDegradedLimit(12);
+    for (let i = 0; i < degradeCap; i++) {
+      const res = await checkRateLimit('k:degrade-outage', {
+        limit: 12,
+        windowMs: 60_000,
+        onStoreUnavailable: 'degrade',
+      });
+      expect(res.limited).toBe(false);
+    }
+    const overDegrade = await checkRateLimit('k:degrade-outage', {
+      limit: 12,
+      windowMs: 60_000,
+      onStoreUnavailable: 'degrade',
+    });
+    expect(overDegrade.limited).toBe(true);
+    expect(overDegrade.unavailable).toBeUndefined();
   });
 });

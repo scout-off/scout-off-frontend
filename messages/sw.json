@@ -230,6 +230,8 @@
       "yes": "Ndiyo",
       "no": "Hapana",
       "mismatched": "Haviendani (ufunguo wa tovuti / siri)",
+      "redis_missing_in_prod": "Redis haipo katika uzalishaji (fail-closed imewashwa)",
+      "redis_partial": "Usanidi wa Redis haujakamilika (URL / tokeni)",
       "configured": "Imesanidiwa",
       "unconfigured": "Haijasanidiwa",
       "present": "Ipo",
@@ -1264,6 +1266,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Maombi ni mengi mno. Tafadhali punguza kasi na ujaribu tena baada ya muda mfupi.",
+    "RATE_LIMIT_UNAVAILABLE": "Huduma ya kikomo cha maombi haipatikani kwa muda. Tafadhali jaribu tena baada ya muda mfupi.",
     "INVALID_REQUEST": "Ombi si sahihi. Tafadhali kagua maelezo yako na ujaribu tena.",
     "QUERY_TOO_LONG": "Maandishi ya utafutaji yasizidi herufi {max}.",
     "UPSTREAM_FAILED": "Huduma haipatikani kwa muda. Tafadhali jaribu tena.",

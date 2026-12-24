@@ -8,6 +8,11 @@ type ConfigEntry = {
   required: boolean;
   present: boolean;
   turnstile?: { configured: boolean; mismatched: boolean };
+  rateLimitRedis?: {
+    configured: boolean;
+    partial: boolean;
+    productionWithoutRedis: boolean;
+  };
   pinning?: { status: DependencyStatus; error?: string };
 };
 
@@ -104,6 +109,24 @@ export default function ConfigStatus() {
                     {t('mismatched')}
                   </span>
                 ) : c.turnstile.configured ? (
+                  <span className="text-green-400 font-medium">
+                    {t('configured')}
+                  </span>
+                ) : (
+                  <span className="text-gray-400 font-medium">
+                    {t('unconfigured')}
+                  </span>
+                )
+              ) : c.rateLimitRedis ? (
+                c.rateLimitRedis.productionWithoutRedis ? (
+                  <span className="text-red-400 font-medium">
+                    {t('redis_missing_in_prod')}
+                  </span>
+                ) : c.rateLimitRedis.partial ? (
+                  <span className="text-red-400 font-medium">
+                    {t('redis_partial')}
+                  </span>
+                ) : c.rateLimitRedis.configured ? (
                   <span className="text-green-400 font-medium">
                     {t('configured')}
                   </span>

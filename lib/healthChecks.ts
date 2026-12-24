@@ -8,6 +8,7 @@
 import { Redis } from '@upstash/redis';
 import type Database from 'better-sqlite3';
 import { getMonitoredProviderNames, getPinningProvider } from './pinning';
+import { getRateLimiterHealth } from './rateLimit';
 import { openSqliteDb } from './sqliteDb';
 
 export type DependencyStatus =
@@ -222,9 +223,29 @@ export async function checkContract(): Promise<CheckResult> {
     : { status: 'ok', detail };
 }
 
+// ── Rate limiter ─────────────────────────────────────────────────────────────
+
+export function checkRateLimiter(): Promise<CheckResult> {
+  const health = getRateLimiterHealth();
+  const detail = {
+    mode: health.mode,
+    redisConfigured: health.redisConfigured,
+    circuitBreakerOpen: health.circuitBreakerOpen,
+    consecutiveFailures: health.consecutiveFailures,
+    storeErrorCount: health.storeErrorCount,
+  };
+  return Promise.resolve(
+    health.status === 'degraded'
+      ? { status: 'degraded', error: health.reason, detail }
+      : { status: 'ok', detail },
+  );
+}
+
 export const DEPENDENCY_HINTS: Record<string, string> = {
   redis:
     'Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. Security-critical rate limits fail closed without Redis; upload paths may degrade to local limits.',
+  rateLimiter:
+    'Configure UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN and verify Upstash connectivity; security-critical routes fail closed (503) while the shared limiter is unavailable in production.',
   pinata:
     'Check PINATA_API_KEY and PINATA_SECRET; pins to Pinata fail when they are wrong.',
   kubo: 'Check KUBO_API_URL and KUBO_API_TOKEN, and that the Kubo node is running.',
@@ -241,6 +262,7 @@ export async function runDependencyChecks(): Promise<
 > {
   const checks: [string, () => Promise<CheckResult>][] = [
     ['redis', checkRedis],
+    ['rateLimiter', checkRateLimiter],
     ['sessionStore', checkSessionStore],
     ['sorobanRpc', checkSorobanRpc],
     ['contract', checkContract],

@@ -4,8 +4,20 @@
  * session store (which uses Node's fs). Routes should keep importing from
  * `@/lib/rateLimitPolicies`, which re-exports everything here alongside
  * `applyRateLimit`.
+ *
+ * Every policy MUST declare `onStoreUnavailable` (issue #1831) so that when
+ * Upstash Redis is unconfigured in production or unreachable at runtime, each
+ * route has an explicit, reviewed security posture:
+ * - `'fail-closed'`: return 503 (`RATE_LIMIT_UNAVAILABLE`) for security-critical
+ *   routes (auth, contact vault, admin APIs, moderation, GDPR export/deletion)
+ *   where per-instance fallback would multiply the effective limit by N warm
+ *   instances.
+ * - `'degrade'`: fall back to a stricter per-instance in-memory cap
+ *   (`degradedLimit ?? max(1, floor(limit / 4))`) for user write/upload flows
+ *   that should remain bounded without hard-failing during a brief Redis blip.
+ * - `'fail-open'`: allow non-sensitive reads and telemetry to keep serving.
  */
-import type { RateLimitOptions } from './rateLimit';
+import type { OnStoreUnavailable, RateLimitOptions } from './rateLimit';
 
 // ── Policy definition ─────────────────────────────────────────────────────────
 
@@ -18,8 +30,6 @@ import type { RateLimitOptions } from './rateLimit';
 export type RateLimitIdentity = 'ip' | 'wallet' | 'ip+wallet';
 
 export interface RateLimitPolicy extends RateLimitOptions {
-  /** Required per-policy behavior when Redis is missing or unavailable. */
-  onStoreUnavailable: 'fail-open' | 'fail-closed' | 'degrade';
   /** Used as the first segment of the Redis/in-memory key: `<slug>:<ip>`. */
   slug: string;
   /**
@@ -27,6 +37,11 @@ export interface RateLimitPolicy extends RateLimitOptions {
    * the caller was trying to do, not the technical limit.
    */
   message: string;
+  /**
+   * Required behaviour when the shared Redis store is unavailable in
+   * production (unconfigured or erroring/timing out at runtime).
+   */
+  onStoreUnavailable: OnStoreUnavailable;
   /**
    * Keying dimension. Defaults to `'ip'` when omitted. Authenticated routes
    * should set `'wallet'` or `'ip+wallet'`.
@@ -44,42 +59,47 @@ export interface RateLimitPolicy extends RateLimitOptions {
 export const POLICIES = {
   // ── Auth ────────────────────────────────────────────────────────────────────
 
-  /** SEP-10 challenge + verify are the login critical path — low abuse risk,
-   *  but a brute-force against challenge/verify is the entry point for
-   *  wallet enumeration, so we still limit it. */
+  /** SEP-10 challenge + verify are the login critical path — brute-force /
+   *  wallet enumeration must not scale with warm instance count, so fail closed
+   *  when shared state is unavailable in production. */
   authSep10: {
     slug: 'auth-sep10',
     onStoreUnavailable: 'fail-closed',
+    onStoreError: 'local',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many authentication requests. Please try again shortly.',
   },
 
-  /** Token refresh rotates credentials — only one inflight per client is
-   *  legitimate; a burst signals a loop or abuse. */
+  /** Token refresh rotates credentials — fail closed when Redis is unavailable
+   *  so credential-rotation abuse cannot bypass limits across instances. */
   authRefresh: {
     slug: 'auth-refresh',
     onStoreUnavailable: 'fail-closed',
+    onStoreError: 'local',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many session refresh requests.',
     identity: 'ip+wallet',
   },
 
-  /** Logout-all terminates every active session — should be rare. */
+  /** Logout-all terminates every active session — security-critical mutation,
+   *  fail closed when shared limiting is unavailable. */
   authLogoutAll: {
     slug: 'auth-logout-all',
     onStoreUnavailable: 'fail-closed',
+    onStoreError: 'local',
     limit: 5,
     windowMs: 60_000,
     message: 'Too many logout requests. Please wait before trying again.',
     identity: 'ip+wallet',
   },
 
-  /** Session listing / revocation endpoints. */
+  /** Session listing / revocation — degrade to a stricter per-instance limit
+   *  so legitimate users can still inspect/revoke their own sessions. */
   authSessions: {
     slug: 'auth-sessions',
-    onStoreUnavailable: 'fail-closed',
+    onStoreUnavailable: 'degrade',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many session requests. Please slow down.',
@@ -88,8 +108,8 @@ export const POLICIES = {
 
   // ── Players / Search ────────────────────────────────────────────────────────
 
-  /** Typeahead search fires per-keystroke client-side. The 300 ms debounce
-   *  is a UX hint, not a security boundary; this is the real limit. */
+  /** Typeahead search is a public read endpoint — fail open so discovery stays
+   *  available during a Redis outage. */
   playersSearch: {
     slug: 'players-search',
     onStoreUnavailable: 'fail-open',
@@ -100,14 +120,17 @@ export const POLICIES = {
 
   // ── CV ──────────────────────────────────────────────────────────────────────
 
-  /** CV signing involves multiple async Soroban lookups per request. */
+  /** CV signing performs multiple Soroban reads per call — degrade to a
+   *  stricter per-instance limit to cap RPC amplification without blocking all exports. */
   cvSign: {
     slug: 'cv-sign',
-    onStoreUnavailable: 'fail-closed',
+    onStoreUnavailable: 'degrade',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many CV export requests. Please try again shortly.',
   },
+
+  /** Verifiable-credential export signs on-chain milestones. */
   cvVc: {
     slug: 'cv-vc',
     onStoreUnavailable: 'fail-closed',
@@ -116,6 +139,7 @@ export const POLICIES = {
     message: 'Too many credential export requests. Please try again shortly.',
     identity: 'ip+wallet',
   },
+
   cvVcVerify: {
     slug: 'cv-vc-verify',
     onStoreUnavailable: 'fail-closed',
@@ -123,6 +147,7 @@ export const POLICIES = {
     windowMs: 60_000,
     message: 'Too many credential verification requests. Please slow down.',
   },
+
   cvVcStatus: {
     slug: 'cv-vc-status',
     onStoreUnavailable: 'fail-closed',
@@ -133,7 +158,8 @@ export const POLICIES = {
 
   // ── IPFS uploads ────────────────────────────────────────────────────────────
 
-  /** Upload initiation — limit storage abuse. */
+  /** Upload initiation allocates storage/pinning quota — degrade to a strict
+   *  per-instance cap so storage abuse stays bounded when Redis is unavailable. */
   ipfsUploadInit: {
     slug: 'ipfs-upload-init',
     onStoreUnavailable: 'degrade',
@@ -142,7 +168,8 @@ export const POLICIES = {
     message: 'Too many upload requests. Please try again shortly.',
   },
 
-  /** Chunk upload — inherits same limits, keyed separately. */
+  /** Chunk upload — degrade to a tighter per-instance cap so in-flight uploads
+   *  stay bounded against storage/bandwidth abuse. */
   ipfsUploadChunk: {
     slug: 'ipfs-upload-chunk',
     onStoreUnavailable: 'degrade',
@@ -151,7 +178,8 @@ export const POLICIES = {
     message: 'Upload rate limit exceeded. Please slow down.',
   },
 
-  /** Legacy single-request upload endpoint. */
+  /** Legacy single-request upload endpoint — degrade to a strict per-instance
+   *  cap to bound pinning abuse. */
   ipfsUpload: {
     slug: 'ipfs-upload',
     onStoreUnavailable: 'degrade',
@@ -160,7 +188,7 @@ export const POLICIES = {
     message: 'Too many upload requests. Please try again shortly.',
   },
 
-  /** Superseded-IPFS listing — read-heavy, cheap to abuse. */
+  /** Superseded-IPFS listing — non-sensitive read endpoint; fail open. */
   ipfsSuperseded: {
     slug: 'ipfs-superseded',
     onStoreUnavailable: 'fail-open',
@@ -171,7 +199,8 @@ export const POLICIES = {
 
   // ── Media ───────────────────────────────────────────────────────────────────
 
-  /** Media abuse reports — prevent report spam. */
+  /** Media abuse reports — degrade to a strict per-instance limit to prevent
+   *  report spam while still allowing safety reports through. */
   mediaReport: {
     slug: 'media-report',
     onStoreUnavailable: 'degrade',
@@ -180,7 +209,8 @@ export const POLICIES = {
     message: 'Too many media reports. Please wait before reporting again.',
   },
 
-  /** Media denylist mutations — admin-adjacent, keep tight. */
+  /** Media denylist mutations — privileged moderation action; fail closed when
+   *  shared rate limiting is unavailable. */
   mediaDenylist: {
     slug: 'media-denylist',
     onStoreUnavailable: 'fail-closed',
@@ -192,7 +222,7 @@ export const POLICIES = {
 
   // ── CSP reports ─────────────────────────────────────────────────────────────
 
-  /** CSP violation reports are browser-generated but can be spoofed at volume. */
+  /** CSP violation reports are best-effort browser telemetry — fail open. */
   cspReport: {
     slug: 'csp-report',
     onStoreUnavailable: 'fail-open',
@@ -203,15 +233,19 @@ export const POLICIES = {
 
   // ── Contact vault ────────────────────────────────────────────────────────────
 
-  /** Contact details release — involves on-chain verification per call. */
+  /** Contact details release discloses private PII after on-chain verification —
+   *  fail closed when shared rate limiting is unavailable in production. */
   contactRelease: {
     slug: 'contact-release',
     onStoreUnavailable: 'fail-closed',
+    onStoreError: 'local',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many contact requests. Please try again shortly.',
     identity: 'ip+wallet',
   },
+
+  /** Player-facing log of scouts who unlocked their contact details. */
   contactAccessLog: {
     slug: 'contact-access-log',
     onStoreUnavailable: 'fail-closed',
@@ -221,10 +255,12 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
-  /** Contact vault upload (encrypted contact details). */
+  /** Contact vault upload writes encrypted PII — fail closed when shared rate
+   *  limiting is unavailable in production. */
   contactVaultUpload: {
     slug: 'contact-vault',
     onStoreUnavailable: 'fail-closed',
+    onStoreError: 'local',
     limit: 10,
     windowMs: 60_000,
     message: 'Too many vault upload requests. Please try again shortly.',
@@ -233,10 +269,11 @@ export const POLICIES = {
 
   // ── Disputes ─────────────────────────────────────────────────────────────────
 
-  /** Creating a dispute touches the DB and may trigger notifications. */
+  /** Creating a dispute touches the DB and notifications — degrade to a strict
+   *  per-instance cap. */
   disputeCreate: {
     slug: 'dispute-create',
-    onStoreUnavailable: 'fail-closed',
+    onStoreUnavailable: 'degrade',
     limit: 5,
     windowMs: 60_000,
     message:
@@ -244,7 +281,7 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
-  /** Adding evidence to an existing dispute. */
+  /** Adding evidence to an existing dispute — degrade to a strict per-instance cap. */
   disputeEvidence: {
     slug: 'dispute-evidence',
     onStoreUnavailable: 'degrade',
@@ -254,7 +291,7 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
-  /** Deciding a dispute — admin action, keep tight. */
+  /** Deciding a dispute is a privileged admin action — fail closed. */
   disputeDecide: {
     slug: 'dispute-decide',
     onStoreUnavailable: 'fail-closed',
@@ -266,7 +303,8 @@ export const POLICIES = {
 
   // ── Notifications ─────────────────────────────────────────────────────────
 
-  /** Preference updates are low-frequency; a burst signals a bug or abuse. */
+  /** Preference updates are low-frequency user writes — degrade to a strict
+   *  per-instance cap. */
   notificationPreferences: {
     slug: 'notification-prefs',
     onStoreUnavailable: 'degrade',
@@ -278,10 +316,12 @@ export const POLICIES = {
 
   // ── Migration ────────────────────────────────────────────────────────────────
 
-  /** Migration request kicks off an async pipeline — expensive per call. */
+  /** Migration request kicks off an expensive async pipeline — degrade to 1/min
+   *  per instance when Redis is unavailable. */
   migrationRequest: {
     slug: 'migration-request',
-    onStoreUnavailable: 'fail-closed',
+    onStoreUnavailable: 'degrade',
+    degradedLimit: 1,
     limit: 3,
     windowMs: 60_000,
     message: 'Too many migration requests. Please wait before retrying.',
@@ -289,17 +329,19 @@ export const POLICIES = {
 
   // ── Data export / deletion ───────────────────────────────────────────────────
 
-  /** Data export can generate large archives. */
+  /** Data export generates PII archives — fail closed when shared rate limiting
+   *  is unavailable. */
   dataExport: {
     slug: 'data-export',
-    onStoreUnavailable: 'degrade',
+    onStoreUnavailable: 'fail-closed',
     limit: 3,
     windowMs: 60_000,
     message: 'Too many export requests. Please wait before requesting again.',
     identity: 'ip+wallet',
   },
 
-  /** Data deletion requests. */
+  /** Data deletion is irreversible — fail closed when shared rate limiting is
+   *  unavailable. */
   dataDeletion: {
     slug: 'data-deletion',
     onStoreUnavailable: 'fail-closed',
@@ -311,27 +353,30 @@ export const POLICIES = {
 
   // ── Watchlist / saved searches / recently viewed ──────────────────────────
 
+  /** Non-sensitive scout UX state — fail open so browsing keeps working. */
   watchlist: {
     slug: 'watchlist',
-    onStoreUnavailable: 'degrade',
+    onStoreUnavailable: 'fail-open',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many watchlist requests. Please slow down.',
     identity: 'ip+wallet',
   },
 
+  /** Non-sensitive scout saved-search reads/writes — fail open. */
   savedSearches: {
     slug: 'saved-searches',
-    onStoreUnavailable: 'degrade',
+    onStoreUnavailable: 'fail-open',
     limit: 30,
     windowMs: 60_000,
     message: 'Too many saved-search requests. Please slow down.',
     identity: 'ip+wallet',
   },
 
+  /** Non-sensitive recently-viewed tracking — fail open. */
   recentlyViewed: {
     slug: 'recently-viewed',
-    onStoreUnavailable: 'degrade',
+    onStoreUnavailable: 'fail-open',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many recently-viewed requests. Please slow down.',
@@ -340,10 +385,11 @@ export const POLICIES = {
 
   // ── Milestones ──────────────────────────────────────────────────────────────
 
-  /** Endorsements are signed and persisted — limit spam. */
+  /** Endorsements are signed and persisted — degrade to a stricter per-instance
+   *  cap to limit spam. */
   milestoneEndorsement: {
     slug: 'milestone-endorsement',
-    onStoreUnavailable: 'fail-closed',
+    onStoreUnavailable: 'degrade',
     limit: 20,
     windowMs: 60_000,
     message: 'Too many endorsement requests. Please slow down.',
@@ -352,7 +398,8 @@ export const POLICIES = {
 
   // ── Indexer ─────────────────────────────────────────────────────────────────
 
-  /** Indexer stream is long-lived but reconnects can be abused. */
+  /** Indexer stream is a read-only event stream — fail open so live updates
+   *  keep working during a Redis outage. */
   indexerStream: {
     slug: 'indexer-stream',
     onStoreUnavailable: 'fail-open',
@@ -363,9 +410,10 @@ export const POLICIES = {
 
   // ── Upload tracking ──────────────────────────────────────────────────────────
 
+  /** Upload tracking status reads — non-sensitive; fail open. */
   uploadTracking: {
     slug: 'upload-tracking',
-    onStoreUnavailable: 'degrade',
+    onStoreUnavailable: 'fail-open',
     limit: 60,
     windowMs: 60_000,
     message: 'Too many upload tracking requests. Please slow down.',
@@ -375,9 +423,8 @@ export const POLICIES = {
 
   /**
    * Admin API default. Moved here from middleware.ts (#1665) so all limits
-   * live in one registry. Bucket protection from #1494 is preserved by
-   * `normaliseAdminPath` in middleware, which collapses dynamic segments
-   * before the key is built.
+   * live in one registry. Privileged admin surface — fail closed when shared
+   * rate limiting is unavailable in production.
    */
   adminDefault: {
     slug: 'admin-default',
@@ -388,7 +435,19 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
-  /** Reconcile and fraud-evaluation are expensive — 3/min. */
+  /** Read-only admin health and config-status diagnostics — degrade to a
+   *  stricter per-instance limit instead of failing closed so operators can
+   *  still inspect why Redis is unavailable during an outage. */
+  adminDiagnostics: {
+    slug: 'admin-diagnostics',
+    onStoreUnavailable: 'degrade',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many admin diagnostic requests. Please slow down.',
+    identity: 'ip+wallet',
+  },
+
+  /** Reconcile is privileged and expensive — fail closed when Redis is unavailable. */
   adminReconcile: {
     slug: 'admin-reconcile',
     onStoreUnavailable: 'fail-closed',
@@ -398,6 +457,7 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
+  /** Fraud evaluation is privileged and expensive — fail closed when Redis is unavailable. */
   adminFraudEvaluation: {
     slug: 'admin-fraud-evaluation',
     onStoreUnavailable: 'fail-closed',

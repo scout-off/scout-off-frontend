@@ -269,7 +269,7 @@ describe('rateLimit under multiple "serverless instances" (issue #658)', () => {
     expect(third.limited).toBe(true);
   });
 
-  it('logs a structured warning once and defaults to fail-open when Redis is unset in production', async () => {
+  it('logs a loud warning (once) and still degrades to in-memory, rather than failing closed, when Redis is unset in production', async () => {
     const originalNodeEnv = process.env.NODE_ENV;
     Object.defineProperty(process.env, 'NODE_ENV', {
       value: 'production',
@@ -289,12 +289,13 @@ describe('rateLimit under multiple "serverless instances" (issue #658)', () => {
         windowMs,
       });
 
-      // The unclassified direct caller keeps its backward-compatible
-      // fail-open behavior; security-sensitive routes opt into fail-closed.
+      // Does not fail closed — the request is still served (not limited,
+      // since we're well under `limit`), just via the documented
+      // best-effort in-memory fallback.
       expect(result.limited).toBe(false);
       expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(errorSpy.mock.calls[0][0]).toEqual(
-        expect.stringContaining('RATE_LIMIT_STORE_NOT_CONFIGURED'),
+        expect.stringContaining('UPSTASH_REDIS_REST_URL'),
       );
     } finally {
       Object.defineProperty(process.env, 'NODE_ENV', {

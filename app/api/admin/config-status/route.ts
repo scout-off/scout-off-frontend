@@ -45,20 +45,21 @@ export async function GET(req: NextRequest) {
       pinning: { status: check.status, error: check.error },
     }),
   );
+  const redisUrlSet = Boolean(process.env.UPSTASH_REDIS_REST_URL?.trim());
+  const redisTokenSet = Boolean(process.env.UPSTASH_REDIS_REST_TOKEN?.trim());
+  const redisConfigured = redisUrlSet && redisTokenSet;
+  const isProd = process.env.NODE_ENV === 'production';
+  // Production without Redis leaves security-critical routes failing closed
+  // (503) and other routes degraded to per-instance memory (#1831).
+  const rateLimitRedis = {
+    configured: redisConfigured,
+    partial: redisUrlSet !== redisTokenSet,
+    productionWithoutRedis: isProd && !redisConfigured,
+  };
 
   // Appended as extra rows so the existing array response shape is unchanged.
   return privateJson([
     ...result,
-    {
-      name: 'RATE_LIMIT_STORE',
-      required: process.env.NODE_ENV === 'production',
-      secret: false,
-      present: Boolean(
-        process.env.UPSTASH_REDIS_REST_URL?.trim() &&
-          process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
-      ),
-      policy: 'fail-closed',
-    },
     {
       name: 'TURNSTILE',
       required: false,
@@ -67,5 +68,12 @@ export async function GET(req: NextRequest) {
       turnstile,
     },
     ...pinning,
+    {
+      name: 'RATE_LIMIT_REDIS',
+      required: isProd,
+      secret: false,
+      present: redisConfigured || (!isProd && !rateLimitRedis.partial),
+      rateLimitRedis,
+    },
   ]);
 }

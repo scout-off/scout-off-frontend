@@ -11,6 +11,7 @@
 export const ApiErrorCode = {
   // ── Auth / access ──────────────────────────────────────────────────────────
   RATE_LIMITED: 'RATE_LIMITED',
+  RATE_LIMIT_UNAVAILABLE: 'RATE_LIMIT_UNAVAILABLE',
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
   INVALID_SIGNATURE: 'INVALID_SIGNATURE',
@@ -55,7 +56,6 @@ export const ApiErrorCode = {
   UPLOAD_VERIFICATION_FAILED: 'UPLOAD_VERIFICATION_FAILED',
 
   // ── Server ────────────────────────────────────────────────────────────────
-  RATE_LIMIT_STORE_UNAVAILABLE: 'RATE_LIMIT_STORE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   UNKNOWN: 'UNKNOWN',
 } as const;

@@ -21,9 +21,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { apiError, ApiErrorCode } from './apiErrors';
 import { checkRateLimit, getClientIp } from './rateLimit';
 import { getSessionWallet } from './session';
-import { ApiErrorCode } from './apiErrorCodes';
 
 // Types and the POLICIES table live in an Edge-safe module (see there).
 import { POLICIES, type RateLimitPolicy } from './rateLimitPolicyRegistry';
@@ -74,21 +74,28 @@ export async function applyRateLimit(
     limit: policy.limit,
     windowMs: policy.windowMs,
     onStoreUnavailable: policy.onStoreUnavailable,
+    degradedLimit: policy.degradedLimit,
+    onStoreError: policy.onStoreError,
   });
 
   if (!result.limited) return null;
 
   const retryAfter = result.retryAfterSec ?? Math.ceil(policy.windowMs / 1000);
+
+  if (result.unavailable) {
+    return apiError(
+      ApiErrorCode.RATE_LIMIT_UNAVAILABLE,
+      503,
+      'Rate limiting service is temporarily unavailable. Please try again shortly.',
+      undefined,
+      { headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
+
   return NextResponse.json(
-    result.unavailable
-      ? {
-          code: ApiErrorCode.RATE_LIMIT_STORE_UNAVAILABLE,
-          error: 'Rate limiting is temporarily unavailable.',
-          retryAfterSec: retryAfter,
-        }
-      : { error: policy.message, retryAfterSec: retryAfter },
+    { error: policy.message, retryAfterSec: retryAfter },
     {
-      status: result.unavailable ? 503 : 429,
+      status: 429,
       headers: { 'Retry-After': String(retryAfter) },
     },
   );
