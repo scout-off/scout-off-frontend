@@ -230,9 +230,7 @@ export default function ChatThread({
     } catch {
       // The draft is deliberately left untouched so the text survives and
       // the same message can be retried without retyping.
-      setSendError(
-        "Couldn't send your message. Check your connection and try again.",
-      );
+      setSendError(t('send_error'));
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -241,7 +239,7 @@ export default function ChatThread({
 
   if (loading && !pollError) {
     return (
-      <div className="p-4 text-sm text-gray-400">Loading conversation…</div>
+      <div className="p-4 text-sm text-gray-400">{t('loading')}</div>
     );
   }
 
@@ -253,12 +251,12 @@ export default function ChatThread({
             role="alert"
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600"
           >
-            <p>Couldn&apos;t load the conversation.</p>
+            <p>{t('load_error')}</p>
             <button
               className="mt-2 rounded bg-red-600 px-3 py-1 text-xs text-white"
               onClick={retryPoll}
             >
-              Retry
+              {t('retry')}
             </button>
           </div>
         ) : (
@@ -268,66 +266,23 @@ export default function ChatThread({
                 role="alert"
                 className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700"
               >
-                <span>Connection lost — retrying…</span>
+                <span>{t('connection_lost')}</span>
                 <button
                   className="rounded bg-amber-600 px-2 py-0.5 text-xs text-white"
                   onClick={retryPoll}
                 >
-                  Retry now
+                  {t('retry_now')}
                 </button>
               </div>
             )}
             {messages.length === 0 ? (
               <p className="text-sm text-gray-400">
-                No messages yet. Say hello!
+                {t('empty')}
               </p>
             ) : (
               messages.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-sm"
-                >
-                  <span className="flex-1">{m.body}</span>
-                  {currentUserId && m.senderId === currentUserId && (
-                    <MessageStatus status={m.status} />
-                  )}
-                </div>
-              ))
-            )}
-          </>
-        )}
-      </div>
-      {sendError && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 border-t border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-600"
-        >
-          <span>{sendError}</span>
-          <button
-            className="rounded bg-red-600 px-2 py-0.5 text-xs text-white"
-            onClick={handleSend}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      <div className="flex gap-2 border-t p-2">
-        <input
-          className="flex-1 rounded border px-2 py-1 text-sm"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Write a message…"
-          aria-label="Message"
-        />
-        <button
-          className="rounded bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-          onClick={handleSend}
-          disabled={sending}
-        >
-          {sending ? 'Sending…' : 'Send'}
-        </button>
-      </div>
-    </div>
-  );
-}
+                  className="flex items-center gap-1 rounded-lg bg-gray-100 px-3
+
+/* … truncated 1379 chars — edit only what you need near the top … */

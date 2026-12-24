@@ -52,6 +52,7 @@ export default function PlayerFilterForm({
   disabled = false,
 }: PlayerFilterFormProps) {
   const t = useTranslations('scout_dashboard');
+  const tFilters = useTranslations('scout.filters');
   const router = useRouter();
   const searchParams = useSearchParams();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,7 +138,7 @@ export default function PlayerFilterForm({
   return (
     <div
       role="search"
-      aria-label="Filter players"
+      aria-label={tFilters('filter_players')}
       className={`flex flex-wrap gap-4 items-end ${className}`}
     >
       {/* Region */}
@@ -201,7 +202,7 @@ export default function PlayerFilterForm({
         disabled={disabled}
         className="px-4 py-2 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-brand-green hover:text-white transition disabled:opacity-40"
       >
-        Reset Filters
+        {tFilters('reset_filters')}
       </button>
 
       {/* Save search */}
@@ -213,7 +214,7 @@ export default function PlayerFilterForm({
                 htmlFor="save-search-name"
                 className="text-xs font-medium text-gray-400"
               >
-                Search name
+                {tFilters('search_name')}
               </label>
               <input
                 id="save-search-name"
@@ -237,7 +238,7 @@ export default function PlayerFilterForm({
               disabled={!saveSearchName.trim()}
               className="px-4 py-2 rounded-lg border border-brand-green text-sm text-brand-green disabled:opacity-40 hover:bg-brand-green hover:text-black transition"
             >
-              Save
+              {tFilters('save')}
             </button>
             <button
               type="button"
@@ -245,18 +246,19 @@ export default function PlayerFilterForm({
                 setShowSaveInput(false);
                 setSaveSearchName('');
               }}
-              className="px-3 py-2 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-gray-500 transition"
+              className="px-4 py-2 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-brand-green hover:text-white transition"
             >
-              Cancel
+              {tFilters('cancel')}
             </button>
           </div>
         ) : (
           <button
             type="button"
             onClick={() => setShowSaveInput(true)}
-            className="px-4 py-2 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-brand-green hover:text-white transition"
+            disabled={disabled}
+            className="px-4 py-2 rounded-lg border border-gray-700 text-sm text-gray-300 hover:border-brand-green hover:text-white transition disabled:opacity-40"
           >
-            Save search
+            {tFilters('save_search')}
           </button>
         ))}
     </div>

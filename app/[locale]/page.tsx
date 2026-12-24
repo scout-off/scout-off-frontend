@@ -57,6 +57,10 @@ export default async function HomePage(props: {
     locale: locale as Locale,
     namespace: 'footer',
   });
+  const tHome = await getTranslations({
+    locale: locale as Locale,
+    namespace: 'home',
+  });
 
   return (
     <div className="flex flex-col gap-24 pb-20">
@@ -79,18 +83,19 @@ export default async function HomePage(props: {
         <div className="relative z-10 flex flex-col items-center gap-6 max-w-3xl mx-auto">
           <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-brand-green border border-brand-green/30 bg-brand-green/10 px-4 py-1.5 rounded-full">
             <Zap size={12} />
-            Powered by Stellar Soroban
+            {tHome('powered_by')}
           </span>
 
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white leading-tight">
-            Discover Football Talent{' '}
-            <span className="text-brand-green">On-Chain</span>
+            {tHome.rich('hero_heading', {
+              highlight: (chunks) => (
+                <span className="text-brand-green">{chunks}</span>
+              ),
+            })}
           </h1>
 
           <p className="text-gray-400 max-w-xl text-base sm:text-lg leading-relaxed">
-            Tamper-proof player profiles, verifiable milestones, and direct
-            scout-to-player connections — powered by Stellar Soroban smart
-            contracts.
+            {tHome('hero_description')}
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
@@ -117,8 +122,7 @@ export default async function HomePage(props: {
             Why ScoutOff?
           </h2>
           <p className="text-gray-400 max-w-lg mx-auto text-sm sm:text-base">
-            A decentralized platform that puts players and scouts in control —
-            no intermediaries, no hidden fees.
+            {tHome('features_description')}
           </p>
         </div>
 
@@ -148,7 +152,7 @@ export default async function HomePage(props: {
           </p>
           <nav
             className="flex items-center gap-6"
-            aria-label="Footer navigation"
+            aria-label={tHome('footer_navigation')}
           >
             <a
               href={GITHUB_URL}
@@ -165,7 +169,7 @@ export default async function HomePage(props: {
               className="flex items-center gap-1.5 text-gray-400 hover:text-white text-sm transition"
             >
               <MessageCircle size={15} />
-              Stellar Discord
+              {tHome('stellar_discord')}
             </a>
             <a
               href={README_URL}
