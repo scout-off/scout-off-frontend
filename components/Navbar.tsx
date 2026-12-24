@@ -373,7 +373,7 @@ export default function Navbar() {
                     closeMenu();
                     setScanOpen(true);
                   }}
-                  className="text-left hover:text-gray-900 dark:hover:text-white transition"
+                  className="text-left hover:text-gray-900 dark:hover:text-white transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-green rounded"
                 >
                   {t('common.scan_qr')}
                 </button>
