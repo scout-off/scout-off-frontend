@@ -121,6 +121,9 @@ export default function QRScannerModal({
         return;
       }
 
+      // Clear any error left over from a previous failed attempt before
+      // showing the live preview again.
+      setError(null);
       setState('scanning');
       const detector = new Detector({ formats: ['qr_code'] });
 
@@ -143,7 +146,13 @@ export default function QRScannerModal({
                 router.push(parsed.path);
                 return;
               }
-              setError(tRef.current('qr_scan_invalid'));
+              const invalidMessage = tRef.current('qr_scan_invalid');
+              // Only update state when the message changes; this loop runs on
+              // every animation frame, so an unconditional setError would
+              // re-render continuously while an unrelated QR stays in view.
+              setError((previous) =>
+                previous === invalidMessage ? previous : invalidMessage,
+              );
             }
           } catch {
             /* transient decode failure — keep scanning */
