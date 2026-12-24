@@ -114,6 +114,13 @@ export default function QRScannerModal({
         }
       }
 
+      // The modal may have closed while play() was pending; do not start the
+      // frame loop or update state after teardown.
+      if (cancelled) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       setState('scanning');
       const detector = new Detector({ formats: ['qr_code'] });
 
