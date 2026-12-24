@@ -30,6 +30,11 @@ const mockedUseNotificationPreferences =
     typeof useNotificationPreferences
   >;
 
+const mockUseUserStream = jest.fn();
+jest.mock('@/hooks/useUserStream', () => ({
+  useUserStream: (...args: unknown[]) => mockUseUserStream(...args),
+}));
+
 const WALLET = 'GWALLETADDRESS';
 
 function makeEvent(over: Partial<IndexedEvent> = {}): IndexedEvent {
@@ -78,6 +83,10 @@ describe('useNotifications', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     allowAllPreferences();
+    mockUseUserStream.mockReturnValue({
+      status: 'fallback',
+      shouldPoll: () => true,
+    });
     mockFetchReadNotificationIds.mockResolvedValue([]);
   });
 
@@ -361,5 +370,48 @@ describe('useNotifications', () => {
     await waitFor(() =>
       expect(mockFetchReadNotificationIds).toHaveBeenCalledTimes(2),
     );
+  });
+
+  it('polls read state only while the stream is unavailable', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetchEvents.mockResolvedValue({ events: [], nextCursor: null });
+      mockFetchReadNotificationIds.mockResolvedValue([]);
+      const { rerender } = renderHook(() => useNotifications(WALLET), {
+        wrapper,
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(61_000);
+      });
+      expect(mockFetchReadNotificationIds).toHaveBeenCalledTimes(2);
+
+      mockUseUserStream.mockReturnValue({
+        status: 'live',
+        shouldPoll: () => false,
+      });
+      rerender();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10 * 60_000);
+      });
+      expect(mockFetchReadNotificationIds).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('applies pushed read ids without a request', async () => {
+    mockFetchEvents.mockResolvedValue({
+      events: [makeEvent({ id: 7 })],
+      nextCursor: null,
+    });
+    mockFetchReadNotificationIds.mockResolvedValue([]);
+    const { result } = renderHook(() => useNotifications(WALLET), { wrapper });
+    await waitFor(() => expect(result.current.unreadCount).toBe(1));
+
+    const { notification } = mockUseUserStream.mock.lastCall![1];
+    await act(async () => notification({ kind: 'read', ids: [7] }));
+
+    expect(result.current.unreadCount).toBe(0);
+    expect(mockFetchReadNotificationIds).toHaveBeenCalledTimes(1);
   });
 });

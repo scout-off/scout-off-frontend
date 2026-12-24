@@ -14,8 +14,8 @@ process.env.BACKEND_SERVICE_TOKEN = 'test-service-token';
 const createApp = require('../src/app');
 const db = require('../src/db');
 
-const WALLET = 'GUSER';
-const OTHER = 'GOTHER';
+const WALLET = 'GDZPAKR5VKCYJYYF5NCQKN3HRW6AQ4UQCQBI7UPGLDFHEMEEZ3ID3XWW';
+const OTHER = 'GDGXH65ASAZNBPSWMQWO6R4HHT3KQ7VY3DPAQBE2DQGJVSBZL4VAC4AK';
 
 let server;
 let baseUrl;
@@ -58,14 +58,22 @@ test.after(async () => {
   fs.rmSync(path.dirname(tmpDbPath), { recursive: true, force: true });
 });
 
-function call(method, pathname, { token = 'test-service-token', body } = {}) {
+function call(
+  method,
+  pathname,
+  {
+    token = 'test-service-token',
+    authorization = `Bearer ${token}`,
+    wallet = WALLET,
+    body,
+  } = {},
+) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (authorization !== null) headers.Authorization = authorization;
+  if (wallet !== null) headers['X-Wallet'] = wallet;
   return fetch(`${baseUrl}${pathname}`, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      'X-Wallet': WALLET,
-    },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
 }
@@ -73,6 +81,72 @@ function call(method, pathname, { token = 'test-service-token', body } = {}) {
 test('rejects requests without the service token', async () => {
   const res = await call('GET', '/users/me/export', { token: 'wrong' });
   assert.equal(res.status, 401);
+});
+
+test('accepts the bearer scheme case-insensitively with whitespace tolerance', async () => {
+  for (const authorization of [
+    'bearer test-service-token',
+    'BEARER test-service-token',
+    '  bEaReR   test-service-token  ',
+  ]) {
+    const res = await call('GET', '/users/me/export', { authorization });
+    assert.equal(res.status, 200, authorization);
+  }
+});
+
+test('rejects malformed Authorization headers with 401', async () => {
+  for (const authorization of [
+    null,
+    '',
+    'test-service-token',
+    'Basic test-service-token',
+    'Bearer',
+    'Bearer ',
+    'Bearer a b',
+  ]) {
+    const res = await call('GET', '/users/me/export', { authorization });
+    assert.equal(res.status, 401, String(authorization));
+  }
+});
+
+test('rejects malformed X-Wallet values with 400', async () => {
+  for (const wallet of [
+    null,
+    '',
+    'GUSER',
+    'not-a-wallet',
+    'SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    'GDZPAKR5VKCYJYYF5NCQKN3HRW6AQ4UQCQBI7UPGLDFHEMEEZ3ID3XW1',
+  ]) {
+    const res = await call('GET', '/users/me/export', { wallet });
+    assert.equal(res.status, 400, String(wallet));
+  }
+});
+
+test('rejects a malformed X-Wallet before reaching userDataService', async () => {
+  const userDataService = require('../src/userDataService');
+  const original = userDataService.exportWalletData;
+  let called = false;
+  userDataService.exportWalletData = (...args) => {
+    called = true;
+    return original(...args);
+  };
+  try {
+    const res = await call('GET', '/users/me/export', { wallet: 'GUSER' });
+    assert.equal(res.status, 400);
+    assert.equal(called, false);
+  } finally {
+    userDataService.exportWalletData = original;
+  }
+});
+
+test('normalises a lower-case X-Wallet header', async () => {
+  const res = await call('GET', '/users/me/export', {
+    wallet: `  ${WALLET.toLowerCase()}  `,
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.referralCodes.length, 2);
 });
 
 test('exports every backend section linked to the wallet', async () => {

@@ -14,7 +14,11 @@
  */
 import type { EventType } from '../metrics/IndexerMetrics';
 import type { DecodedEvent } from '../eventPoller';
+import type { LedgerGap, LedgerGapStatus } from '../ledgerTracker';
 import type {
+  AnalyticsTimeseriesParams,
+  AnalyticsTimeseriesPoint,
+  AnalyticsTotals,
   ApprovalCountsByWallet,
   Checkpoint,
   EventRecord,
@@ -61,12 +65,34 @@ CREATE INDEX IF NOT EXISTS idx_events_type_ledger ON events(event_type, ledger D
 CREATE INDEX IF NOT EXISTS idx_events_validator ON events(validator, ledger DESC);
 CREATE INDEX IF NOT EXISTS idx_events_ledger ON events(ledger DESC);
 CREATE INDEX IF NOT EXISTS idx_events_validator_type_timestamp ON events(validator, event_type, timestamp);
+CREATE INDEX IF NOT EXISTS idx_events_type_timestamp ON events(event_type, timestamp);
 CREATE TABLE IF NOT EXISTS checkpoint (
   id SMALLINT PRIMARY KEY CHECK (id = 1),
   last_ledger BIGINT NOT NULL,
   network_ledger BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ledger_gaps (
+  id BIGSERIAL PRIMARY KEY,
+  gap_start BIGINT NOT NULL,
+  gap_end BIGINT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  detected_at BIGINT NOT NULL,
+  resolved_at BIGINT,
+  UNIQUE(gap_start, gap_end)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_gaps_status ON ledger_gaps(status, gap_start);
+`;
+
+/**
+ * Postgres trigram search index DDL for the replica players projection
+ * (issue #1832), mirroring SQLite's `players_fts` trigram index.
+ */
+export const PG_PLAYERS_SEARCH_DDL = `
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+ALTER TABLE IF EXISTS players ADD COLUMN IF NOT EXISTS name_normalized TEXT;
+CREATE INDEX IF NOT EXISTS idx_players_name_normalized_trgm
+  ON players USING gin (name_normalized gin_trgm_ops);
 `;
 
 const INSERT_EVENT_SQL = `INSERT INTO events (event_type, player_id, scout, validator, ledger, contract_version, timestamp, data, event_id, inserted_at)
@@ -234,5 +260,246 @@ export class PgEventStore implements IndexerStore {
     const counts: ApprovalCountsByWallet = {};
     for (const row of rows) counts[row.wallet] = Number(row.count);
     return counts;
+  }
+
+  async getAnalyticsTimeseries(
+    params: AnalyticsTimeseriesParams,
+  ): Promise<AnalyticsTimeseriesPoint[]> {
+    if (params.types.length === 0) return [];
+
+    const bucketExpr = (col: string): string => {
+      switch (params.bucket) {
+        case 'day':
+          return `to_char(to_timestamp(${col}) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+        case 'week':
+          return `to_char(date_trunc('week', to_timestamp(${col}) AT TIME ZONE 'UTC'), 'YYYY-MM-DD')`;
+        case 'month':
+          return `to_char(to_timestamp(${col}) AT TIME ZONE 'UTC', 'YYYY-MM')`;
+      }
+    };
+
+    const sqlParams: unknown[] = [params.types];
+    const addParam = (value: unknown) => {
+      sqlParams.push(value);
+      return `$${sqlParams.length}`;
+    };
+
+    if (params.distinct === 'first_seen') {
+      const allScoutTypes = params.types.every(
+        (t) => t === 'scout_subscribed' || t === 'player_contacted',
+      );
+      const entityCol = allScoutTypes ? 'scout' : 'player_id';
+      const innerWhere = [
+        `event_type = ANY($1::text[])`,
+        `${entityCol} IS NOT NULL`,
+      ];
+      if (params.scout) {
+        innerWhere.push(`scout = ${addParam(params.scout)}`);
+      }
+      const outerWhere: string[] = [];
+      if (params.from !== undefined) {
+        outerWhere.push(`first_ts >= ${addParam(params.from)}`);
+      }
+      if (params.to !== undefined) {
+        outerWhere.push(`first_ts <= ${addParam(params.to)}`);
+      }
+      const outerWhereClause =
+        outerWhere.length > 0 ? `WHERE ${outerWhere.join(' AND ')}` : '';
+
+      const { rows } = await this.pool.query(
+        `WITH first_seen AS (
+           SELECT ${entityCol} AS entity_id, MIN(timestamp) AS first_ts
+           FROM events
+           WHERE ${innerWhere.join(' AND ')}
+           GROUP BY ${entityCol}
+         )
+         SELECT ${bucketExpr('first_ts')} AS "bucketStart", COUNT(*)::int AS count
+         FROM first_seen
+         ${outerWhereClause}
+         GROUP BY "bucketStart"
+         ORDER BY "bucketStart" ASC`,
+        sqlParams,
+      );
+
+      return rows.map((r) => ({
+        bucketStart: String(r.bucketStart ?? r.bucketstart),
+        count: Number(r.count),
+      }));
+    }
+
+    const where = [`event_type = ANY($1::text[])`];
+    if (params.from !== undefined) {
+      where.push(`timestamp >= ${addParam(params.from)}`);
+    }
+    if (params.to !== undefined) {
+      where.push(`timestamp <= ${addParam(params.to)}`);
+    }
+    if (params.scout) {
+      where.push(`scout = ${addParam(params.scout)}`);
+    }
+
+    const includeFeeSum = params.types.every(
+      (t) => t === 'player_contacted' || t === 'scout_subscribed',
+    );
+
+    const numField = (key: string) =>
+      `CASE WHEN (data->>'${key}') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (data->>'${key}')::double precision ELSE NULL END`;
+
+    const feeCaseSql = `CASE event_type
+      WHEN 'player_contacted' THEN COALESCE(
+        ${numField('fee_xlm')},
+        ${numField('amount_xlm')},
+        ${numField('contact_fee_xlm')},
+        ${numField('fee')},
+        ${numField('amount')},
+        1.0
+      )
+      WHEN 'scout_subscribed' THEN COALESCE(
+        ${numField('fee_xlm')},
+        ${numField('amount_xlm')},
+        ${numField('subscription_fee_xlm')},
+        ${numField('fee')},
+        ${numField('amount')},
+        CASE data->>'tier'
+          WHEN 'basic' THEN 5.0
+          WHEN 'pro' THEN 12.0
+          WHEN 'elite' THEN 20.0
+          ELSE 5.0
+        END
+      )
+      ELSE 0.0
+    END`;
+
+    const selectFee = includeFeeSum
+      ? `, ROUND(SUM(${feeCaseSql})::numeric, 7)::double precision AS "sumXlm"`
+      : '';
+
+    const { rows } = await this.pool.query(
+      `SELECT ${bucketExpr('timestamp')} AS "bucketStart", COUNT(*)::int AS count${selectFee}
+       FROM events
+       WHERE ${where.join(' AND ')}
+       GROUP BY "bucketStart"
+       ORDER BY "bucketStart" ASC`,
+      sqlParams,
+    );
+
+    return rows.map((r) => ({
+      bucketStart: String(r.bucketStart ?? r.bucketstart),
+      count: Number(r.count),
+      ...(includeFeeSum ? { sumXlm: Number(r.sumXlm ?? r.sumxlm ?? 0) } : {}),
+    }));
+  }
+
+  async getAnalyticsTotals(): Promise<AnalyticsTotals> {
+    const [{ rows: countRows }, { rows: distinctRows }, contacts, subs] =
+      await Promise.all([
+        this.pool.query(
+          `SELECT event_type, COUNT(*)::int AS count FROM events GROUP BY event_type`,
+        ),
+        this.pool.query(
+          `SELECT
+             COUNT(DISTINCT CASE WHEN event_type = 'player_registered' THEN player_id END)::int AS players_total,
+             COUNT(DISTINCT CASE WHEN event_type IN ('scout_subscribed', 'player_contacted') THEN scout END)::int AS scouts_total
+           FROM events`,
+        ),
+        this.getAnalyticsTimeseries({
+          types: ['player_contacted'],
+          bucket: 'month',
+        }),
+        this.getAnalyticsTimeseries({
+          types: ['scout_subscribed'],
+          bucket: 'month',
+        }),
+      ]);
+
+    const eventCounts: Record<string, number> = {};
+    for (const r of countRows) {
+      eventCounts[String(r.event_type)] = Number(r.count);
+    }
+
+    const totalContactFeesXlm = Number(
+      contacts.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+    const totalSubscriptionsXlm = Number(
+      subs.reduce((sum, b) => sum + (b.sumXlm ?? 0), 0).toFixed(7),
+    );
+
+    return {
+      playersTotal: Number(distinctRows[0]?.players_total ?? 0),
+      scoutsTotal: Number(distinctRows[0]?.scouts_total ?? 0),
+      milestonesApprovedTotal: eventCounts['milestone_approved'] ?? 0,
+      milestonesRevokedTotal: eventCounts['milestone_revoked'] ?? 0,
+      contactsTotal: eventCounts['player_contacted'] ?? 0,
+      subscriptionsTotal: eventCounts['scout_subscribed'] ?? 0,
+      totalContactFeesXlm,
+      totalSubscriptionsXlm,
+      totalRevenueXlm: Number(
+        (totalContactFeesXlm + totalSubscriptionsXlm).toFixed(7),
+      ),
+      eventCounts,
+    };
+  }
+
+  async recordGap(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt = Date.now(),
+  ): Promise<LedgerGap> {
+    const { rows } = await this.pool.query(
+      `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+       VALUES ($1, $2, 'open', $3, NULL)
+       ON CONFLICT (gap_start, gap_end) DO UPDATE SET
+         status = CASE WHEN ledger_gaps.status = 'closed' THEN 'open' ELSE ledger_gaps.status END,
+         resolved_at = CASE WHEN ledger_gaps.status = 'closed' THEN NULL ELSE ledger_gaps.resolved_at END
+       RETURNING gap_start, gap_end, status, detected_at, resolved_at`,
+      [gapStart, gapEnd, detectedAt],
+    );
+    const row = rows[0];
+    return {
+      gap_start: Number(row.gap_start),
+      gap_end: Number(row.gap_end),
+      status: row.status as LedgerGapStatus,
+      detectedAt: Number(row.detected_at),
+      resolvedAt: row.resolved_at !== null ? Number(row.resolved_at) : null,
+    };
+  }
+
+  async getGaps(status?: LedgerGapStatus): Promise<LedgerGap[]> {
+    const { rows } = status
+      ? await this.pool.query(
+          `SELECT gap_start, gap_end, status, detected_at, resolved_at
+           FROM ledger_gaps
+           WHERE status = $1
+           ORDER BY gap_start ASC, gap_end ASC`,
+          [status],
+        )
+      : await this.pool.query(
+          `SELECT gap_start, gap_end, status, detected_at, resolved_at
+           FROM ledger_gaps
+           ORDER BY gap_start ASC, gap_end ASC`,
+        );
+    return rows.map((row) => ({
+      gap_start: Number(row.gap_start),
+      gap_end: Number(row.gap_end),
+      status: row.status as LedgerGapStatus,
+      detectedAt: Number(row.detected_at),
+      resolvedAt: row.resolved_at !== null ? Number(row.resolved_at) : null,
+    }));
+  }
+
+  async updateGapStatus(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt: number | null = status === 'closed' ? Date.now() : null,
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (gap_start, gap_end) DO UPDATE SET
+         status = EXCLUDED.status,
+         resolved_at = EXCLUDED.resolved_at`,
+      [gapStart, gapEnd, status, Date.now(), resolvedAt],
+    );
   }
 }

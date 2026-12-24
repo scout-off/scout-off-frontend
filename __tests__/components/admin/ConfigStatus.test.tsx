@@ -6,6 +6,11 @@ type ConfigEntry = {
   name: string;
   required: boolean;
   present: boolean;
+  rateLimitRedis?: {
+    configured: boolean;
+    partial: boolean;
+    productionWithoutRedis: boolean;
+  };
 };
 
 const originalFetch = global.fetch;
@@ -74,5 +79,61 @@ describe('ConfigStatus', () => {
     expect(
       within(presentRow as HTMLElement).getByText('Present'),
     ).toBeInTheDocument();
+  });
+
+  it('shows the status of each pinning provider', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      json: async () => [
+        {
+          name: 'PINNING: pinata',
+          required: false,
+          present: false,
+          pinning: {
+            status: 'unreachable',
+            error: 'Pinata returned HTTP 503',
+          },
+        },
+        {
+          name: 'PINNING: kubo',
+          required: false,
+          present: true,
+          pinning: { status: 'ok' },
+        },
+      ],
+    } as Response) as unknown as typeof fetch;
+
+    render(<ConfigStatus />);
+
+    const pinata = (await screen.findByText('PINNING: pinata')).closest('tr')!;
+    expect(within(pinata).getByText('Unreachable')).toHaveAttribute(
+      'title',
+      'Pinata returned HTTP 503',
+    );
+    const kubo = screen.getByText('PINNING: kubo').closest('tr')!;
+    expect(within(kubo).getByText('Healthy')).toBeInTheDocument();
+  });
+
+  it('renders a red misconfiguration warning when production runs without Redis', async () => {
+    mockConfigResponse([
+      {
+        name: 'RATE_LIMIT_REDIS',
+        required: true,
+        present: false,
+        rateLimitRedis: {
+          configured: false,
+          partial: false,
+          productionWithoutRedis: true,
+        },
+      },
+    ]);
+
+    render(<ConfigStatus />);
+
+    const row = (await screen.findByText('RATE_LIMIT_REDIS')).closest('tr');
+    expect(row).not.toBeNull();
+    const badge = within(row as HTMLElement).getByText(
+      /Missing Redis in production/i,
+    );
+    expect(badge).toHaveClass('text-red-400');
   });
 });

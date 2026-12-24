@@ -11,6 +11,7 @@
 export const ApiErrorCode = {
   // ── Auth / access ──────────────────────────────────────────────────────────
   RATE_LIMITED: 'RATE_LIMITED',
+  RATE_LIMIT_UNAVAILABLE: 'RATE_LIMIT_UNAVAILABLE',
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
   INVALID_SIGNATURE: 'INVALID_SIGNATURE',

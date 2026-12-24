@@ -37,6 +37,19 @@ export const Disabled: Story = {
   args: { children: 'Submit', variant: 'default', disabled: true },
 };
 
+export const Submit: Story = {
+  name: 'Submit (type="submit")',
+  args: { children: 'Submit', variant: 'default', type: 'submit' },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Button defaults to type="button" so it never submits a surrounding form by accident. Pass type="submit" for genuine form submits.',
+      },
+    },
+  },
+};
+
 export const AllVariants: Story = {
   name: 'All Variants',
   render: () => (

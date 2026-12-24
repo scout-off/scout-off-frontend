@@ -7,6 +7,8 @@ import {
   REQUEST_ID_HEADER,
 } from '@/lib/logger';
 
+const REQUEST_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
 function makeRequest(
   url: string,
   headers: Record<string, string> = {},
@@ -32,9 +34,9 @@ describe('lib/logger', () => {
   describe('getOrCreateRequestId', () => {
     it('propagates an incoming x-request-id header', () => {
       const req = makeRequest('https://example.com/api/foo', {
-        [REQUEST_ID_HEADER]: 'incoming-id-123',
+        [REQUEST_ID_HEADER]: REQUEST_ID,
       });
-      expect(getOrCreateRequestId(req)).toBe('incoming-id-123');
+      expect(getOrCreateRequestId(req)).toBe(REQUEST_ID);
     });
 
     it('generates a fresh id when there is no incoming header', () => {
@@ -48,10 +50,10 @@ describe('lib/logger', () => {
   describe('createRequestLogger', () => {
     it('uses the same request id across info/warn/error calls', () => {
       const req = makeRequest('https://example.com/api/foo', {
-        [REQUEST_ID_HEADER]: 'shared-id',
+        [REQUEST_ID_HEADER]: REQUEST_ID,
       });
       const log = createRequestLogger(req);
-      expect(log.requestId).toBe('shared-id');
+      expect(log.requestId).toBe(REQUEST_ID);
 
       log.info('hello');
       log.warn('careful');
@@ -61,9 +63,9 @@ describe('lib/logger', () => {
       const parsedWarn = JSON.parse(warnSpy.mock.calls[0][0]);
       const parsedError = JSON.parse(errorSpy.mock.calls[0][0]);
 
-      expect(parsedLog.requestId).toBe('shared-id');
-      expect(parsedWarn.requestId).toBe('shared-id');
-      expect(parsedError.requestId).toBe('shared-id');
+      expect(parsedLog.requestId).toBe(REQUEST_ID);
+      expect(parsedWarn.requestId).toBe(REQUEST_ID);
+      expect(parsedError.requestId).toBe(REQUEST_ID);
     });
 
     it('emits structured JSON with level, route, message, and timestamp', () => {
@@ -81,6 +83,24 @@ describe('lib/logger', () => {
       });
       expect(typeof parsed.timestamp).toBe('string');
       expect(new Date(parsed.timestamp).toString()).not.toBe('Invalid Date');
+    });
+
+    it('uses one generated id and trace for every logger of a request', () => {
+      const req = makeRequest('https://example.com/api/foo');
+      const first = createRequestLogger(req);
+      const second = createRequestLogger(req);
+      expect(second.requestId).toBe(first.requestId);
+      expect(getOrCreateRequestId(req)).toBe(first.requestId);
+    });
+
+    it('does not log a wallet address found in the path', () => {
+      const wallet = `G${'A'.repeat(55)}`;
+      createRequestLogger(
+        makeRequest(`https://example.com/api/members/${wallet}`),
+      ).info('x');
+      expect(JSON.parse(logSpy.mock.calls[0][0]).route).toBe(
+        '/api/members/[wallet]',
+      );
     });
 
     it('redacts sensitive field names', () => {

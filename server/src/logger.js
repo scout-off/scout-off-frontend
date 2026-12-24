@@ -20,6 +20,15 @@ const TRACEPARENT_HEADER = 'traceparent';
 const TRACEPARENT_RE =
   /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/i;
 
+// Only UUIDs and ULIDs are accepted from callers (issue #1819): anything else
+// could inject text into logs or make them grow without limit. Same rule as
+// lib/tracePropagation.ts and packages/indexer/src/logger.ts.
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
+
+const STELLAR_ADDRESS_RE = /\bG[A-Z2-7]{55}\b/g;
+
 const SENSITIVE_KEY_PATTERN =
   /secret|password|token|signed[-_]?xdr|xdr|signature|authorization|cookie|contact|email|phone/i;
 
@@ -63,8 +72,16 @@ function makeChildTraceparent(ctx) {
   return `00-${ctx.traceId}-${childSpanId}-${flags}`;
 }
 
+function isValidRequestId(value) {
+  return (
+    typeof value === 'string' && (UUID_RE.test(value) || ULID_RE.test(value))
+  );
+}
+
+/** The caller's request id when it is a UUID or ULID, else a fresh one. */
 function getOrCreateRequestId(req) {
-  return req.headers[REQUEST_ID_HEADER] || crypto.randomUUID();
+  const incoming = req.headers[REQUEST_ID_HEADER];
+  return isValidRequestId(incoming) ? incoming : crypto.randomUUID();
 }
 
 /**
@@ -101,7 +118,9 @@ function emit(level, requestId, traceId, spanId, route, message, fields) {
 function createRequestLogger(req) {
   const requestId = getOrCreateRequestId(req);
   const traceCtx = getOrCreateTraceContext(req);
-  const route = req.originalUrl ? req.originalUrl.split('?')[0] : req.path;
+  const path = req.originalUrl ? req.originalUrl.split('?')[0] : req.path;
+  // Some paths carry a wallet address, which must not be logged.
+  const route = path?.replace(STELLAR_ADDRESS_RE, '[wallet]');
 
   return {
     requestId,

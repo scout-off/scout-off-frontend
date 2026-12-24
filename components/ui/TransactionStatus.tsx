@@ -38,6 +38,7 @@ function explorerUrl(hash: string): string {
 
 function ExplorerLink({ txHash }: { txHash: string }) {
   const t = useTranslations('common');
+  const tTx = useTranslations('tx_status');
   return (
     <a
       href={explorerUrl(txHash)}
@@ -46,7 +47,7 @@ function ExplorerLink({ txHash }: { txHash: string }) {
       className="ml-auto text-brand-green underline hover:opacity-80 transition shrink-0"
       aria-label={t('view_on_stellar_expert')}
     >
-      View on Stellar Expert →
+      {tTx('view_on_stellar_expert')}
     </a>
   );
 }
@@ -59,6 +60,7 @@ export default function TransactionStatus({
   autoHideMs = 8000,
   onHide,
 }: TransactionStatusProps) {
+  const t = useTranslations('tx_status');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -85,7 +87,7 @@ export default function TransactionStatus({
         className="flex items-center gap-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-brand-card px-4 py-3 text-sm text-gray-700 dark:text-gray-300"
       >
         <Spinner size="sm" />
-        <span>Submitting transaction…</span>
+        <span>{t('submitting')}</span>
       </div>
     );
   }
@@ -98,7 +100,7 @@ export default function TransactionStatus({
         className="flex items-center gap-3 rounded-xl border border-yellow-500/60 bg-brand-card px-4 py-3 text-sm text-gray-700 dark:text-gray-300"
       >
         <Spinner size="sm" className="text-yellow-400" />
-        <span>Submitted — confirming on-chain…</span>
+        <span>{t('confirming')}</span>
         {txHash && <ExplorerLink txHash={txHash} />}
       </div>
     );
@@ -115,11 +117,11 @@ export default function TransactionStatus({
           ✓
         </span>
         <span className="text-gray-700 dark:text-gray-200">
-          Transaction confirmed.
+          {t('confirmed')}
         </span>
         {feePaid && (
           <span className="text-gray-500 dark:text-gray-400">
-            Fee paid:{' '}
+            {t('fee_paid')}{' '}
             <span className="text-gray-900 dark:text-white font-medium">
               {feePaid} XLM
             </span>
@@ -141,8 +143,7 @@ export default function TransactionStatus({
           ✓
         </span>
         <span className="text-gray-700 dark:text-gray-200">
-          {error ??
-            'Approved on-chain, but the activity feed has not caught up yet.'}
+          {error ?? t('event_lag')}
         </span>
         {txHash && <ExplorerLink txHash={txHash} />}
       </div>
@@ -159,10 +160,10 @@ export default function TransactionStatus({
       : (error ?? null);
   const fallback =
     status === 'timeout'
-      ? 'Transaction was not confirmed in time.'
+      ? t('timeout')
       : status === 'failed'
-        ? 'Transaction failed on the ledger.'
-        : 'Transaction failed.';
+        ? t('failed')
+        : t('error');
 
   return (
     <div

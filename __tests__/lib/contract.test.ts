@@ -82,6 +82,8 @@ import {
   assertContractCompatible,
   clearContractCompatibilityCache,
   EXPECTED_CONTRACT_VERSION,
+  SIMULATION_SOURCE_ACCOUNT,
+  submitAndConfirmRevokeMilestone,
 } from '../../lib/contract';
 import {
   ArchivedEntryError,
@@ -89,10 +91,22 @@ import {
   ContractIncompatibleError,
 } from '../../lib/errors';
 import { rpc, signAndSubmitTx } from '../../lib/stellar';
-import { scValToNative } from '@stellar/stellar-sdk';
+import {
+  scValToNative,
+  Contract,
+  nativeToScVal,
+  TransactionBuilder,
+  Account,
+} from '@stellar/stellar-sdk';
 
 const mockScValToNative = scValToNative as jest.Mock;
+const mockNativeToScVal = nativeToScVal as jest.Mock;
 const mockSignAndSubmitTx = signAndSubmitTx as jest.Mock;
+
+function lastContractCall(): jest.Mock {
+  const results = (Contract as unknown as jest.Mock).mock.results;
+  return results[results.length - 1].value.call as jest.Mock;
+}
 
 const VALID_ADDRESS =
   'GBR6LYRKEFYV3MG322FYLED6PLOTEV77KCX6AZSR7V4RV7EJLIWOZJWQ';
@@ -163,6 +177,24 @@ describe('buildRegisterPlayer', () => {
     expect(restoreSigner).toHaveBeenCalledWith('mock-xdr');
     expect(mockSignAndSubmitTx).toHaveBeenCalledWith('mock-xdr', restoreSigner);
     expect(mockRpc.prepareTransaction).toHaveBeenCalled();
+    expect(TransactionBuilder).toHaveBeenCalledWith(expect.anything(), {
+      fee: '200',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
+  });
+
+  test('throws ArchivedEntryError when restore is needed but no restore signer is supplied', async () => {
+    mockRpc.simulateTransaction.mockResolvedValueOnce({
+      result: { retval: {} },
+      restorePreamble: {
+        minResourceFee: '200',
+        transactionData: { build: jest.fn().mockReturnValue({}) },
+      },
+    } as any);
+
+    await expect(
+      buildRegisterPlayer(VALID_ADDRESS, vitals, 'QmHash'),
+    ).rejects.toBeInstanceOf(ArchivedEntryError);
   });
 
   test('throws ValidationError for invalid wallet', async () => {
@@ -191,6 +223,18 @@ describe('buildRegisterPlayer', () => {
   test('proceeds to RPC for a valid wallet address', async () => {
     await buildRegisterPlayer(VALID_ADDRESS, vitals, 'QmHash');
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('register_player');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, vitals);
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(3, 'QmHash', {
+      type: 'string',
+    });
+    expect(TransactionBuilder).toHaveBeenCalledWith(expect.anything(), {
+      fee: '100',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
   });
 });
 
@@ -221,6 +265,16 @@ describe('buildApproveMilestone', () => {
   test('proceeds to RPC for a valid validatorKey', async () => {
     await buildApproveMilestone(VALID_ADDRESS, 'player_1', 'milestone_1');
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('approve_milestone');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'milestone_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(3, VALID_ADDRESS, {
+      type: 'address',
+    });
   });
 });
 
@@ -249,6 +303,13 @@ describe('buildPayToContact', () => {
   test('proceeds to RPC for a valid scoutKey', async () => {
     await buildPayToContact(VALID_ADDRESS, 'player_1');
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('pay_to_contact');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'player_1', {
+      type: 'string',
+    });
   });
 });
 
@@ -263,6 +324,13 @@ describe('buildUpdateProfile', () => {
     );
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
     expect(xdrTx).toBe('prepared-xdr');
+    expect(lastContractCall().mock.calls[0][0]).toBe('update_profile');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'QmHash2', {
+      type: 'string',
+    });
   });
 });
 
@@ -272,22 +340,34 @@ describe('buildLogTrialOffer', () => {
   const details = { clubName: 'FC Sahel', offerType: 'trial' as const };
 
   test('throws ValidationError for an invalid scoutKey', async () => {
-    await expect(
-      buildLogTrialOffer('bad-key', 'player_1', details),
-    ).rejects.toThrow(ValidationError);
+    const err = await buildLogTrialOffer('bad-key', 'player_1', details).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.message).toContain('scoutKey "bad-key"');
     expect(mockRpc.getAccount).not.toHaveBeenCalled();
   });
 
   test('throws ValidationError for an empty playerId', async () => {
-    await expect(
-      buildLogTrialOffer(VALID_ADDRESS, '   ', details),
-    ).rejects.toThrow(ValidationError);
+    const err = await buildLogTrialOffer(VALID_ADDRESS, '   ', details).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.message).toBe('playerId must be a non-empty string');
     expect(mockRpc.getAccount).not.toHaveBeenCalled();
   });
 
   test('proceeds to RPC for valid inputs', async () => {
     await buildLogTrialOffer(VALID_ADDRESS, 'player_1', details);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('log_trial_offer');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(3, details);
   });
 });
 
@@ -297,6 +377,10 @@ describe('buildAddValidator', () => {
   test('builds a transaction sourced from the admin key', async () => {
     await buildAddValidator(VALID_ADDRESS, VALID_ADDRESS);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('add_validator');
+    expect(mockNativeToScVal).toHaveBeenCalledWith(VALID_ADDRESS, {
+      type: 'address',
+    });
   });
 });
 
@@ -304,6 +388,10 @@ describe('buildRemoveValidator', () => {
   test('builds a transaction sourced from the admin key', async () => {
     await buildRemoveValidator(VALID_ADDRESS, VALID_ADDRESS);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('remove_validator');
+    expect(mockNativeToScVal).toHaveBeenCalledWith(VALID_ADDRESS, {
+      type: 'address',
+    });
   });
 });
 
@@ -311,6 +399,13 @@ describe('buildRevokeMilestone', () => {
   test('builds a transaction sourced from the validator key', async () => {
     await buildRevokeMilestone(VALID_ADDRESS, 'player_1', 'milestone_1');
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0][0]).toBe('revoke_milestone');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'milestone_1', {
+      type: 'string',
+    });
   });
 });
 
@@ -321,6 +416,10 @@ describe('buildWithdrawFees', () => {
     const xdrTx = await buildWithdrawFees(VALID_ADDRESS);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
     expect(xdrTx).toBe('prepared-xdr');
+    expect(lastContractCall().mock.calls[0][0]).toBe('withdraw_fees');
+    expect(mockNativeToScVal).toHaveBeenCalledWith(VALID_ADDRESS, {
+      type: 'address',
+    });
   });
 });
 
@@ -328,6 +427,7 @@ describe('buildPauseContract', () => {
   test('builds a transaction sourced from the admin key', async () => {
     await buildPauseContract(VALID_ADDRESS);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0]).toEqual(['pause_contract']);
   });
 });
 
@@ -335,6 +435,7 @@ describe('buildUnpauseContract', () => {
   test('builds a transaction sourced from the admin key', async () => {
     await buildUnpauseContract(VALID_ADDRESS);
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
+    expect(lastContractCall().mock.calls[0]).toEqual(['unpause_contract']);
   });
 });
 
@@ -344,46 +445,78 @@ describe('read-only contract queries', () => {
   test('getPlayer simulates get_player', async () => {
     await getPlayer('player_1');
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0][0]).toBe('get_player');
+    expect(mockNativeToScVal).toHaveBeenCalledWith('player_1', {
+      type: 'string',
+    });
+    expect(Account).toHaveBeenCalledWith(SIMULATION_SOURCE_ACCOUNT, '0');
+    expect(TransactionBuilder).toHaveBeenCalledWith(expect.anything(), {
+      fee: '100',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+    });
   });
 
   test('checkIsValidator simulates is_validator', async () => {
-    await checkIsValidator(VALID_ADDRESS);
+    mockScValToNative.mockReturnValueOnce(true);
+    await expect(checkIsValidator(VALID_ADDRESS)).resolves.toBe(true);
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0][0]).toBe('is_validator');
+    expect(mockNativeToScVal).toHaveBeenCalledWith(VALID_ADDRESS, {
+      type: 'address',
+    });
+  });
+
+  test('checkIsValidator returns false for non-boolean-true results', async () => {
+    mockScValToNative.mockReturnValueOnce('yes');
+    await expect(checkIsValidator(VALID_ADDRESS)).resolves.toBe(false);
   });
 
   test('getMilestoneHistory simulates get_milestone_history', async () => {
     await getMilestoneHistory('player_1');
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0][0]).toBe('get_milestone_history');
+    expect(mockNativeToScVal).toHaveBeenCalledWith('player_1', {
+      type: 'string',
+    });
   });
 
   test('getContractHealth simulates health', async () => {
     await getContractHealth();
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0]).toEqual(['health']);
   });
 
   test('getValidators simulates get_validators', async () => {
     await getValidators();
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0]).toEqual(['get_validators']);
   });
 
   test('getSubscription simulates get_subscription', async () => {
     await getSubscription(VALID_ADDRESS);
     expect(mockRpc.simulateTransaction).toHaveBeenCalled();
+    expect(lastContractCall().mock.calls[0][0]).toBe('get_subscription');
+    expect(mockNativeToScVal).toHaveBeenCalledWith(VALID_ADDRESS, {
+      type: 'address',
+    });
   });
 
   test('getContactFee simulates get_contact_fee', async () => {
     mockScValToNative.mockReturnValueOnce(1);
     await expect(getContactFee()).resolves.toBe(1);
+    expect(lastContractCall().mock.calls[0]).toEqual(['get_contact_fee']);
   });
 
   test('getPlatformFees simulates get_platform_fees', async () => {
     mockScValToNative.mockReturnValueOnce(500);
     await expect(getPlatformFees()).resolves.toBe(500);
+    expect(lastContractCall().mock.calls[0]).toEqual(['get_platform_fees']);
   });
 
   test('getContractPaused simulates is_paused', async () => {
     mockScValToNative.mockReturnValueOnce(false);
     await expect(getContractPaused()).resolves.toBe(false);
+    expect(lastContractCall().mock.calls[0]).toEqual(['is_paused']);
   });
 });
 
@@ -410,6 +543,10 @@ describe('getMilestoneHistoryBatch', () => {
 
     expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ p1: [], p2: [], p3: [] });
+    expect(lastContractCall().mock.calls[0][0]).toBe(
+      'get_milestone_history_batch',
+    );
+    expect(mockNativeToScVal).toHaveBeenCalledWith(['p1', 'p2', 'p3']);
   });
 
   test('de-duplicates repeated player IDs before calling out', async () => {
@@ -418,6 +555,7 @@ describe('getMilestoneHistoryBatch', () => {
     await getMilestoneHistoryBatch(['p1', 'p1', 'p1']);
 
     expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(1);
+    expect(mockNativeToScVal).toHaveBeenCalledWith(['p1']);
   });
 
   test('a real on-chain error (e.g. contract paused) is not swallowed by the fallback', async () => {
@@ -443,6 +581,9 @@ describe('getMilestoneHistoryBatch', () => {
     // 1 failed batch attempt + 2 per-player fallback calls.
     expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(3);
     expect(result).toEqual({ p1: [], p2: [] });
+    expect(lastContractCall().mock.calls[0][0]).toBe('get_milestone_history');
+    expect(mockNativeToScVal).toHaveBeenCalledWith('p1', { type: 'string' });
+    expect(mockNativeToScVal).toHaveBeenCalledWith('p2', { type: 'string' });
   });
 });
 
@@ -466,6 +607,14 @@ describe('registerPlayer', () => {
 
     expect(mockSignAndSubmitTx).toHaveBeenCalledWith('prepared-xdr', signFn);
     expect(id).toBe('player_42');
+    expect(lastContractCall().mock.calls[0][0]).toBe('register_player');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, vitals);
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(3, 'QmHash', {
+      type: 'string',
+    });
   });
 
   test('throws when the submitted transaction has no returnValue', async () => {
@@ -486,6 +635,13 @@ describe('updateProfile', () => {
     await updateProfile(VALID_ADDRESS, 'player_1', 'QmHash2', signFn);
 
     expect(mockSignAndSubmitTx).toHaveBeenCalledWith('prepared-xdr', signFn);
+    expect(lastContractCall().mock.calls[0][0]).toBe('update_profile');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'QmHash2', {
+      type: 'string',
+    });
   });
 });
 
@@ -498,6 +654,13 @@ describe('subscribe', () => {
     await subscribe(VALID_ADDRESS, 'pro', signFn);
 
     expect(mockSignAndSubmitTx).toHaveBeenCalledWith('prepared-xdr', signFn);
+    expect(lastContractCall().mock.calls[0][0]).toBe('subscribe');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'pro', {
+      type: 'string',
+    });
   });
 });
 
@@ -511,6 +674,13 @@ describe('payToContact', () => {
     const details = await payToContact(VALID_ADDRESS, 'player_1', signFn);
 
     expect(details).toEqual({ email: 'scout@example.com' });
+    expect(lastContractCall().mock.calls[0][0]).toBe('pay_to_contact');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'player_1', {
+      type: 'string',
+    });
   });
 
   test('throws when the submitted transaction has no returnValue', async () => {
@@ -533,6 +703,14 @@ describe('logTrialOffer', () => {
 
     expect(mockRpc.getAccount).toHaveBeenCalledWith(VALID_ADDRESS);
     expect(mockSignAndSubmitTx).toHaveBeenCalledWith('prepared-xdr', signFn);
+    expect(lastContractCall().mock.calls[0][0]).toBe('log_trial_offer');
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(1, VALID_ADDRESS, {
+      type: 'address',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(2, 'player_1', {
+      type: 'string',
+    });
+    expect(mockNativeToScVal).toHaveBeenNthCalledWith(3, details);
   });
 
   test('propagates validation errors from buildLogTrialOffer without signing', async () => {
@@ -575,6 +753,38 @@ describe('parseContractError', () => {
     expect(parseContractError('ContractError(3)').message).toBe(
       CONTRACT_ERRORS[3],
     );
+  });
+
+  test('handles multi-digit codes in both error patterns', () => {
+    expect(parseContractError('Error(Contract, #12)').message).toBe(
+      'Arithmetic overflow',
+    );
+    expect(parseContractError('ContractError(12)').message).toBe(
+      'Arithmetic overflow',
+    );
+  });
+
+  test('tolerates whitespace between the comma and # in Error(Contract, #N)', () => {
+    expect(parseContractError('Error(Contract,   #9)').message).toBe(
+      'Contract is paused',
+    );
+  });
+
+  test('CONTRACT_ERRORS has the exact human-readable messages', () => {
+    expect(CONTRACT_ERRORS).toEqual({
+      1: 'Contract is already initialized',
+      2: 'Contract is not initialized',
+      3: 'Player not found',
+      4: 'Unauthorized validator',
+      5: 'Invalid milestone data',
+      6: 'Player is already at this level',
+      7: 'Insufficient fee',
+      8: 'Subscription expired',
+      9: 'Contract is paused',
+      10: 'Unauthorized',
+      11: 'No fees to withdraw',
+      12: 'Arithmetic overflow',
+    });
   });
 
   test.each(Object.entries(CONTRACT_ERRORS))(
@@ -634,6 +844,7 @@ describe('simulateTx — human-readable errors', () => {
     const err = await getValidators().catch((e) => e);
     expect(err.message).not.toMatch(/\{/); // no JSON object literals
     expect(err.message).not.toMatch(/"events"/);
+    expect(err.message).toBe('Simulation failed');
   });
 });
 
@@ -693,6 +904,7 @@ describe('getContractVersion', () => {
   test('returns the deployed version when the contract reports a number', async () => {
     mockScValToNative.mockReturnValueOnce(EXPECTED_CONTRACT_VERSION);
     await expect(getContractVersion()).resolves.toBe(EXPECTED_CONTRACT_VERSION);
+    expect(lastContractCall().mock.calls[0]).toEqual(['get_contract_version']);
   });
 
   test('returns null when the contract returns a non-number value', async () => {
@@ -754,6 +966,48 @@ describe('checkContractCompatibility', () => {
       callsAfterFirst,
     );
   });
+
+  test('shares one in-flight request between concurrent callers', async () => {
+    let resolveSimulation!: (value: unknown) => void;
+    mockRpc.simulateTransaction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSimulation = resolve;
+        }) as any,
+    );
+    mockScValToNative.mockReturnValue(EXPECTED_CONTRACT_VERSION);
+
+    const first = checkContractCompatibility();
+    const second = checkContractCompatibility();
+    resolveSimulation({ result: { retval: {} } });
+
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.status).toBe('compatible');
+    expect(b.status).toBe('compatible');
+    expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  test('re-checks once the cache TTL has elapsed', async () => {
+    const nowSpy = jest.spyOn(Date, 'now');
+    nowSpy.mockReturnValue(1_000_000);
+    mockScValToNative.mockReturnValueOnce(EXPECTED_CONTRACT_VERSION);
+    await checkContractCompatibility();
+    expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(1);
+
+    // One millisecond before the 5-minute TTL: still cached.
+    nowSpy.mockReturnValue(1_000_000 + 5 * 60 * 1000 - 1);
+    mockScValToNative.mockReturnValueOnce(EXPECTED_CONTRACT_VERSION + 1);
+    const cached = await checkContractCompatibility();
+    expect(cached.status).toBe('compatible');
+    expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(1);
+
+    // Exactly at the TTL: cache expires and the RPC is consulted again.
+    nowSpy.mockReturnValue(1_000_000 + 5 * 60 * 1000);
+    const fresh = await checkContractCompatibility();
+    expect(fresh.status).toBe('incompatible');
+    expect(mockRpc.simulateTransaction).toHaveBeenCalledTimes(2);
+    nowSpy.mockRestore();
+  });
 });
 
 describe('assertContractCompatible', () => {
@@ -811,14 +1065,47 @@ describe('buildTx short-circuits on known incompatibility', () => {
 
 describe('SIMULATION_SOURCE_ACCOUNT', () => {
   it('is a well-formed Stellar address (the SDK rejects malformed ones)', () => {
-    const { SIMULATION_SOURCE_ACCOUNT } = jest.requireActual(
-      '../../lib/contract',
-    ) as typeof import('../../lib/contract');
     const { StrKey } = jest.requireActual(
       '@stellar/stellar-sdk',
     ) as typeof import('@stellar/stellar-sdk');
     expect(StrKey.isValidEd25519PublicKey(SIMULATION_SOURCE_ACCOUNT)).toBe(
       true,
     );
+    expect(SIMULATION_SOURCE_ACCOUNT).toBe(
+      'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+    );
+  });
+});
+
+describe('submitAndConfirmRevokeMilestone', () => {
+  const signFn = jest.fn().mockResolvedValue('signed-xdr');
+
+  test('builds, signs, submits, and returns the transaction hash', async () => {
+    mockSignAndSubmitTx.mockResolvedValueOnce({ hash: 'tx-hash-123' });
+
+    await expect(
+      submitAndConfirmRevokeMilestone(
+        VALID_ADDRESS,
+        'player_1',
+        'milestone_1',
+        signFn,
+      ),
+    ).resolves.toEqual({ hash: 'tx-hash-123', confirmed: true });
+
+    expect(lastContractCall().mock.calls[0][0]).toBe('revoke_milestone');
+    expect(mockSignAndSubmitTx).toHaveBeenCalledWith('prepared-xdr', signFn);
+  });
+
+  test('falls back to an empty hash when the result has none', async () => {
+    mockSignAndSubmitTx.mockResolvedValueOnce({});
+
+    await expect(
+      submitAndConfirmRevokeMilestone(
+        VALID_ADDRESS,
+        'player_1',
+        'milestone_1',
+        signFn,
+      ),
+    ).resolves.toEqual({ hash: '', confirmed: true });
   });
 });

@@ -1,4 +1,4 @@
-﻿# ScoutOff
+# ScoutOff
 
 [![Frontend CI](https://github.com/scout-off/scout-off-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/scout-off/scout-off-frontend/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/scout-off/scout-off-frontend/branch/main/graph/badge.svg)](https://codecov.io/gh/scout-off/scout-off-frontend)
 
@@ -16,6 +16,7 @@
 - [Architecture](#architecture)
 - [Smart contract functions](#smart-contract-functions)
 - [Progress model](#progress-model)
+- [API Reference](https://scout-off.github.io/scout-off-frontend/)
 - [Security](#security)
 - [Testing & validation](#testing--validation)
 - [Roadmap](#roadmap)
@@ -26,6 +27,16 @@
 ## Documentation
 
 Guides, operator notes, and archived implementation reports live under [`docs/`](docs/README.md), indexed by audience (contributor, operator, product). Local development setup is in [docs/development/](docs/development/README.md).
+
+### API reference
+
+The TypeDoc reference for `lib/` and `hooks/` is published at [https://scout-off.github.io/scout-off-frontend/](https://scout-off.github.io/scout-off-frontend/) by `.github/workflows/docs.yml` on pushes to `main` (and via manual dispatch). Repo admins must set Settings → Pages → Source to **GitHub Actions** once for deploys to succeed.
+
+Generate it locally into `docs/api/` (gitignored):
+
+```bash
+npm run docs:api
+```
 
 ### Architecture decisions
 
@@ -369,6 +380,7 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SOROBAN_RPC`  | Soroban RPC endpoint                               |
 | `PINATA_API_KEY`           | Pinata API key for IPFS uploads (server-side only) |
 | `PINATA_SECRET`            | Pinata secret (server-side only)                   |
+| `PINNING_PROVIDERS`        | IPFS pinning providers in order (default: pinata)  |
 | `NEXT_PUBLIC_IPFS_GATEWAY` | IPFS gateway for serving media                     |
 | `NEXT_PUBLIC_API_URL`      | Backend API base URL (default: localhost:4000)     |
 | `PLATFORM_CONTACT_FEE_XLM` | XLM fee for pay-to-contact (default: 1)            |
@@ -391,6 +403,10 @@ npm run type-check    # Standalone CI job, excludes test files
 
 # Validate env vars
 node scripts/validate-env.js
+
+# Mutation testing for lib/contract.ts and lib/sanitize.ts (report in reports/mutation/)
+# See docs/mutation-testing.md for the accepted surviving mutants.
+npm run test:mutation
 
 # Smart contract tests (in scout-off-contracts repo)
 cd ../scout-off-contracts && cargo test
@@ -463,3 +479,12 @@ Test coverage targets:
 ## Contributing
 
 Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## Handsoff notes
+
+<!-- handsoff-issue-1877 -->
+- #1877: easy: localize the hard-coded English strings in the player registration page
+
+
+<!-- handsoff-issue-1905 -->
+- #1905: easy: translate the French and Swahili strings that are still identical to English

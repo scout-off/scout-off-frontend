@@ -16,11 +16,9 @@
  * distributed trace as the REST requests that precede them.
  */
 import { NextRequest } from 'next/server';
-import {
-  getOrCreateTraceContext,
-  outboundTraceparent,
-  TRACEPARENT_HEADER,
-} from '@/lib/traceContext';
+import { outboundHeaders } from '@/lib/requestContext';
+import { clientIpFromHeaders, getProxySseLimiter } from '@/lib/sseLimits';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 // Use the server-only variable so the internal indexer address is never
 // inlined into the client bundle (#1492). Fall back to the deprecated
@@ -78,7 +76,7 @@ function validateParams(
   };
 }
 
-export async function GET(request: NextRequest): Promise<Response> {
+async function handleGet(request: NextRequest): Promise<Response> {
   const { searchParams } = request.nextUrl;
 
   const validated = validateParams(searchParams);
@@ -86,6 +84,19 @@ export async function GET(request: NextRequest): Promise<Response> {
     return new Response(JSON.stringify({ error: validated.error }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Issue #1864: per-IP + global concurrent caps and a connection-rate policy.
+  const limiter = getProxySseLimiter();
+  const lease = limiter.acquire(clientIpFromHeaders(request.headers));
+  if (!lease.ok) {
+    return new Response(JSON.stringify({ error: lease.reason }), {
+      status: lease.status,
+      headers: {
+        'Content-Type': 'application/json',
+        'Retry-After': String(lease.retryAfterSeconds),
+      },
     });
   }
 
@@ -97,13 +108,11 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (validated.lastEventId !== undefined)
     upstream.searchParams.set('lastEventId', validated.lastEventId);
 
-  const upstreamHeaders: HeadersInit = {
+  const upstreamHeaders: Record<string, string> = {
     Accept: 'text/event-stream',
+    // Issues #1478 and #1819: forward the request id and trace context.
+    ...outboundHeaders(request, indexerBase()),
   };
-
-  // Issue #1478: forward W3C trace context to the indexer.
-  const traceCtx = getOrCreateTraceContext(request.headers);
-  upstreamHeaders[TRACEPARENT_HEADER] = outboundTraceparent(traceCtx);
 
   const lastEventId = request.headers.get('last-event-id');
   if (lastEventId) {
@@ -148,3 +157,5 @@ export async function GET(request: NextRequest): Promise<Response> {
     },
   });
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/indexer/stream');

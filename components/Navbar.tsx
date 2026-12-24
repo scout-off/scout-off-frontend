@@ -44,6 +44,7 @@ export default function Navbar() {
     { code: 'en', label: t('language.english') },
     { code: 'fr', label: t('language.french') },
     { code: 'sw', label: t('language.swahili') },
+    { code: 'ha', label: t('language.hausa') },
   ];
 
   const handleLanguageChange = (locale: string) => {

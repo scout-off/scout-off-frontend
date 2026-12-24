@@ -65,7 +65,8 @@
     "select_language": "Sélectionner la langue",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Haoussa"
   },
   "offline_queue": {
     "queued": "{count} {count, plural, one {action} other {actions}} en attente — sera envoyé une fois la connexion rétablie",
@@ -112,6 +113,40 @@
     "save_search_placeholder": "ex. attaquants de Lagos",
     "rateLimited": "Recherches trop rapides — veuillez patienter {seconds, plural, one {# seconde} other {# secondes}} et réessayer.",
     "rateLimitedNoRetry": "Recherches trop rapides — veuillez ralentir et réessayer.",
+    "rateLimitedCountdown": "Trop de recherches. Réessayez dans {seconds, plural, one {# seconde} other {# secondes}}.",
+    "wallet_search": {
+      "label": "Rechercher par adresse de portefeuille",
+      "placeholder": "G... (clé publique Stellar de 56 caractères)",
+      "searching": "Recherche…",
+      "invalid": "Adresse Stellar invalide — doit être une clé de 56 caractères commençant par G.",
+      "not_found_description": "Aucun joueur n’est inscrit avec cette adresse de portefeuille."
+    },
+    "name_search": {
+      "label": "Rechercher par nom de joueur",
+      "placeholder": "ex. Amara Diallo",
+      "no_match_description": "Aucun joueur ne correspond à « {query} »."
+    },
+    "sort_by": "Trier par",
+    "empty_state": {
+      "title": "Aucun joueur trouvé",
+      "description": "Essayez d’ajuster vos filtres.",
+      "reset_filters": "Réinitialiser les filtres"
+    },
+    "compare": {
+      "selected": "{count, plural, one {# joueur sélectionné pour la comparaison} other {# joueurs sélectionnés pour la comparaison}}",
+      "limit_reached": "Limite atteinte : jusqu’à {max, plural, one {# joueur} other {# joueurs}} peuvent être comparés.",
+      "action": "Comparer",
+      "clear": "Effacer"
+    },
+    "pagination": {
+      "nav_label": "Pagination de la liste des joueurs",
+      "keyboard_hint": "Pagination au clavier — utilisez ces boutons si vous préférez ne pas faire défiler",
+      "previous": "Précédent",
+      "previous_aria": "Page précédente",
+      "next": "Suivant",
+      "next_aria": "Page suivante",
+      "page_of": "Page {current} sur {total}"
+    },
     "activityFeed": {
       "title": "Fil d’activité",
       "live": "En direct",
@@ -265,7 +300,57 @@
     "progress": "Progrès",
     "stats": "Statistiques",
     "download_data": "Télécharger mes données",
-    "download_data_success": "Vos données ont été téléchargées."
+    "download_data_success": "Vos données ont été téléchargées.",
+    "download_data_error": "L’export de vos données a échoué. Veuillez réessayer.",
+    "verified_credentials": {
+      "title": "Justificatifs de jalons vérifiés",
+      "consent": "J’accepte d’exporter mes jalons approuvés sous forme de justificatifs signés numériquement.",
+      "export": "Télécharger les justificatifs vérifiables",
+      "exporting": "Préparation des justificatifs…",
+      "error": "L’export des justificatifs a échoué. Veuillez réessayer."
+    },
+    "contact_access": {
+      "title": "Qui possède mes coordonnées",
+      "description": "Recruteurs ayant payé sur la chaîne pour débloquer vos coordonnées, du plus récent au plus ancien.",
+      "loading": "Chargement du journal d'accès aux coordonnées…",
+      "load_failed": "Impossible de charger le journal d'accès aux coordonnées.",
+      "retry": "Réessayer",
+      "empty_title": "Aucun déblocage de coordonnées",
+      "empty_description": "Lorsqu'un recruteur paie pour débloquer vos coordonnées, il apparaîtra ici.",
+      "wallet_label": "Portefeuille du recruteur {wallet}",
+      "unlocked_on": "Débloqué le {date}",
+      "view_tx": "Voir la transaction",
+      "block": "Bloquer",
+      "unblock": "Débloquer",
+      "blocked_badge": "Bloqué",
+      "blocked_success": "Recruteur bloqué. Il ne peut plus vous contacter ni débloquer vos coordonnées.",
+      "unblocked_success": "Recruteur débloqué.",
+      "block_error": "Impossible de bloquer ce recruteur. Veuillez réessayer.",
+      "unblock_error": "Impossible de débloquer ce recruteur. Veuillez réessayer.",
+      "report": "Signaler",
+      "report_reason_label": "Motif du signalement",
+      "report_placeholder": "Décrivez le problème avec ce recruteur…",
+      "submit_report": "Envoyer le signalement",
+      "cancel": "Annuler",
+      "report_success": "Signalement envoyé. Notre équipe de modération l'examinera.",
+      "report_error": "Impossible d'envoyer le signalement. Veuillez réessayer.",
+      "load_more": "Charger plus",
+      "loading_more": "Chargement…"
+    }
+  },
+  "vc_verify": {
+    "title": "Vérifier un justificatif de jalon",
+    "paste_label": "Collez un justificatif ou la liste téléchargée",
+    "paste_help": "La vérification contrôle la signature de l’émetteur et le statut actuel du jalon sur la chaîne.",
+    "verify": "Vérifier le justificatif",
+    "checking": "Vérification…",
+    "error": "Impossible d’analyser ou de vérifier le justificatif.",
+    "status": {
+      "active": "Justificatif authentique — le jalon est actif sur la chaîne.",
+      "revoked": "Signature authentique — le jalon est révoqué ou inactif sur la chaîne.",
+      "unavailable": "Signature authentique — impossible de vérifier le statut sur la chaîne.",
+      "invalid": "La signature ou le format du justificatif est invalide."
+    }
   },
   "subscription_status_banner": {
     "expired": "Abonnement expiré",
@@ -427,6 +512,7 @@
     "roster_retry": "Réessayer",
     "roster_count_one": "1 joueur",
     "roster_count_other": "{count} joueurs",
+    "roster_truncated": "Données tronquées (2 000 derniers événements affichés)",
     "chip": {
       "loading": "Vérification du validateur…",
       "active": "Validateur actif",
@@ -454,6 +540,50 @@
     "accumulated": "Cumulés",
     "withdraw_fees": "Retirer les frais",
     "withdraw_confirm": "Retirer {amount} XLM vers votre portefeuille ?",
+    "transaction_preview": {
+      "title": "Vérifier la simulation de transaction",
+      "arguments": "Arguments du contrat",
+      "method": "Méthode du contrat",
+      "no_arguments": "Aucun argument de contrat.",
+      "empty_argument": "Aucune valeur",
+      "affected_state": "État concerné attendu",
+      "before": "Avant",
+      "after": "Après",
+      "simulated_changes": "{count, plural, one {# modification d’état simulée} other {# modifications d’état simulées}}",
+      "changes": {
+        "created": "{resource} créée",
+        "updated": "{resource} mise à jour",
+        "removed": "{resource} supprimée"
+      },
+      "fees": "Frais réseau estimés",
+      "resource_fee": "Frais de ressources Soroban",
+      "inclusion_fee": "Frais d’inclusion réseau",
+      "total_fee": "Total estimé",
+      "simulating": "Simulation de la transaction…",
+      "simulation_failed": "La simulation a échoué. Cette transaction ne peut pas être signée.",
+      "submission_failed": "La signature ou l’envoi a échoué. Vérifiez l’erreur et réessayez.",
+      "review_confirmation": "J’ai vérifié les modifications et les frais simulés et je souhaite continuer.",
+      "cancel": "Annuler",
+      "sign": "Vérifier et signer",
+      "signing": "Envoi…",
+      "withdraw_description": "Retirer {amount} XLM de la trésorerie de la plateforme.",
+      "withdraw_state": "Le solde de la trésorerie diminue et le portefeuille admin reçoit les frais disponibles.",
+      "withdraw_warning": "Cette action transfère tout le solde disponible. Vérifiez le montant et le portefeuille de destination.",
+      "add_validator_description": "Autoriser {address} comme validateur du contrat.",
+      "remove_validator_description": "Retirer {address} des validateurs autorisés.",
+      "validator_added_state": "L’ensemble des validateurs autorisés comprend {address}.",
+      "validator_removed_state": "L’ensemble des validateurs autorisés ne comprend plus {address}.",
+      "remove_validator_warning": "Le retrait d’un validateur supprime immédiatement son droit d’approuver des jalons.",
+      "pause_description": "Suspendre les écritures du contrat.",
+      "unpause_description": "Reprendre les écritures du contrat.",
+      "pause_state": "Les écritures du contrat sont désactivées jusqu’à sa réactivation par un administrateur.",
+      "unpause_state": "Les écritures du contrat sont de nouveau activées.",
+      "pause_warning": "La pause bloque les nouvelles écritures, y compris les téléversements et actions de jalon en cours.",
+      "fee_change_warning": "Une modification des frais affecte les paiements futurs. Vérifiez soigneusement les montants avant et après.",
+      "revoke_description": "Révoquer le jalon {milestoneId} du joueur {playerId}.",
+      "revoke_state": "L’historique des jalons et le niveau de progression du joueur peuvent changer.",
+      "revoke_warning": "La révocation est une action sur la chaîne irréversible."
+    },
     "add_validator": "Ajouter un validateur",
     "validator_placeholder": "Clé publique Stellar (G...)",
     "add": "Ajouter",
@@ -577,6 +707,11 @@
       "running": "En cours",
       "stopped": "Arrêté",
       "last_error": "Dernière erreur",
+      "rate_limiting": "Limitation du débit",
+      "redis_configured": "Le stockage Redis partagé des limites de débit est configuré.",
+      "redis_not_configured": "Le stockage Redis partagé des limites de débit n'est pas configuré.",
+      "rate_limit_circuit_open": "Le coupe-circuit Redis est ouvert ; les politiques concernées appliquent leur comportement de secours.",
+      "rate_limit_failures": "Échecs Redis consécutifs : {count}",
       "backend": "API backend",
       "proxy_note": "Remarque : les vérifications de l'indexeur et du backend ci-dessus passent par <code>/api/admin/health</code>, qui a échoué en dernier avec : {error}",
       "refresh": "Actualiser"
@@ -612,6 +747,8 @@
       "yes": "Oui",
       "no": "Non",
       "mismatched": "Incohérente (clé de site / secret)",
+      "redis_missing_in_prod": "Redis manquant en production (mode fail-closed actif)",
+      "redis_partial": "Configuration Redis incomplète (URL / jeton)",
       "configured": "Configurée",
       "unconfigured": "Non configurée",
       "present": "Présente",
@@ -638,7 +775,9 @@
       "total": "Total",
       "xlm_amount": "{amount} XLM",
       "table_caption": "Revenus quotidiens des frais (XLM)",
-      "date": "Date"
+      "date": "Date",
+      "utc_buckets_note": "Tous les intervalles quotidiens sont calculés en UTC.",
+      "data_truncated": "Données tronquées (2 000 derniers événements affichés)"
     },
     "analytics": {
       "title": "Analyses de la plateforme",
@@ -652,6 +791,7 @@
       "players_cumulative": "Joueurs inscrits (cumul)",
       "scouts_cumulative": "Recruteurs inscrits (cumul)",
       "milestones_per_week": "Étapes approuvées par semaine",
+      "utc_buckets_note": "Tous les intervalles quotidiens et hebdomadaires sont calculés en UTC.",
       "date": "Date",
       "total": "Total",
       "week_starting": "Semaine du",
@@ -735,7 +875,8 @@
       "statuses": {
         "submitted": "soumise",
         "confirmed": "confirmée",
-        "failed": "échouée"
+        "failed": "échouée",
+        "pending": "en attente"
       },
       "actions": {
         "validator_add": "Validateur ajouté",
@@ -812,6 +953,7 @@
       "add_note": "+ Ajouter une note / preuve d'administrateur",
       "save_note": "Enregistrer la note",
       "wallet_not_connected": "Portefeuille non connecté",
+      "decision_failed": "La décision sur la chaîne a réussi, mais le litige n’a pas pu être mis à jour.",
       "admin_decision": "Décision de l'administrateur",
       "note_placeholder": "Note de résolution facultative…",
       "uphold_decision": "Maintenir la décision",
@@ -893,7 +1035,8 @@
       "remove_member_confirm": "Retirer {wallet} de cette académie ?",
       "add_signer": "Ajouter le signataire",
       "remove_signer": "Retirer le signataire"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {# confirmation du journal d'audit est en attente — nouvelle tentative automatique. Gardez cet onglet ouvert.} other {# confirmations du journal d'audit sont en attente — nouvelle tentative automatique. Gardez cet onglet ouvert.}}"
   },
   "recovery": {
     "title": "Récupération de compte",
@@ -935,7 +1078,40 @@
     "errorConnectFailed": "Échec de la connexion au portefeuille",
     "errorNotConnected": "Portefeuille de secours non connecté",
     "errorNoAccountFound": "Aucun compte trouvé avec ce portefeuille de secours. Assurez-vous d'avoir saisi la bonne adresse de portefeuille principal.",
-    "errorRecoverFailed": "Échec de la récupération du compte. Veuillez vérifier vos adresses de portefeuille et réessayer."
+    "errorRecoverFailed": "Échec de la récupération du compte. Veuillez vérifier vos adresses de portefeuille et réessayer.",
+    "opensInNewTab": "(s'ouvre dans un nouvel onglet)",
+    "migrateDataTitle": "Migrer vos données hors chaîne",
+    "migrateDataDesc": "Déplacez votre liste de suivi, vos recherches enregistrées, vos préférences de notification et votre état de lecture de votre ancien portefeuille vers celui-ci. Une période de rétractation de {hours} heures s'applique.",
+    "startDataMigration": "Démarrer la migration des données",
+    "migrateIntroTitle": "Migrer les données hors chaîne",
+    "migrateIntroDesc": "Cela déplacera votre liste de suivi, vos recherches enregistrées, vos préférences de notification, votre état de lecture et les joueurs récemment consultés de votre ancien portefeuille vers le nouveau.",
+    "fromOldWallet": "De (ancien portefeuille)",
+    "toCurrentWallet": "Vers (votre portefeuille actuel)",
+    "coolingOffLabel": "Rétractation de {hours} heures :",
+    "coolingOffDesc": "Après l'envoi, le propriétaire du portefeuille d'origine dispose de {hours} heures pour annuler cette demande. La migration ne s'exécutera pas avant la fin de cette période.",
+    "onChainNotTransferredLabel": "Identité on-chain non transférée :",
+    "onChainNotTransferredDesc": "Votre profil on-chain (inscription, jalons, abonnements) reste lié à la clé du portefeuille d'origine. Le contrat ScoutOff ne prend pas encore en charge le transfert de propriété.",
+    "trackProgressHere": "Suivez l'avancement ici.",
+    "skip": "Passer",
+    "submitting": "Envoi…",
+    "submitMigrationRequest": "Envoyer la demande de migration",
+    "migrationSubmittedTitle": "Demande de migration envoyée",
+    "coolingOffInProgress": "Période de rétractation en cours",
+    "requestId": "ID de la demande",
+    "executableAfter": "Exécutable après",
+    "pendingNotice": "Le propriétaire du portefeuille d'origine a été notifié. Si personne n'annule cette demande dans les {hours} heures, vous pourrez exécuter la migration.",
+    "cancelMigration": "Annuler la migration",
+    "executeMigration": "Exécuter la migration",
+    "availableAfter": "Disponible après {date}",
+    "migrationCompleteTitle": "Migration terminée",
+    "migrationCompleteDesc": "Vos données hors chaîne ont été déplacées vers votre nouveau portefeuille.",
+    "migrationNoteLabel": "Remarque :",
+    "migrationNoteDesc": "Votre identité on-chain (inscription, jalons) reste sur le portefeuille d'origine. Le transfert au niveau du contrat n'est pas encore pris en charge.",
+    "trackProgress": "Suivre l'avancement.",
+    "goToDashboard": "Aller au tableau de bord",
+    "errorSubmitMigration": "Échec de l'envoi de la demande de migration",
+    "errorCancelMigration": "Échec de l'annulation de la migration",
+    "errorMigrationFailed": "Échec de la migration"
   },
   "contractErrors": {
     "AlreadyInitialized": "Ce joueur est déjà inscrit.",
@@ -1045,7 +1221,11 @@
       "stored_at": "Coordonnées enregistrées (dernière mise à jour le {date}).",
       "telegram_label": "Telegram",
       "too_long": "Chaque moyen de contact doit faire 320 caractères ou moins."
-    }
+    },
+    "data_saver_title": "Économiseur de données",
+    "data_saver_desc": "Réduit l'utilisation des données sur les connexions lentes ou limitées en suspendant la lecture automatique des vidéos et en réduisant la fréquence d'actualisation.",
+    "data_saver_label": "Activer l'économiseur de données",
+    "data_saver_hint": "Détecté automatiquement depuis votre réseau. Vous pouvez modifier ce paramètre à tout moment."
   },
   "dataDeletion": {
     "modal_title": "Demander la suppression des données",
@@ -1082,6 +1262,12 @@
     "decline": "Refuser",
     "privacy_link": "Politique de confidentialité"
   },
+  "og": {
+    "site_tagline": "Recrutement footballistique décentralisé sur Stellar",
+    "player_alt": "Profil de joueur ScoutOff",
+    "player_fallback_subtitle": "Profils de joueurs vérifiés",
+    "player_progress_level": "Niveau de progression {level}"
+  },
   "meta": {
     "title": "ScoutOff — Recrutement footballistique décentralisé",
     "description": "Profils de joueurs infalsifiables, étapes vérifiables et connexions directes entre recruteurs et joueurs — propulsé par les contrats intelligents Stellar Soroban.",
@@ -1102,6 +1288,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Trop de requêtes. Veuillez ralentir et réessayer dans un instant.",
+    "RATE_LIMIT_UNAVAILABLE": "Le service de limitation de débit est temporairement indisponible. Veuillez réessayer dans un instant.",
     "INVALID_REQUEST": "La requête est invalide. Vérifiez vos informations et réessayez.",
     "QUERY_TOO_LONG": "Le texte de recherche doit comporter au plus {max} caractères.",
     "UPSTREAM_FAILED": "Le service est temporairement indisponible. Veuillez réessayer.",
@@ -1527,5 +1714,16 @@
     "save_error": "Impossible d'enregistrer. Vérifiez les limites et réessayez.",
     "filter_label": "Filtrer par tag",
     "filter_all": "Tous les tags"
+  },
+  "captions": {
+    "add_label": "Ajouter des sous-titres (.vtt)",
+    "language_label": "Langue des sous-titres",
+    "track_label": "Nom de la piste",
+    "uploading": "Envoi des sous-titres…",
+    "error_type": "Les sous-titres doivent être un fichier WebVTT (.vtt).",
+    "error_too_large": "Le fichier de sous-titres est trop volumineux (512 Ko max).",
+    "error_invalid": "Ce fichier de sous-titres n'est pas un WebVTT valide.",
+    "error_markup": "Les sous-titres ne peuvent pas contenir de HTML ni de scripts.",
+    "error_upload": "Impossible d'envoyer les sous-titres. Veuillez réessayer."
   }
 }

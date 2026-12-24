@@ -11,8 +11,10 @@ import {
 import { negotiateLocale } from '@/lib/negotiateLocale';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 // Edge-safe policy table (rateLimitPolicies itself imports the session store).
-import { POLICIES } from '@/lib/rateLimitPolicyRegistry';
-import { buildCsp } from '@/lib/csp';
+import { POLICIES, type RateLimitPolicy } from '@/lib/rateLimitPolicyRegistry';
+import { ApiErrorCode } from '@/lib/apiErrorCodes';
+import { buildCsp, buildReportOnlyCsp } from '@/lib/csp';
+import { normaliseAdminPath } from '@/lib/adminRoutePath';
 
 function getLocale(request: NextRequest): string {
   const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
@@ -28,48 +30,6 @@ function getLocale(request: NextRequest): string {
 }
 
 /**
- * Normalise a dynamic Admin API pathname into a stable route template so
- * every distinct value of a dynamic segment (e.g. `[id]`, `[wallet]`) is
- * mapped to the same rate-limit bucket (issue #1494).
- *
- * Without this, a caller that varies the `id` in successive requests such as
- *   /api/admin/academies/1/members/GABC.../
- *   /api/admin/academies/2/members/GDEF.../
- * would get a fresh 30-req/min bucket for every unique pair, effectively
- * multiplying the limit without bound.
- *
- * Replaced patterns (left to right, first match wins per segment):
- *   - Stellar public keys  (G + 55 base32 chars)
- *   - UUIDs                (8-4-4-4-12 hex)
- *   - Numeric IDs          (one or more digits)
- * Everything else is kept verbatim so named static segments such as
- * "reconcile", "lift", "status" remain distinguishable.
- */
-function normaliseAdminPath(pathname: string): string {
-  // Stellar public keys: 'G' followed by 55 uppercase base32 characters
-  const stellarKey = /^G[A-Z2-7]{55}$/;
-  // UUID v1–v5
-  const uuid =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  // Pure numeric IDs
-  const numericId = /^\d+$/;
-
-  return pathname
-    .split('/')
-    .map((segment) => {
-      if (
-        stellarKey.test(segment) ||
-        uuid.test(segment) ||
-        numericId.test(segment)
-      ) {
-        return '[id]';
-      }
-      return segment;
-    })
-    .join('/');
-}
-
-/**
  * Resolve the admin rate-limit policy for a normalised route template.
  *
  * The concrete limit numbers live in the central registry
@@ -77,7 +37,13 @@ function normaliseAdminPath(pathname: string): string {
  * this file (issue #1665). The `normaliseAdminPath` bucket protection from
  * #1494 is preserved by keying on the normalised template.
  */
-function getAdminPolicy(routeTemplate: string) {
+function getAdminPolicy(routeTemplate: string): RateLimitPolicy {
+  if (
+    routeTemplate === '/api/admin/health' ||
+    routeTemplate === '/api/admin/config-status'
+  ) {
+    return POLICIES.adminDiagnostics;
+  }
   if (routeTemplate === '/api/admin/audit-log/reconcile') {
     return POLICIES.adminReconcile;
   }
@@ -94,8 +60,25 @@ export async function middleware(request: NextRequest) {
   // in the Edge runtime used by Next.js middleware.
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp({ nonce });
+  const reportOnlyCsp = buildReportOnlyCsp({ nonce });
+  const setCspHeaders = (response: NextResponse) => {
+    response.headers.set('Content-Security-Policy', csp);
+    if (reportOnlyCsp) {
+      response.headers.set(
+        'Content-Security-Policy-Report-Only',
+        reportOnlyCsp,
+      );
+    }
+  };
 
-  if (pathname.startsWith('/api/admin/')) {
+  // Admin API routes (including the bare `/api/admin` path) are JSON endpoints:
+  // they must never fall through to the locale redirect below, which would
+  // 307 them to `/{locale}/api/admin/*` and break every admin dashboard
+  // (issue #1836).
+  const isAdminApi =
+    pathname === '/api/admin' || pathname.startsWith('/api/admin/');
+
+  if (isAdminApi) {
     // Normalise the pathname so dynamic segments (wallet addresses, UUIDs,
     // numeric IDs) are collapsed to [id] before building the bucket key —
     // preventing callers from bypassing the limit by varying path params
@@ -104,8 +87,31 @@ export async function middleware(request: NextRequest) {
     const policy = getAdminPolicy(routeTemplate);
     const result = await checkRateLimit(
       `admin-api:${routeTemplate}:${getClientIp(request)}`,
-      { limit: policy.limit, windowMs: policy.windowMs },
+      {
+        limit: policy.limit,
+        windowMs: policy.windowMs,
+        onStoreUnavailable: policy.onStoreUnavailable,
+        degradedLimit: policy.degradedLimit,
+      },
     );
+
+    if (result.unavailable) {
+      return NextResponse.json(
+        {
+          error: {
+            code: ApiErrorCode.RATE_LIMIT_UNAVAILABLE,
+            message:
+              'Rate limiting service is temporarily unavailable. Please try again shortly.',
+          },
+        },
+        {
+          status: 503,
+          headers: {
+            'Retry-After': String(result.retryAfterSec ?? 5),
+          },
+        },
+      );
+    }
 
     if (result.limited) {
       return NextResponse.json(
@@ -125,6 +131,10 @@ export async function middleware(request: NextRequest) {
         },
       );
     }
+
+    // Pass through untouched: no locale redirect, no NEXT_LOCALE cookie and no
+    // HTML-oriented CSP/nonce headers on JSON responses (issue #1836).
+    return NextResponse.next();
   }
 
   const pathnameHasLocale = locales.some(
@@ -149,7 +159,7 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.next({
       request: { headers: requestHeaders },
     });
-    response.headers.set('Content-Security-Policy', csp);
+    setCspHeaders(response);
     return response;
   }
 
@@ -184,7 +194,7 @@ export async function middleware(request: NextRequest) {
     maxAge: LOCALE_COOKIE_MAX_AGE,
     sameSite: 'lax',
   });
-  response.headers.set('Content-Security-Policy', csp);
+  setCspHeaders(response);
   return response;
 }
 

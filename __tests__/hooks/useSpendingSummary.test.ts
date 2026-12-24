@@ -1,39 +1,33 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSpendingSummary } from '@/hooks/useSpendingSummary';
-import type { IndexedEvent } from '@/lib/indexerClient';
+import type {
+  AnalyticsTimeseriesParams,
+  AnalyticsTimeseriesPoint,
+} from '@/lib/indexerClient';
 
 const mockUseWallet = jest.fn();
-const mockFetchEvents = jest.fn();
+const mockFetchAnalyticsTimeseries = jest.fn();
 
 jest.mock('@/hooks/useWallet', () => ({
   useWallet: () => mockUseWallet(),
 }));
 
 jest.mock('@/lib/indexerClient', () => ({
-  fetchEvents: (...args: unknown[]) => mockFetchEvents(...args),
+  fetchAnalyticsTimeseries: (...args: unknown[]) =>
+    mockFetchAnalyticsTimeseries(...args),
 }));
 
 const SCOUT = 'G'.padEnd(56, '1');
 const SCOUT2 = 'G'.padEnd(56, '2');
 
-function makeEvent(over: Partial<IndexedEvent> = {}): IndexedEvent {
-  return {
-    id: 1,
-    type: 'player_contacted',
-    playerId: 'p1',
-    scout: SCOUT,
-    validator: null,
-    ledger: 1,
-    timestamp: Math.floor(Date.now() / 1000),
-    data: {},
-    ...over,
-  };
-}
-
-function tsMonthsAgo(months: number): number {
+function utcMonthKeyOffset(monthsAgo: number): string {
   const now = new Date();
-  const d = new Date(now.getFullYear(), now.getMonth() - months, 10);
-  return Math.floor(d.getTime() / 1000);
+  const d = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 1),
+  );
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
 }
 
 function deferred<T>() {
@@ -44,10 +38,25 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe('useSpendingSummary', () => {
+function mockSeries(
+  contacts: AnalyticsTimeseriesPoint[],
+  subscriptions: AnalyticsTimeseriesPoint[],
+) {
+  mockFetchAnalyticsTimeseries.mockImplementation(
+    ({ type }: AnalyticsTimeseriesParams) =>
+      Promise.resolve({
+        type,
+        bucket: 'month',
+        timezone: 'UTC',
+        series: type === 'player_contacted' ? contacts : subscriptions,
+      }),
+  );
+}
+
+describe('useSpendingSummary (server-side aggregates, issue #1821)', () => {
   beforeEach(() => {
     mockUseWallet.mockReset();
-    mockFetchEvents.mockReset();
+    mockFetchAnalyticsTimeseries.mockReset();
     mockUseWallet.mockReturnValue({ publicKey: null });
   });
 
@@ -55,12 +64,12 @@ describe('useSpendingSummary', () => {
     const { result } = renderHook(() => useSpendingSummary());
     expect(result.current.data).toBeNull();
     expect(result.current.loading).toBe(true);
-    expect(mockFetchEvents).not.toHaveBeenCalled();
+    expect(mockFetchAnalyticsTimeseries).not.toHaveBeenCalled();
   });
 
-  it('resolves to a zero-filled 12-month breakdown when the wallet has no matching events', async () => {
+  it('resolves to a zero-filled 12-month breakdown when the wallet has no matching spend', async () => {
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({ events: [], nextCursor: null });
+    mockSeries([], []);
 
     const { result } = renderHook(() => useSpendingSummary());
 
@@ -75,125 +84,49 @@ describe('useSpendingSummary', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('filters events to only this scout and only spending event types', async () => {
+  it('queries server-side monthly aggregates scoped to the connected scout wallet', async () => {
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({ id: 1, type: 'player_contacted', scout: SCOUT }),
-        makeEvent({ id: 2, type: 'player_contacted', scout: SCOUT2 }), // different scout
-        makeEvent({ id: 3, type: 'milestone_approved', scout: SCOUT }), // wrong type
-        makeEvent({
-          id: 4,
-          type: 'scout_subscribed',
-          scout: SCOUT,
-          data: { tier: 'pro' },
-        }),
-      ],
-      nextCursor: null,
-    });
+    const currentMonth = utcMonthKeyOffset(0);
+    mockSeries(
+      [{ bucketStart: currentMonth, count: 2500, sumXlm: 2500 }],
+      [{ bucketStart: currentMonth, count: 10, sumXlm: 120 }],
+    );
 
     const { result } = renderHook(() => useSpendingSummary());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current.data?.totalContactFeesXlm).toBe(1);
-    expect(result.current.data?.totalSubscriptionsXlm).toBe(12);
-    expect(result.current.data?.totalXlm).toBe(13);
+    expect(mockFetchAnalyticsTimeseries).toHaveBeenCalledWith({
+      type: 'player_contacted',
+      bucket: 'month',
+      scout: SCOUT,
+    });
+    expect(mockFetchAnalyticsTimeseries).toHaveBeenCalledWith({
+      type: 'scout_subscribed',
+      bucket: 'month',
+      scout: SCOUT,
+    });
+    expect(result.current.data?.totalContactFeesXlm).toBe(2500);
+    expect(result.current.data?.totalSubscriptionsXlm).toBe(120);
+    expect(result.current.data?.totalXlm).toBe(2620);
+    expect(result.current.data?.monthlyBreakdown[0]).toMatchObject({
+      monthKey: currentMonth,
+      contactFeeXlm: 2500,
+      subscriptionXlm: 120,
+      totalXlm: 2620,
+    });
   });
 
-  it('applies the correct XLM fee per subscription tier and defaults unknown tiers to 5', async () => {
+  it('counts spend from more than 12 months ago in totals but not in the trailing 12-month breakdown', async () => {
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({
-          id: 1,
-          type: 'scout_subscribed',
-          data: { tier: 'basic' },
-        }),
-        makeEvent({
-          id: 2,
-          type: 'scout_subscribed',
-          data: { tier: 'elite' },
-        }),
-        makeEvent({
-          id: 3,
-          type: 'scout_subscribed',
-          data: { tier: 'mystery' },
-        }),
-        makeEvent({ id: 4, type: 'scout_subscribed', data: {} }),
-      ],
-      nextCursor: null,
-    });
+    mockSeries(
+      [{ bucketStart: utcMonthKeyOffset(14), count: 5, sumXlm: 5 }],
+      [],
+    );
 
     const { result } = renderHook(() => useSpendingSummary());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    // basic(5) + elite(20) + mystery->default(5) + missing tier->basic default(5) = 35
-    expect(result.current.data?.totalSubscriptionsXlm).toBe(35);
-  });
-
-  it('prioritizes explicit charged amounts in event data over the tier table', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({
-          id: 1,
-          type: 'scout_subscribed',
-          data: { tier: 'basic', fee_xlm: 15 }, // Overrides basic (5) with actual charged 15
-        }),
-        makeEvent({
-          id: 2,
-          type: 'player_contacted',
-          data: { amount_xlm: 3 }, // Overrides default contact fee (1) with 3
-        }),
-      ],
-      nextCursor: null,
-    });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.data?.totalSubscriptionsXlm).toBe(15);
-    expect(result.current.data?.totalContactFeesXlm).toBe(3);
-    expect(result.current.data?.totalXlm).toBe(18);
-  });
-
-  it('includes current-month spend in both totals and the monthly breakdown', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({ id: 1, type: 'player_contacted' }),
-        makeEvent({ id: 2, type: 'player_contacted' }),
-      ],
-      nextCursor: null,
-    });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.data?.totalContactFeesXlm).toBe(2);
-    // monthlyBreakdown is ordered newest-first (current month at index 0).
-    const currentMonth = result.current.data?.monthlyBreakdown[0];
-    expect(currentMonth?.contactFeeXlm).toBe(2);
-    expect(currentMonth?.totalXlm).toBe(2);
-  });
-
-  it('counts spend from more than 12 months ago in totals but not in the monthly breakdown', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({
-          id: 1,
-          type: 'player_contacted',
-          timestamp: tsMonthsAgo(13),
-        }),
-      ],
-      nextCursor: null,
-    });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.data?.totalContactFeesXlm).toBe(1);
+    expect(result.current.data?.totalContactFeesXlm).toBe(5);
     expect(
       result.current.data?.monthlyBreakdown.reduce(
         (sum, m) => sum + m.totalXlm,
@@ -202,96 +135,23 @@ describe('useSpendingSummary', () => {
     ).toBe(0);
   });
 
-  it('includes spend from within the trailing 12 months in the breakdown', async () => {
+  it('surfaces the error message when the indexer fetch rejects', async () => {
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({
-      events: [
-        makeEvent({
-          id: 1,
-          type: 'player_contacted',
-          timestamp: tsMonthsAgo(2),
-        }),
-      ],
-      nextCursor: null,
-    });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    const total = result.current.data?.monthlyBreakdown.reduce(
-      (sum, m) => sum + m.totalXlm,
-      0,
+    mockFetchAnalyticsTimeseries.mockRejectedValue(
+      new Error('indexer unreachable'),
     );
-    expect(total).toBe(1);
-  });
-
-  it('paginates through multiple pages of events', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents
-      .mockResolvedValueOnce({
-        events: [makeEvent({ id: 1, type: 'player_contacted' })],
-        nextCursor: 50,
-      })
-      .mockResolvedValueOnce({
-        events: [makeEvent({ id: 2, type: 'player_contacted' })],
-        nextCursor: null,
-      });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(mockFetchEvents).toHaveBeenCalledTimes(2);
-    expect(mockFetchEvents).toHaveBeenNthCalledWith(1, { limit: 200 });
-    expect(mockFetchEvents).toHaveBeenNthCalledWith(2, {
-      limit: 200,
-      before: 50,
-    });
-    expect(result.current.data?.totalContactFeesXlm).toBe(2);
-  });
-
-  it('stops paginating once an empty batch is returned even with a non-null cursor', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValueOnce({ events: [], nextCursor: 5 });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(mockFetchEvents).toHaveBeenCalledTimes(1);
-  });
-
-  it('caps pagination at 10 pages', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockResolvedValue({
-      events: [makeEvent()],
-      nextCursor: 1,
-    });
-
-    const { result } = renderHook(() => useSpendingSummary());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(mockFetchEvents).toHaveBeenCalledTimes(10);
-  });
-
-  it('surfaces the error message when the indexer fetch rejects with an Error', async () => {
-    mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    mockFetchEvents.mockRejectedValue(new Error('indexer unreachable'));
 
     const { result } = renderHook(() => useSpendingSummary());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     expect(result.current.error).toBe('indexer unreachable');
-    // events stays at its initial empty array on error, and loading flips to
-    // false, so the memo takes the "no events, not loading" branch and
-    // still returns a zero-filled breakdown rather than null.
     expect(result.current.data?.totalXlm).toBe(0);
     expect(result.current.data?.monthlyBreakdown).toHaveLength(12);
   });
 
   it('falls back to a default error message when the rejection has no message', async () => {
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
-    // getErrorMessage surfaces a thrown string as-is, so use a value that
-    // genuinely carries no message.
-    mockFetchEvents.mockRejectedValue({});
+    mockFetchAnalyticsTimeseries.mockRejectedValue({});
 
     const { result } = renderHook(() => useSpendingSummary());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -300,11 +160,16 @@ describe('useSpendingSummary', () => {
   });
 
   it('discards a stale in-flight fetch when the wallet changes before it resolves', async () => {
-    const first = deferred<{ events: IndexedEvent[]; nextCursor: null }>();
-    const second = deferred<{ events: IndexedEvent[]; nextCursor: null }>();
-    mockFetchEvents
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
+    const firstContacts = deferred<{ series: AnalyticsTimeseriesPoint[] }>();
+    const firstSubs = deferred<{ series: AnalyticsTimeseriesPoint[] }>();
+    const secondContacts = deferred<{ series: AnalyticsTimeseriesPoint[] }>();
+    const secondSubs = deferred<{ series: AnalyticsTimeseriesPoint[] }>();
+
+    mockFetchAnalyticsTimeseries
+      .mockReturnValueOnce(firstContacts.promise)
+      .mockReturnValueOnce(firstSubs.promise)
+      .mockReturnValueOnce(secondContacts.promise)
+      .mockReturnValueOnce(secondSubs.promise);
 
     mockUseWallet.mockReturnValue({ publicKey: SCOUT });
     const { result, rerender } = renderHook(() => useSpendingSummary());
@@ -313,27 +178,20 @@ describe('useSpendingSummary', () => {
     rerender();
 
     await act(async () => {
-      first.resolve({
-        events: [makeEvent({ scout: SCOUT, type: 'player_contacted' })],
-        nextCursor: null,
+      firstContacts.resolve({
+        series: [{ bucketStart: utcMonthKeyOffset(0), count: 1, sumXlm: 1 }],
       });
+      firstSubs.resolve({ series: [] });
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    // The stale (first) effect's result must not be applied.
     expect(result.current.loading).toBe(true);
 
     await act(async () => {
-      second.resolve({
-        events: [
-          makeEvent({
-            scout: SCOUT2,
-            type: 'scout_subscribed',
-            data: { tier: 'basic' },
-          }),
-        ],
-        nextCursor: null,
+      secondContacts.resolve({ series: [] });
+      secondSubs.resolve({
+        series: [{ bucketStart: utcMonthKeyOffset(0), count: 1, sumXlm: 5 }],
       });
       await Promise.resolve();
       await Promise.resolve();

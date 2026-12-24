@@ -47,4 +47,44 @@ describe('validate-env.js', () => {
       fs.unlinkSync(testFilePath);
     }
   });
+
+  describe('pinningWarnings', () => {
+    const {
+      pinningWarnings,
+      PINNING_PROVIDER_VARS,
+    } = require('../../scripts/validate-env.js');
+
+    it('is quiet when every listed provider is configured', () => {
+      expect(
+        pinningWarnings({
+          PINNING_PROVIDERS: 'pinata, kubo',
+          PINATA_API_KEY: 'k',
+          PINATA_SECRET: 's',
+          KUBO_API_URL: 'http://127.0.0.1:5001',
+        }),
+      ).toEqual([]);
+    });
+
+    it('names missing variables and unknown providers', () => {
+      expect(pinningWarnings({ PINNING_PROVIDERS: 'kubo,pinatta' })).toEqual([
+        expect.stringContaining('KUBO_API_URL not set'),
+        expect.stringContaining('unknown provider "pinatta"'),
+      ]);
+    });
+
+    it('knows the same providers and variables as lib/pinning', () => {
+      const { pinataProvider } = require('@/lib/pinning/pinataProvider');
+      const { kuboProvider } = require('@/lib/pinning/kuboProvider');
+      const saved = process.env;
+      process.env = {};
+      try {
+        expect(PINNING_PROVIDER_VARS).toEqual({
+          pinata: pinataProvider.missingEnvVars(),
+          kubo: kuboProvider.missingEnvVars(),
+        });
+      } finally {
+        process.env = saved;
+      }
+    });
+  });
 });

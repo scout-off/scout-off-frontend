@@ -60,13 +60,7 @@ export default function SponsorshipClient() {
   return (
     <div className="flex flex-col gap-12 pb-20">
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <section
-        className="relative flex flex-col items-center text-center gap-6 py-24 px-4 overflow-hidden rounded-2xl"
-        style={{
-          background:
-            'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,200,83,0.12) 0%, transparent 70%), linear-gradient(180deg, #0d1526 0%, #0A0F1E 100%)',
-        }}
-      >
+      <section className="hero-gradient relative flex flex-col items-center text-center gap-6 py-24 px-4 overflow-hidden rounded-2xl">
         <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-brand-green border border-brand-green/30 bg-brand-green/10 px-4 py-1.5 rounded-full">
           <Coins size={12} />
           {t('badge')}

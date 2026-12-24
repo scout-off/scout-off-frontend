@@ -5,6 +5,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import { useContractHealth } from '@/hooks/useContractHealth';
+import { useVisibilityInterval } from '@/hooks/useVisibilityInterval';
 import type {
   AggregateHealthResponse,
   SubsystemHealth,
@@ -50,6 +51,7 @@ function StatusBadge({ status }: { status: CheckStatus }) {
 const DEPENDENCY_LABELS: Record<string, string> = {
   redis: 'Redis',
   pinata: 'Pinata',
+  kubo: 'Kubo',
   sessionStore: 'Session Store',
   sorobanRpc: 'Soroban RPC',
   contract: 'Contract Version',
@@ -165,6 +167,12 @@ function HealthDashboardContent() {
         indexer: emptySubsystem(message),
         backend: emptySubsystem(message),
         checks: {},
+        rateLimiting: {
+          status: 'unavailable',
+          configured: false,
+          circuitOpen: false,
+          consecutiveFailures: 0,
+        },
         checkedAt: Date.now(),
       });
     } finally {
@@ -185,12 +193,13 @@ function HealthDashboardContent() {
     }
   }, [publicKey, router, show, tAdmin]);
 
-  useEffect(() => {
-    if (publicKey !== ADMIN_ADDRESS) return;
-    fetchRemoteHealth();
-    const interval = setInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [publicKey, fetchRemoteHealth]);
+  const isAdmin = publicKey === ADMIN_ADDRESS;
+
+  // Poll remote health only while the tab is visible; the hook pauses while
+  // document.hidden is true and refreshes immediately on becoming visible.
+  useVisibilityInterval(fetchRemoteHealth, REFRESH_INTERVAL_MS, {
+    runOnVisible: isAdmin,
+  });
 
   if (!publicKey || publicKey !== ADMIN_ADDRESS) return null;
 
@@ -208,6 +217,15 @@ function HealthDashboardContent() {
   const backendStatus: CheckStatus = remoteHealth
     ? remoteHealth.backend.status
     : 'loading';
+  const rateLimitStatus: CheckStatus = !remoteHealth
+    ? 'loading'
+    : remoteHealth.rateLimiting.status === 'configured'
+      ? 'ok'
+      : remoteHealth.rateLimiting.status === 'degraded'
+        ? 'degraded'
+        : remoteHealth.rateLimiting.status === 'not_configured'
+          ? 'not_configured'
+          : 'unhealthy';
 
   const indexerDetail = remoteHealth?.indexer.detail;
   const backendDetail = remoteHealth?.backend.detail;
@@ -217,6 +235,7 @@ function HealthDashboardContent() {
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-bold text-white">{t('title')}</h1>
         <button
+          type="button"
           onClick={fetchRemoteHealth}
           disabled={remoteLoading}
           className="px-4 py-2 rounded-lg bg-gray-700 text-gray-200 text-sm font-semibold hover:bg-gray-600 transition disabled:opacity-40"
@@ -307,6 +326,30 @@ function HealthDashboardContent() {
       </HealthSection>
 
       <HealthSection
+        title={t('rate_limiting')}
+        testId="Rate Limiting"
+        status={rateLimitStatus}
+      >
+        <p className="text-sm text-gray-400">
+          {remoteHealth?.rateLimiting.configured
+            ? t('redis_configured')
+            : t('redis_not_configured')}
+        </p>
+        {remoteHealth?.rateLimiting.circuitOpen && (
+          <p className="text-sm text-yellow-400">
+            {t('rate_limit_circuit_open')}
+          </p>
+        )}
+        {remoteHealth && remoteHealth.rateLimiting.consecutiveFailures > 0 && (
+          <p className="text-sm text-gray-400">
+            {t('rate_limit_failures', {
+              count: remoteHealth.rateLimiting.consecutiveFailures,
+            })}
+          </p>
+        )}
+      </HealthSection>
+
+      <HealthSection
         title={t('backend')}
         testId="Backend API"
         status={backendStatus}
@@ -344,3 +387,5 @@ export default function HealthDashboard() {
     </ErrorBoundary>
   );
 }
+
+/* … truncated 2793 chars — edit only what you need near the top … */

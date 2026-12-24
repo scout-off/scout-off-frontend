@@ -22,7 +22,7 @@ function indexerBaseUrl(): string {
   );
 }
 
-const indexerApi = createClient('indexer', {
+const indexerApi = createClient({
   timeoutMs: BACKEND_READ_TIMEOUT_MS,
   baseURL: indexerBaseUrl(),
   headers: { 'Content-Type': 'application/json' },
@@ -89,6 +89,8 @@ export const fetchValidatorEvents = (
 
 /** Query params for GET /players — the paginated, filterable discovery list. */
 export interface ListPlayersParams {
+  /** Free-text player name query (diacritic-insensitive, ranked server-side; issue #1832). */
+  q?: string;
   /** Exact-match region; omit/empty = all regions. */
   region?: string;
   /** Exact-match position; omit/empty = all positions. */
@@ -122,20 +124,43 @@ export const listPlayers = (
 ): Promise<ListPlayersResponse> =>
   indexerApi.get('/players', { params }).then((r) => r.data);
 
+export interface IndexerLedgerGap {
+  gap_start: number;
+  gap_end: number;
+  status: 'open' | 'backfilling' | 'closed';
+}
+
 /** GET /health — indexer liveness/ledger-lag snapshot (via the proxy). */
 export interface IndexerHealth {
   status: 'starting' | 'ok' | 'degraded' | 'unhealthy';
+  reason?: string | null;
   /** Last ledger sequence the indexer has ingested. */
   lastLedger: number;
   /** Network head minus lastLedger — drives the "up to N ledgers behind" hint. */
   ledgerLag: number;
   pollerRunning: boolean;
   lastError?: string | null;
+  gaps?: IndexerLedgerGap[];
+  ledgerGapSize?: number;
+  historyIncomplete?: boolean;
   uptime: number;
 }
 
 export const fetchIndexerHealth = (): Promise<IndexerHealth> =>
-  indexerApi.get('/health').then((r) => r.data);
+  indexerApi
+    .get('/health')
+    .then((r) => r.data)
+    .catch((err: unknown) => {
+      // Indexer /health returns HTTP 503 with structured JSON when status ===
+      // 'unhealthy' (e.g. during an unrecovered retention-window gap, #1827).
+      const resp = (
+        err as { response?: { status?: number; data?: IndexerHealth } }
+      )?.response;
+      if (resp?.status === 503 && resp.data?.status === 'unhealthy') {
+        return resp.data;
+      }
+      throw err;
+    });
 
 const MAX_PAGES = 10; // caps at 10 * 200 = 2000 events per player before giving up
 
@@ -223,5 +248,59 @@ export const fetchApprovalCountsByWallets = (
   indexerApi
     .post('/validators/approval-counts', { ...range, wallets })
     .then((r) => r.data);
+
+// ── Server-side analytics aggregation (issue #1821) ───────────────────────────
+
+export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+export interface AnalyticsTimeseriesParams {
+  /** Single event type or comma-separated list (e.g. `'scout_subscribed,player_contacted'`). */
+  type: string;
+  bucket?: AnalyticsBucket;
+  /** Inclusive lower bound (unix seconds, UTC). */
+  from?: number;
+  /** Inclusive upper bound (unix seconds, UTC). */
+  to?: number;
+  /** Optional scout wallet filter. */
+  scout?: string;
+  /** Count each distinct entity once in the bucket of its earliest matching event. */
+  distinct?: 'first_seen';
+}
+
+export interface AnalyticsTimeseriesPoint {
+  /** UTC bucket start: `'YYYY-MM-DD'` for day/week (Monday), `'YYYY-MM'` for month. */
+  bucketStart: string;
+  count: number;
+  sumXlm?: number;
+}
+
+export interface AnalyticsTimeseriesResponse {
+  type: string;
+  bucket: AnalyticsBucket;
+  timezone: 'UTC';
+  series: AnalyticsTimeseriesPoint[];
+}
+
+export interface AnalyticsTotalsResponse {
+  playersTotal: number;
+  scoutsTotal: number;
+  milestonesApprovedTotal: number;
+  milestonesRevokedTotal: number;
+  contactsTotal: number;
+  subscriptionsTotal: number;
+  totalContactFeesXlm: number;
+  totalSubscriptionsXlm: number;
+  totalRevenueXlm: number;
+  eventCounts: Record<string, number>;
+  timezone: 'UTC';
+}
+
+export const fetchAnalyticsTimeseries = (
+  params: AnalyticsTimeseriesParams,
+): Promise<AnalyticsTimeseriesResponse> =>
+  indexerApi.get('/analytics/timeseries', { params }).then((r) => r.data);
+
+export const fetchAnalyticsTotals = (): Promise<AnalyticsTotalsResponse> =>
+  indexerApi.get('/analytics/totals').then((r) => r.data);
 
 export default indexerApi;

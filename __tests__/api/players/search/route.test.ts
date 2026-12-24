@@ -75,16 +75,41 @@ describe('GET /api/players/search', () => {
     mockGet.mockReset();
   });
 
-  it('proxies to the backend and returns its data', async () => {
-    const mockData = [{ id: 'player-1', name: 'Alice' }];
-    mockGet.mockResolvedValueOnce({ data: mockData });
+  it('proxies to the indexer /players?q= and unwraps ranked players', async () => {
+    const mockPlayers = [{ id: 'player-1', vitals: { name: 'Alice' } }];
+    mockGet.mockResolvedValueOnce({
+      data: { players: mockPlayers, nextCursor: null, total: 1 },
+    });
 
     const res = await GET(makeRequest('Alice', 'ip-basic'));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(mockData);
-    expect(mockGet).toHaveBeenCalledWith('/players/search', {
-      params: { name: 'Alice' },
+    expect(await res.json()).toEqual(mockPlayers);
+    expect(mockGet).toHaveBeenCalledWith('/players', {
+      params: { q: 'Alice' },
+    });
+  });
+
+  it('forwards structured filters alongside q to the indexer', async () => {
+    const mockPlayers = [{ id: 'p-amara', vitals: { name: 'Amara Diallo' } }];
+    mockGet.mockResolvedValueOnce({
+      data: { players: mockPlayers, nextCursor: null, total: 1 },
+    });
+
+    const req = new NextRequest(
+      'http://localhost:3000/api/players/search?name=Am%C3%A1ra&region=West+Africa&position=ST&minLevel=2',
+      { headers: { 'x-forwarded-for': 'ip-filters' } },
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(mockPlayers);
+    expect(mockGet).toHaveBeenCalledWith('/players', {
+      params: {
+        q: 'Amára',
+        region: 'West Africa',
+        position: 'ST',
+        minLevel: '2',
+      },
     });
   });
 
@@ -158,11 +183,13 @@ describe('GET /api/players/search — server-side inputValidation parity (issue 
   });
 
   it('accepts a name at exactly 100 characters and proxies normally', async () => {
-    mockGet.mockResolvedValueOnce({ data: [] });
+    mockGet.mockResolvedValueOnce({
+      data: { players: [], nextCursor: null, total: 0 },
+    });
     const res = await GET(makeRequest('a'.repeat(100), 'ip-atlimit'));
     expect(res.status).toBe(200);
-    expect(mockGet).toHaveBeenCalledWith('/players/search', {
-      params: { name: 'a'.repeat(100) },
+    expect(mockGet).toHaveBeenCalledWith('/players', {
+      params: { q: 'a'.repeat(100) },
     });
   });
 });
