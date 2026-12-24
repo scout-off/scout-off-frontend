@@ -19,7 +19,6 @@ import {
   type EventPollerHandle,
 } from './eventPoller';
 import {
-  EventStore,
   MAX_LIMIT,
   MAX_PLAYERS_LIMIT,
   decodePlayerCursor,
@@ -404,11 +403,11 @@ const MAX_FILTER_VALUE_LENGTH = 100;
  * Scaling note: fan-out is in-process. A horizontally-scaled deployment
  * would replace the EventStore subscriber registry with Redis pub/sub.
  */
-function handleStream(
+async function handleStream(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   url: URL,
-): void {
+): Promise<void> {
   const topicsParam = url.searchParams.get('topics') ?? '';
   const topics = topicsParam
     ? topicsParam
@@ -433,7 +432,7 @@ function handleStream(
   });
   res.flushHeaders?.();
 
-  const store = EventStore.getInstance();
+  const store = getStore();
 
   // Helper: serialise one EventRecord as an SSE message.
   function sendEvent(record: EventRecord): void {
@@ -450,7 +449,7 @@ function handleStream(
       limit: 200,
     };
     // Fetch recent events and replay those with id > lastEventId.
-    const { events } = store.getEvents(filter);
+    const { events } = await store.getEvents(filter);
     const missed = events
       .filter((e) => e.id > lastEventId)
       .sort((a, b) => a.id - b.id);
@@ -592,6 +591,10 @@ async function handleValidatorEventsQuery(
  * a previous page), `createdAfter` (unix seconds), `limit` (positive
  * integer; values above 50 are capped by the store per the endpoint's
  * `limit ≤ 50` contract).
+ *
+ * Issue #1832: also accepts `q` — a free-text name query ranked server-side
+ * (exact > prefix > token > fuzzy, accent-insensitive) and combined with the
+ * structured filters above.
  */
 function parsePlayersQuery(searchParams: URLSearchParams):
   | {
@@ -699,15 +702,25 @@ function toApiPlayer(record: PlayerRecord) {
   };
 }
 
-/** GET /players — paginated, filterable scout-discovery query. */
-function handlePlayersQuery(url: URL, res: http.ServerResponse): void {
+/**
+ * GET /players — paginated, filterable scout-discovery query.
+ *
+ * Issue #1832: when `q` is present the store ranks matches server-side
+ * (exact > prefix > token > fuzzy, accent-insensitive) and applies the same
+ * region/position/minLevel filters and cursor pagination. The response shape
+ * (`players`, `nextCursor`, `total`) is unchanged.
+ */
+async function handlePlayersQuery(
+  url: URL,
+  res: http.ServerResponse,
+): Promise<void> {
   const parsed = parsePlayersQuery(url.searchParams);
   if (!parsed.ok) {
     return sendJson(res, 400, { error: parsed.error });
   }
 
   try {
-    const result = EventStore.getInstance().getPlayers(parsed.filter);
+    const result = await getStore().getPlayers(parsed.filter);
     sendJson(res, 200, {
       players: result.players.map(toApiPlayer),
       nextCursor: result.nextCursor,
@@ -1186,7 +1199,7 @@ export async function shutdown(signal: string): Promise<void> {
 export async function startServer(): Promise<void> {
   // With INDEXER_DATABASE_URL every replica shares one Postgres store and
   // serves reads; only the advisory-lock holder polls (issue #1319).
-  const store = await initStore();
+  await initStore();
   server.listen(PORT, () => {
     logger.info(`Indexer server listening on port ${PORT}`);
   });
@@ -1217,7 +1230,7 @@ export async function startServer(): Promise<void> {
         config,
         createRpcClient(config),
         IndexerMetrics.getInstance(),
-        store,
+        getStore(),
         elector,
       ),
     );

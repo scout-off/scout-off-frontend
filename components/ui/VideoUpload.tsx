@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, ChangeEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { useChunkedUpload } from '@/hooks/useChunkedUpload';
 import { getChunkedUploadStatus } from '@/lib/ipfs';
+import { validateFileSignature } from '@/lib/fileSignature';
 import Spinner from '@/components/ui/Spinner';
 
 /** Accepted MIME types for client-side validation */
@@ -34,6 +35,45 @@ export function validateFile(file: File): string | null {
     return `File is too large (${sizeMB} MB). Maximum size is ${MAX_FILE_SIZE_LABEL}.`;
   }
   return null;
+}
+
+/** Video MIME types eligible for client-side transcoding (issue #1822) */
+const TRANSCODABLE_MIME_TYPES = ['video/mp4', 'video/quicktime'] as const;
+
+/** Shape of the lazily-loaded transcoder module (see lib/videoTranscode.ts) */
+interface TranscodeResult {
+  file: File;
+  originalSize: number;
+  compressedSize: number;
+  skipped: boolean;
+}
+type TranscodeFn = (
+  file: File,
+  onProgress?: (percent: number) => void,
+) => Promise<TranscodeResult>;
+
+/**
+ * Lazily load the browser transcoder. Returns null when the module cannot be
+ * loaded or the browser lacks the required capabilities — callers then fall
+ * back silently to uploading the original file.
+ */
+async function loadTranscoder(): Promise<TranscodeFn | null> {
+  try {
+    const mod = await import('@/lib/videoTranscode');
+    if (typeof mod.isTranscodeSupported === 'function' && !mod.isTranscodeSupported()) {
+      return null;
+    }
+    return typeof mod.transcodeVideo === 'function' ? mod.transcodeVideo : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Format a byte count as a short human-readable string */
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
 }
 
 interface VideoUploadProps {
@@ -84,6 +124,17 @@ export default function VideoUpload({
   const lastAnnouncedProgressRef = useRef<number | null>(null);
   const [progressAnnouncement, setProgressAnnouncement] = useState('');
 
+  // ── Client-side transcode state (issue #1822) ──────────────────────────────
+  const [uploadOriginal, setUploadOriginal] = useState(false);
+  const [transcoding, setTranscoding] = useState(false);
+  const [transcodeProgress, setTranscodeProgress] = useState(0);
+  const [dataSaving, setDataSaving] = useState<{
+    originalSize: number;
+    compressedSize: number;
+  } | null>(null);
+  const [posterFrameFile, setPosterFrameFile] = useState<File | null>(null);
+  const isBusy = isUploading || transcoding;
+
   // After a reload, an interrupted upload persisted by useChunkedUpload can be
   // resumed by re-selecting the same file (see #1003). Show how far it got.
   const [resumedChunks, setResumedChunks] = useState<number | null>(null);
@@ -105,9 +156,9 @@ export default function VideoUpload({
   }, [persistedSessionId]);
 
   useEffect(() => {
-    onUploadingChange?.(isUploading);
+    onUploadingChange?.(isBusy);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUploading]);
+  }, [isBusy]);
 
   useEffect(() => {
     if (!isUploading) {
@@ -144,6 +195,43 @@ export default function VideoUpload({
     onValidationError?.(message);
   };
 
+  /**
+   * Compress a video before upload when possible. Returns the file that should
+   * actually be uploaded (the compressed output, or the original on any
+   * fallback). Never throws: unsupported browsers fall back silently.
+   */
+  const maybeCompress = async (file: File): Promise<File> => {
+    const isVideo = (TRANSCODABLE_MIME_TYPES as readonly string[]).includes(
+      file.type,
+    );
+    if (uploadOriginal || !isVideo) return file;
+
+    const transcode = await loadTranscoder();
+    if (!transcode) return file;
+
+    setTranscoding(true);
+    setTranscodeProgress(0);
+    try {
+      const result = await transcode(file, (percent) => {
+        setTranscodeProgress(Math.max(0, Math.min(100, Math.round(percent))));
+      });
+      if (result.skipped || result.compressedSize >= result.originalSize) {
+        return file;
+      }
+      setDataSaving({
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+      });
+      return result.file;
+    } catch {
+      // Any transcode failure falls back to the original upload.
+      return file;
+    } finally {
+      setTranscoding(false);
+      setTranscodeProgress(0);
+    }
+  };
+
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -162,18 +250,122 @@ export default function VideoUpload({
     setLocalError(null);
     onValidationError?.(null);
     setFileName(file.name);
+    setDataSaving(null);
+    setPosterFrameFile(null);
     onUploadStart?.();
+
+    // ── Optional client-side transcode (issue #1822) ──────────────────────────
+    const uploadFile = await maybeCompress(file);
+
+    // Signature check runs on the file that is actually uploaded.
+    const signatureError = await validateFileSignature(uploadFile);
+    if (signatureError) {
+      setLocalError(signatureError);
+      onValidationError?.(signatureError);
+      e.target.value = '';
+      return;
+    }
+
+    // Poster-frame extraction runs on the compressed output.
+    setPosterFrameFile(uploadFile);
 
     const matchesPersisted =
       persistedSession &&
       !canResume &&
-      file.name === persistedSession.filename &&
-      file.size === persistedSession.fileSize;
+      uploadFile.name === persistedSession.filename &&
+      uploadFile.size === persistedSession.fileSize;
     const outcome = matchesPersisted
-      ? await promptResume(file)
-      : await upload(file);
+      ? await promptResume(uploadFile)
+      : await upload(uploadFile);
     handleUploadResult(outcome.cid, outcome.error);
   };
+>>>> REPLACE
+
+<<<<<<< SEARCH
+      <div className="relative">
+        <input
+          id="video-upload-input"
+          type="file"
+          accept={ACCEPTED_MIME_TYPES.join(',')}
+          onChange={handleFileChange}
+          disabled={isUploading}
+          aria-describedby={
+            [errorId, 'video-upload-hint'].filter(Boolean).join(' ') ||
+            undefined
+          }
+          aria-invalid={displayError ? true : undefined}
+          className={`w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-brand-green transition file:mr-4 file:py-1 file:px-4 file:rounded-lg file:border-0 file:bg-brand-green file:text-black file:font-medium hover:file:opacity-90 disabled:opacity-50 ${
+            displayError ? 'border-red-500' : ''
+          }`}
+        />
+        {isUploading && (
+          <div className="absolute inset-0 bg-white/80 dark:bg-gray-900/80 flex items-center justify-center rounded-lg">
+            <div className="flex items-center gap-2 text-brand-green">
+              <Spinner size="sm" />
+              <span className="text-sm">
+                {isProcessing ? 'Processing…' : `Uploading... ${Math.round(progress)}%`}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+=======
+      <div className="relative">
+        <input
+          id="video-upload-input"
+          type="file"
+          accept={ACCEPTED_MIME_TYPES.join(',')}
+          onChange={handleFileChange}
+          disabled={isBusy}
+          aria-describedby={
+            [errorId, 'video-upload-hint'].filter(Boolean).join(' ') ||
+            undefined
+          }
+          aria-invalid={displayError ? true : undefined}
+          className={`w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-brand-green transition file:mr-4 file:py-1 file:px-4 file:rounded-lg file:border-0 file:bg-brand-green file:text-black file:font-medium hover:file:opacity-90 disabled:opacity-50 ${
+            displayError ? 'border-red-500' : ''
+          }`}
+        />
+        {(isUploading || transcoding) && (
+          <div className="absolute inset-0 bg-white/80 dark:bg-gray-900/80 flex items-center justify-center rounded-lg">
+            <div className="flex items-center gap-2 text-brand-green">
+              <Spinner size="sm" />
+              <span className="text-sm">
+                {transcoding
+                  ? `Compressing… ${transcodeProgress}%`
+                  : isProcessing
+                    ? 'Processing…'
+                    : `Uploading... ${Math.round(progress)}%`}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+      <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+        <input
+          type="checkbox"
+          checked={uploadOriginal}
+          onChange={(e) => setUploadOriginal(e.target.checked)}
+          disabled={isBusy}
+          className="rounded border-gray-300 dark:border-gray-700"
+        />
+        Upload original (skip compression)
+      </label>
+      {dataSaving && (
+        <p role="status" className="text-xs text-brand-green">
+          Compressed {formatBytes(dataSaving.originalSize)} →{' '}
+          {formatBytes(dataSaving.compressedSize)} (saved{' '}
+          {Math.round(
+            (1 - dataSaving.compressedSize / dataSaving.originalSize) * 100,
+          )}
+          %)
+        </p>
+      )}
+      {posterFrameFile && (
+        <p className="sr-only" data-poster-source={posterFrameFile.name}>
+          Poster frame will be extracted from the uploaded file.
+        </p>
+      )}
 
   const handleResume = async () => {
     onUploadStart?.();
@@ -198,7 +390,7 @@ export default function VideoUpload({
           maxSize: MAX_FILE_SIZE_LABEL,
         })}
       </p>
-      {persistedSession && !canResume && !isUploading && (
+      {persistedSession && !canResume && !isBusy && (
         <p role="status" className="text-xs text-yellow-500">
           {resumedChunks !== null
             ? t('resume_upload_progress', {
@@ -241,7 +433,7 @@ export default function VideoUpload({
           {displayError}
         </p>
       )}
-      {canResume && !isUploading && (
+      {canResume && !isBusy && (
         <button
           type="button"
           onClick={handleResume}

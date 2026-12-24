@@ -21,7 +21,12 @@ interface ScoutSearchState {
   isRateLimited: boolean;
   retryAfterSec: number | null;
   search: (filter: PlayerFilter) => void;
-  searchByName: (name: string) => void;
+  /**
+   * Server-side name search (issue #1832). The query is sent as `q` to the
+   * indexer, combined with the active structured filters, so no client-side
+   * re-filtering of results is needed.
+   */
+  searchByName: (name: string, filter?: PlayerFilter) => void;
 }
 
 /**
@@ -121,6 +126,9 @@ export function useScoutDashboardFilters({
 
   const [nameQuery, setNameQuery] = useState('');
   const debouncedName = useDebounce(nameQuery, 300);
+  // Last structured filter submitted, so a name query can be combined with it
+  // instead of replacing it (issue #1832).
+  const lastFilterRef = useRef<PlayerFilter | undefined>(undefined);
 
   useEffect(() => {
     if (loading) {
@@ -135,14 +143,15 @@ export function useScoutDashboardFilters({
     if (debouncedName) {
       hasLoaded.current = false;
       setSearchHasCompleted(false);
-      searchByName(debouncedName);
+      searchByName(debouncedName, lastFilterRef.current);
     } else {
-      searchByName('');
+      searchByName('', lastFilterRef.current);
     }
   }, [debouncedName, searchByName]);
 
   const handleSearch = useCallback(
     (filter: PlayerFilter) => {
+      lastFilterRef.current = filter;
       setNameQuery('');
       hasLoaded.current = false;
       search(filter);
@@ -174,6 +183,7 @@ export function useScoutDashboardFilters({
   }, []);
 
   const handleClearFilters = useCallback(() => {
+    lastFilterRef.current = undefined;
     setNameQuery('');
     setResetKey((k) => k + 1);
   }, []);

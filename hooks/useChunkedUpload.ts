@@ -16,16 +16,60 @@ import {
 
 export type { PersistedUploadState };
 
+/**
+ * Upload phases exposed by the hook. Extends the transport-level
+ * `ChunkedUploadPhase` with a client-side `'transcoding'` phase that runs
+ * before any bytes are sent (issue #1822).
+ */
+export type UploadPhase = ChunkedUploadPhase | 'transcoding';
+
 export interface UploadOutcome {
   cid: string | null;
   error: string | null;
 }
 
+/**
+ * Result of an optional client-side transcode step. Returning the original
+ * file (or `null`) signals "upload as-is" — used when the player opts out,
+ * the browser is unsupported, or transcoding fails.
+ */
+export interface TranscodeResult {
+  /** The file/blob to upload. May be the original file. */
+  file: File | Blob;
+  /** Original filename to preserve for the upload (and resume matching). */
+  filename?: string;
+  /** MIME type of the output (defaults to the input file's type). */
+  mimeType?: string;
+  /** True when the output is a compressed rendition rather than the original. */
+  compressed?: boolean;
+}
+
+export type TranscodeFn = (
+  file: File,
+  onProgress: (fraction: number) => void,
+) => Promise<TranscodeResult | null | undefined>;
+
+export interface UploadOptions {
+  /**
+   * Optional client-side transcode step (issue #1822). When provided it runs
+   * before the first chunk is sent. Returning `null`/`undefined` or throwing
+   * falls back to uploading the original file untouched.
+   */
+  transcode?: TranscodeFn;
+  /** Skip transcoding entirely and upload the original file. */
+  skipTranscode?: boolean;
+}
+
 export interface UseChunkedUploadResult {
   /** Upload progress in [0, 100]. Only meaningful during the 'uploading' phase. */
   progress: number;
-  /** 'uploading' (chunks in transit) vs 'processing' (server pinning to IPFS). */
-  phase: ChunkedUploadPhase;
+  /**
+   * 'transcoding' (client-side compression, issue #1822),
+   * 'uploading' (chunks in transit) or 'processing' (server pinning to IPFS).
+   */
+  phase: UploadPhase;
+  /** Transcode progress in [0, 100]. Only meaningful during 'transcoding'. */
+  transcodeProgress: number;
   uploading: boolean;
   error: string | null;
   /** Seconds until the rate limit expires, if the error was a 429 response. */
@@ -33,7 +77,7 @@ export interface UseChunkedUploadResult {
   /** True after an interrupted upload that can continue from its last chunk. */
   canResume: boolean;
   /** Starts a fresh chunked upload for `file`. */
-  upload: (file: File) => Promise<UploadOutcome>;
+  upload: (file: File, options?: UploadOptions) => Promise<UploadOutcome>;
   /** Continues the most recently interrupted upload from its last successful chunk. */
   resume: () => Promise<UploadOutcome>;
   /**
@@ -80,7 +124,8 @@ export interface UseChunkedUploadResult {
  */
 export function useChunkedUpload(): UseChunkedUploadResult {
   const [progress, setProgress] = useState(0);
-  const [phase, setPhase] = useState<ChunkedUploadPhase>('uploading');
+  const [phase, setPhase] = useState<UploadPhase>('uploading');
+  const [transcodeProgress, setTranscodeProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryAfterSec, setRetryAfterSec] = useState<number | null>(null);
@@ -88,7 +133,12 @@ export function useChunkedUpload(): UseChunkedUploadResult {
   const [persistedSession, setPersistedSession] =
     useState<PersistedUploadState | null>(null);
 
-  const resumeStateRef = useRef<{ file: File; sessionId: string } | null>(null);
+  // The file stored here is the one actually being uploaded (the compressed
+  // rendition when transcoding ran), so `resume()` re-sends the same bytes
+  // the server session was created for.
+  const resumeStateRef = useRef<{ file: File | Blob; sessionId: string } | null>(
+    null,
+  );
 
   // On mount: restore any persisted session from localStorage. loadResumeState
   // already handles TTL expiry and clears stale entries automatically.
@@ -98,7 +148,11 @@ export function useChunkedUpload(): UseChunkedUploadResult {
   }, []);
 
   const runUpload = useCallback(
-    async (file: File, resumeSessionId?: string): Promise<UploadOutcome> => {
+    async (
+      file: File | Blob,
+      resumeSessionId?: string,
+      filename?: string,
+    ): Promise<UploadOutcome> => {
       setUploading(true);
       setError(null);
       setRetryAfterSec(null);
@@ -123,10 +177,12 @@ export function useChunkedUpload(): UseChunkedUploadResult {
           setCanResume(true);
           setRetryAfterSec(err.retryAfterSec ?? null);
           // Persist resumable session metadata to localStorage so the user
-          // can continue after a page reload (issue #1003).
+          // can continue after a page reload (issue #1003). The metadata is
+          // keyed to the file actually uploaded (compressed output when
+          // transcoding ran) so the resume validation matches those bytes.
           const state: PersistedUploadState = {
             sessionId: err.sessionId,
-            filename: file.name,
+            filename: filename ?? (file instanceof File ? file.name : 'upload'),
             fileSize: file.size,
             fileType: file.type,
             totalChunks: err.totalChunks,
@@ -155,11 +211,42 @@ export function useChunkedUpload(): UseChunkedUploadResult {
   );
 
   const upload = useCallback(
-    (file: File) => {
+    async (file: File, options?: UploadOptions): Promise<UploadOutcome> => {
       resumeStateRef.current = null;
       setCanResume(false);
       setProgress(0);
-      return runUpload(file);
+      setTranscodeProgress(0);
+
+      let uploadFile: File | Blob = file;
+      let uploadFilename = file.name;
+
+      // Optional client-side transcode step (issue #1822). Any failure or a
+      // null/undefined result falls back to uploading the original file.
+      if (options?.transcode && !options.skipTranscode) {
+        setPhase('transcoding');
+        setTranscodeProgress(0);
+        try {
+          const result = await options.transcode(file, (fraction) => {
+            setTranscodeProgress(
+              Math.max(0, Math.min(100, Math.round(fraction * 100))),
+            );
+          });
+          if (result && result.file) {
+            uploadFile = result.file;
+            uploadFilename =
+              result.filename ??
+              (result.file instanceof File ? result.file.name : file.name);
+          }
+        } catch {
+          // Graceful fallback: upload the original file untouched.
+          uploadFile = file;
+          uploadFilename = file.name;
+        }
+        setTranscodeProgress(100);
+      }
+
+      setPhase('uploading');
+      return runUpload(uploadFile, undefined, uploadFilename);
     },
     [runUpload],
   );
@@ -226,6 +313,7 @@ export function useChunkedUpload(): UseChunkedUploadResult {
   return {
     progress,
     phase,
+    transcodeProgress,
     uploading,
     error,
     retryAfterSec,

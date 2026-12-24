@@ -35,10 +35,18 @@ export function createPgPoolFromEnv(): PgPool | null {
 /** Initialises the configured store (creates the Postgres schema if needed). */
 export async function initStore(): Promise<IndexerStore> {
   const pool = createPgPoolFromEnv();
-  if (!pool) return EventStore.getInstance();
+  if (!pool) {
+    const store = EventStore.getInstance();
+    // Issue #1832: ensure the normalized player-name search column, its
+    // backfill migration and the FTS5 index exist before any search runs.
+    await store.initSearchIndex();
+    return store;
+  }
   if (!pgStore) {
     const store = new PgEventStore(pool);
     await store.init();
+    // Issue #1832: pg_trgm extension, normalized column and trigram index.
+    await store.initSearchIndex();
     pgStore = store;
   }
   return pgStore;

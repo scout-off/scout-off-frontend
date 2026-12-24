@@ -17,6 +17,12 @@ export interface CspOptions {
   nonce: string;
   /** Override env look-ups in unit tests */
   env?: Partial<CspEnv>;
+  /**
+   * Route pathname the policy is being built for (e.g. `/upload`).
+   * Used to scope route-specific relaxations (e.g. wasm-unsafe-eval for the
+   * client-side video transcoder) instead of weakening the global policy.
+   */
+  pathname?: string;
 }
 
 interface CspEnv {
@@ -99,17 +105,39 @@ export function buildReportOnlyCsp(opts: CspOptions): string | null {
 }
 
 /**
+ * Routes that host the client-side highlight video transcoder (issue #1822).
+ * Only these routes get the extra worker/wasm allowances; every other route
+ * keeps the strict policy.
+ */
+const TRANSCODER_ROUTE_PREFIXES = ['/upload', '/highlights/new', '/highlights/upload'];
+
+/** True when the given pathname is one of the upload routes that may transcode. */
+export function isTranscoderRoute(pathname: string | undefined): boolean {
+  if (!pathname) return false;
+  const path = pathname.split('?')[0].split('#')[0];
+  return TRANSCODER_ROUTE_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
+
+/**
  * Builds the CSP header value for a single request.
  *
  * Production: strict-dynamic + nonce, no unsafe-inline/unsafe-eval in
  * script-src, and no unsafe-inline in style-src (unless it is being trialled,
  * see buildReportOnlyCsp).
  * Development: adds unsafe-inline + unsafe-eval so Next.js dev overlay works.
+ *
+ * On upload routes only, `'wasm-unsafe-eval'` is added to script-src so the
+ * lazy-loaded ffmpeg.wasm fallback can instantiate WebAssembly, and
+ * `blob:` is allowed in worker-src for the transcoder worker. Neither
+ * relaxation is applied to any other route.
  */
 export function buildCsp(opts: CspOptions): string {
   const { nonce } = opts;
   const env: CspEnv = { ...readEnv(), ...opts.env };
   const isDev = env.NODE_ENV === 'development';
+  const transcoderRoute = isTranscoderRoute(opts.pathname);
 
   const soroban =
     originOf(env.NEXT_PUBLIC_SOROBAN_RPC) ??
@@ -154,9 +182,21 @@ export function buildCsp(opts: CspOptions): string {
     .filter((v, i, a) => a.indexOf(v) === i)
     .join(' ');
 
+  // 'wasm-unsafe-eval' is only needed (and only granted) on upload routes,
+  // where the lazy-loaded ffmpeg.wasm fallback may run. It does not enable
+  // JS eval and keeps strict-dynamic/nonce intact in production.
+  const wasmSrc = transcoderRoute ? " 'wasm-unsafe-eval'" : '';
+
   const scriptSrc = isDev
-    ? `script-src 'self' 'nonce-${nonce}' 'unsafe-inline' 'unsafe-eval' 'strict-dynamic'`
-    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+    ? `script-src 'self' 'nonce-${nonce}' 'unsafe-inline' 'unsafe-eval' 'strict-dynamic'${wasmSrc}`
+    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${wasmSrc}`;
+
+  // The transcoder runs in a dedicated Web Worker. On upload routes the worker
+  // may be bootstrapped from a blob: URL (bundler worker shim), so allow it
+  // there only; all other routes keep worker-src 'self'.
+  const workerSrc = transcoderRoute
+    ? "worker-src 'self' blob:"
+    : "worker-src 'self'";
 
   // A nonce would make browsers ignore 'unsafe-inline', so never send both.
   const styleSrc =
