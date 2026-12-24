@@ -227,6 +227,7 @@ describe('useApprovedPlayers', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(mockFetchValidatorEvents).toHaveBeenCalledTimes(10);
+    expect(result.current.truncated).toBe(true);
   });
 
   it('tolerates individual player profile fetch failures and skips them', async () => {

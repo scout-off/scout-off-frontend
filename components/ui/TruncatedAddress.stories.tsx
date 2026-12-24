@@ -45,7 +45,7 @@ export const TooltipOnHover: Story = {
     });
     await expect(trigger).toHaveAttribute('title', 'Click to copy address');
     await expect(trigger).not.toHaveTextContent(SAMPLE_ADDRESS);
-  };
+  },
 };
 
 export const CopyFails: Story = {

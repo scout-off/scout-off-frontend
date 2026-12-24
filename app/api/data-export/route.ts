@@ -3,6 +3,7 @@ import { getSessionWallet } from '@/lib/session';
 import { collectUserData } from '@/lib/offChainDataCollection';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,7 @@ export const runtime = 'nodejs';
  * in the payload's `onChain` section (issue #1715); RPC or indexer failures
  * mark the affected part `unavailable` instead of failing the export.
  */
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const wallet = getSessionWallet(req);
   if (!wallet) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -51,3 +52,5 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/data-export');

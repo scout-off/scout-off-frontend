@@ -272,6 +272,7 @@ self.addEventListener('message', (event) => {
               .filter(
                 (name) =>
                   name === 'api-cache' ||
+                  name === 'watchlist-poster-cache' ||
                   name.includes('api') ||
                   name.includes('player-scout'),
               )
@@ -297,9 +298,8 @@ interface PushPayload {
   messageKey?: string;
   params?: Record<string, unknown>;
   url?: unknown;
-  /** Saved-search match payload (issue #1815): opaque ids/counts only. */
-  searchId?: unknown;
-  count?: unknown;
+  /** UI locale of the subscriber (issue #1812); falls back to English. */
+  locale?: string;
 }
 
 const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
@@ -322,49 +322,33 @@ const PUSH_MESSAGES: Record<string, { title: string; body: string }> = {
 };
 
 /**
- * Localized strings for `saved_search_match` pushes (issue #1815), keyed by
- * locale prefix. The body only ever interpolates the match count and the
- * search name — never player names or wallet addresses.
+ * Per-locale overrides of PUSH_MESSAGES (issue #1812). Keys missing for a
+ * locale fall back to the English entry above, so adding a message never
+ * breaks a locale that hasn't translated it yet.
  */
-const SAVED_SEARCH_MATCH_MESSAGES: Record<
+const LOCALIZED_PUSH_MESSAGES: Record<
   string,
-  { title: string; body: string }
+  Record<string, { title: string; body: string }>
 > = {
-  en: {
-    title: 'New saved-search matches',
-    body: '{count} new match(es) for “{search}”.',
-  },
-  es: {
-    title: 'Nuevas coincidencias guardadas',
-    body: '{count} nueva(s) coincidencia(s) para “{search}”.',
-  },
-  fr: {
-    title: 'Nouvelles correspondances enregistrées',
-    body: '{count} nouvelle(s) correspondance(s) pour « {search} ».',
-  },
-  pt: {
-    title: 'Novas correspondências salvas',
-    body: '{count} nova(s) correspondência(s) para “{search}”.',
-  },
-  de: {
-    title: 'Neue Treffer für gespeicherte Suche',
-    body: '{count} neue(r) Treffer für „{search}“.',
-  },
-  ar: {
-    title: 'نتائج جديدة للبحث المحفوظ',
-    body: '{count} نتيجة جديدة لـ «{search}».',
-  },
-  zh: {
-    title: '新的已保存搜索匹配',
-    body: '“{search}”有 {count} 个新匹配。',
-  },
-  ja: {
-    title: '保存した検索の新しい一致',
-    body: '「{search}」に {count} 件の新しい一致があります。',
+  ha: {
+    'push.milestoneApproved': {
+      title: 'An amince da mataki',
+      body: 'An amince da matakinka “{milestone}”.',
+    },
+    'push.playerContacted': {
+      title: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka',
+      body: 'Wani mai leƙen ƙwarewa ya tuntuɓe ka game da bayananka.',
+    },
+    'push.disputeUpdate': {
+      title: 'Sabon labari kan rikici',
+      body: 'Akwai sabon labari game da rikicinka.',
+    },
+    'push.subscriptionExpiring': {
+      title: 'Biyan kuɗin shiga na gab da ƙarewa',
+      body: 'Biyan kuɗin shigarka zai ƙare nan ba da jimawa ba — sabunta shi don ci gaba da samun dama.',
+    },
   },
 };
-
-const DEFAULT_SAVED_SEARCH_MATCH = SAVED_SEARCH_MATCH_MESSAGES.en;
 
 function interpolate(
   template: string,
@@ -404,10 +388,12 @@ function localizeSavedSearchMatch(
 }
 
 function localizePush(payload: PushPayload): { title: string; body: string } {
-  if (payload.type === 'saved_search_match') {
-    return localizeSavedSearchMatch(payload);
-  }
-  const entry = payload.messageKey ? PUSH_MESSAGES[payload.messageKey] : null;
+  const key = payload.messageKey;
+  const base = payload.locale?.toLowerCase().split('-')[0];
+  const entry = key
+    ? ((base ? LOCALIZED_PUSH_MESSAGES[base]?.[key] : undefined) ??
+      PUSH_MESSAGES[key])
+    : null;
   if (!entry) return { title: 'Player Scout', body: '' };
   return { title: entry.title, body: interpolate(entry.body, payload.params) };
 }

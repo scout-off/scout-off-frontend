@@ -3,6 +3,7 @@ import { getSessionWallet } from '@/lib/session';
 import { deleteUserData } from '@/lib/offChainDataCollection';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -27,7 +28,7 @@ export const runtime = 'nodejs';
  * only reported back to the caller once the full cascade has actually
  * completed (deleteUserData is awaited in full below) — never optimistically.
  */
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const wallet = getSessionWallet(req);
   if (!wallet) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });
@@ -67,3 +68,8 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRouteTelemetry(
+  handlePost,
+  '/api/data-deletion/request',
+);

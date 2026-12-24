@@ -192,11 +192,26 @@ export class ChunkedUploadError extends Error {
 /**
  * `uploading` covers the byte-transfer of chunks to our server, which has
  * real, granular progress. `processing` covers the server assembling the
- * chunks and pinning the result to IPFS/Pinata via `/complete` — a single
+ * chunks and pinning the result to IPFS via `/complete` — a single
  * request with no sub-progress, so it's surfaced as a distinct phase rather
  * than a progress percentage that would otherwise appear stuck at 100%.
  */
 export type ChunkedUploadPhase = 'uploading' | 'processing';
+
+export interface ChunkedUploadStatus {
+  receivedChunks: number[];
+  totalChunks: number;
+}
+
+export async function getChunkedUploadStatus(
+  sessionId: string,
+): Promise<ChunkedUploadStatus> {
+  const response = await axios.get<ChunkedUploadStatus>(
+    '/api/ipfs/upload/status',
+    { params: { sessionId } },
+  );
+  return response.data;
+}
 
 export interface ChunkedUploadOptions {
   /** Called after each chunk is confirmed uploaded, with overall progress in [0, 1]. */

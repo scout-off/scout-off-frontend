@@ -15,7 +15,7 @@
 import { LOCALE_COOKIE, defaultLocale, locales } from './locales';
 import { negotiateLocale } from './negotiateLocale';
 
-export type RootCopyLocale = 'en' | 'fr' | 'sw';
+export type RootCopyLocale = 'en' | 'fr' | 'sw' | 'ha';
 
 export const ROOT_COPY = {
   en: {
@@ -86,10 +86,34 @@ export const ROOT_COPY = {
       home: 'Rudi kwenye ukurasa wa nyumbani',
     },
   },
+  // Hausa (issue #1812). Pending native-speaker review — tracked in
+  // i18n/review-status.json like the rest of messages/ha.json.
+  ha: {
+    error: {
+      title: 'Wani abu ya faru ba daidai ba',
+      body: 'Wani kuskure da ba a zata ba ya faru. Da fatan za a sake gwadawa, ko a koma shafin farko idan matsalar ta ci gaba.',
+      retry: 'Sake gwadawa',
+      home: 'Koma gida',
+    },
+    globalError: {
+      title: 'Wani abu ya faru ba daidai ba',
+      body: 'ScoutOff ta fuskanci kuskure da ba a zata ba. Da fatan za a sake gwadawa.',
+      reference: 'Lambar kuskure',
+      retry: 'Sake gwadawa',
+      home: 'Koma gida',
+    },
+    notFound: {
+      title: 'Ba a sami shafin ba — ScoutOff',
+      description: 'Shafin da kuke nema ba ya nan ko kuma an ƙaura da shi.',
+      heading: 'Ba a sami shafin ba',
+      body: 'Shafin da kuke nema ba ya nan ko kuma an ƙaura da shi.',
+      home: 'Koma shafin farko',
+    },
+  },
 } as const;
 
 function isRootCopyLocale(value: string | null | undefined): boolean {
-  return !!value && (locales as readonly string[]).includes(value);
+  return !!value && locales.includes(value);
 }
 
 /** Reads the `NEXT_LOCALE` cookie from `document.cookie` (browser only). */
@@ -126,10 +150,10 @@ export function detectRootLocale(pathname?: string | null): RootCopyLocale {
         ? (navigator.languages?.join(',') ?? navigator.language)
         : null;
     const negotiated = negotiateLocale(header, locales, defaultLocale);
-    return (isRootCopyLocale(negotiated)
-      ? negotiated
-      : defaultLocale) as RootCopyLocale;
+    return (
+      isRootCopyLocale(negotiated) ? negotiated : defaultLocale
+    ) as RootCopyLocale;
   } catch {
-    return defaultLocale as RootCopyLocale;
+    return defaultLocale;
   }
 }

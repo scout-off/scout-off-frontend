@@ -28,8 +28,8 @@ describe('lib/seo', () => {
   });
 
   describe('locales / defaultLocale', () => {
-    it('exposes the three supported locales', () => {
-      expect(locales).toEqual(['en', 'fr', 'sw']);
+    it('exposes the supported locales', () => {
+      expect(locales).toEqual(['en', 'fr', 'sw', 'ha']);
     });
 
     it('defaults to en', () => {
@@ -57,6 +57,7 @@ describe('lib/seo', () => {
         en: 'https://scoutoff.app/en/player/123',
         fr: 'https://scoutoff.app/fr/player/123',
         sw: 'https://scoutoff.app/sw/player/123',
+        ha: 'https://scoutoff.app/ha/player/123',
         'x-default': 'https://scoutoff.app/en/player/123',
       });
     });
@@ -80,6 +81,7 @@ describe('lib/seo', () => {
         en: 'https://scoutoff.app/en/scout/dashboard/settings',
         fr: 'https://scoutoff.app/fr/scout/dashboard/settings',
         sw: 'https://scoutoff.app/sw/scout/dashboard/settings',
+        ha: 'https://scoutoff.app/ha/scout/dashboard/settings',
         'x-default': 'https://scoutoff.app/en/scout/dashboard/settings',
       });
     });
@@ -91,6 +93,7 @@ describe('lib/seo', () => {
         en: 'https://scoutoff.app/en',
         fr: 'https://scoutoff.app/fr',
         sw: 'https://scoutoff.app/sw',
+        ha: 'https://scoutoff.app/ha',
         'x-default': 'https://scoutoff.app/en',
       });
     });
@@ -102,6 +105,7 @@ describe('lib/seo', () => {
         en: 'https://scoutoff.app/en',
         fr: 'https://scoutoff.app/fr',
         sw: 'https://scoutoff.app/sw',
+        ha: 'https://scoutoff.app/ha',
         'x-default': 'https://scoutoff.app/en',
       });
     });
@@ -123,6 +127,7 @@ describe('lib/seo', () => {
         en: 'https://example.com/en/player/42',
         fr: 'https://example.com/fr/player/42',
         sw: 'https://example.com/sw/player/42',
+        ha: 'https://example.com/ha/player/42',
         'x-default': 'https://example.com/en/player/42',
       });
     });
@@ -157,6 +162,7 @@ describe('lib/seo', () => {
             en: 'https://scoutoff.app/en/player/123',
             fr: 'https://scoutoff.app/fr/player/123',
             sw: 'https://scoutoff.app/sw/player/123',
+            ha: 'https://scoutoff.app/ha/player/123',
             'x-default': 'https://scoutoff.app/en/player/123',
           },
         },
@@ -172,6 +178,7 @@ describe('lib/seo', () => {
         en: 'https://scoutoff.app/en',
         fr: 'https://scoutoff.app/fr',
         sw: 'https://scoutoff.app/sw',
+        ha: 'https://scoutoff.app/ha',
         'x-default': 'https://scoutoff.app/en',
       });
     });

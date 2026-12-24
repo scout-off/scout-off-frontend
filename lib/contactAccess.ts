@@ -11,17 +11,64 @@
  * vault row is missing OR the payment proof is missing, so an unpaid scout
  * cannot probe which players have uploaded contact details.
  */
-import { fetchPlayerEvents } from './indexerClient';
+import {
+  fetchIndexerHealth,
+  fetchPlayerEvents,
+  type IndexerHealth,
+  type IndexerLedgerGap,
+} from './indexerClient';
 
 export interface ContactAccessCheck {
   fetchEvents?: typeof fetchPlayerEvents;
+  fetchHealth?: () => Promise<IndexerHealth | null>;
   limit?: number;
+}
+
+/**
+ * Thrown when no `player_contacted` event is found AND the indexer currently
+ * has an unrecovered retention-window gap (issue #1827). Absence of an event
+ * cannot prove non-payment while history is incomplete, so callers must
+ * surface a retryable "verification unavailable" response with a support
+ * message instead of denying access.
+ */
+export class ContactVerificationUnavailableError extends Error {
+  readonly code = 'VERIFICATION_UNAVAILABLE' as const;
+  readonly gaps: IndexerLedgerGap[];
+
+  constructor(message: string, gaps: IndexerLedgerGap[] = []) {
+    super(message);
+    this.name = 'ContactVerificationUnavailableError';
+    this.gaps = gaps;
+  }
+}
+
+export function getOpenIndexerGaps(
+  health: Partial<IndexerHealth> | null | undefined,
+): IndexerLedgerGap[] {
+  if (!health || !Array.isArray(health.gaps)) return [];
+  return health.gaps.filter((g) => g.status !== 'closed');
+}
+
+export function hasOpenIndexerGap(
+  health: Partial<IndexerHealth> | null | undefined,
+): boolean {
+  if (!health) return false;
+  if (health.historyIncomplete === true) return true;
+  if (typeof health.ledgerGapSize === 'number' && health.ledgerGapSize > 0) {
+    return true;
+  }
+  return getOpenIndexerGaps(health).length > 0;
 }
 
 /**
  * Returns true when the indexer holds a `player_contacted` event with
  * `scout === scoutWallet` for `playerId`. Paginates (the player may have
  * many events); follows the indexer's cursor until it reports exhaustion.
+ *
+ * Fail-safe (issue #1827): if no matching event is found, verifies that the
+ * indexer has no open retention-window gaps before returning `false`. If a
+ * gap is present, throws `ContactVerificationUnavailableError` so a scout who
+ * paid during the missed ledgers is never falsely treated as unpaid.
  */
 export async function hasPaidForContact(
   scoutWallet: string,
@@ -47,11 +94,31 @@ export async function hasPaidForContact(
     ) {
       return true;
     }
-    if (nextCursor === null) return false;
+    if (nextCursor === null) break;
     if (seenCursors.has(nextCursor)) {
       throw new Error('Indexer repeated a player events cursor');
     }
     seenCursors.add(nextCursor);
     cursor = nextCursor;
   }
+
+  const healthFetcher =
+    opts.fetchHealth ??
+    (!opts.fetchEvents && typeof fetchIndexerHealth === 'function'
+      ? fetchIndexerHealth
+      : undefined);
+
+  if (healthFetcher) {
+    const health = await healthFetcher();
+    if (hasOpenIndexerGap(health)) {
+      const openGaps = getOpenIndexerGaps(health);
+      throw new ContactVerificationUnavailableError(
+        health?.reason ||
+          'Indexer history is incomplete due to a retention-window gap',
+        openGaps,
+      );
+    }
+  }
+
+  return false;
 }

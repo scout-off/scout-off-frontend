@@ -147,30 +147,40 @@ export default function PullToRefresh({
   }, []);
 
   const progress = Math.min(pullDistance / threshold, 1);
+  // The resting position comes from classes because it is server-rendered, and
+  // the CSP blocks style attributes in HTML (issue #1817). Inline styles are
+  // only needed while pulling, when React sets them from JavaScript.
+  const isActive = pullDistance > 0 || isDragging;
+  const dragTransition = isDragging ? 'none' : undefined;
 
   return (
     <div ref={containerRef} className="relative w-full overflow-x-hidden">
       {/* Pull Indicator */}
       <div
-        className="absolute left-0 right-0 flex justify-center pointer-events-none z-40"
-        style={{
-          transform: `translateY(${pullDistance - 50}px)`,
-          opacity: pullDistance > 10 ? 1 : 0,
-          transition: isDragging
-            ? 'none'
-            : 'transform 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 300ms ease-out',
-        }}
+        className="absolute left-0 right-0 flex justify-center pointer-events-none z-40 opacity-0 [transform:translateY(-50px)] [transition:transform_300ms_cubic-bezier(0.25,0.46,0.45,0.94),opacity_300ms_ease-out]"
+        style={
+          isActive
+            ? {
+                transform: `translateY(${pullDistance - 50}px)`,
+                opacity: pullDistance > 10 ? 1 : 0,
+                transition: dragTransition,
+              }
+            : undefined
+        }
       >
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-card border border-gray-300 dark:border-gray-800 shadow-2xl text-brand-green">
           {refreshState === 'refreshing' ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : (
             <ArrowDown
-              className="h-5 w-5"
-              style={{
-                transform: `rotate(${refreshState === 'ready' ? 180 : 0}deg) scale(${0.5 + progress * 0.5})`,
-                transition: 'transform 200ms ease-out',
-              }}
+              className="h-5 w-5 [transform:rotate(0deg)_scale(0.5)] [transition:transform_200ms_ease-out]"
+              style={
+                isActive
+                  ? {
+                      transform: `rotate(${refreshState === 'ready' ? 180 : 0}deg) scale(${0.5 + progress * 0.5})`,
+                    }
+                  : undefined
+              }
             />
           )}
         </div>
@@ -178,15 +188,18 @@ export default function PullToRefresh({
 
       {/* Main Content Area */}
       <div
-        style={{
-          transform:
-            refreshState === 'refreshing'
-              ? 'none'
-              : `translateY(${pullDistance * 0.25}px)`,
-          transition: isDragging
-            ? 'none'
-            : 'transform 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94)',
-        }}
+        className="[transform:translateY(0px)] [transition:transform_300ms_cubic-bezier(0.25,0.46,0.45,0.94)]"
+        style={
+          isActive
+            ? {
+                transform:
+                  refreshState === 'refreshing'
+                    ? 'none'
+                    : `translateY(${pullDistance * 0.25}px)`,
+                transition: dragTransition,
+              }
+            : undefined
+        }
       >
         {children}
       </div>

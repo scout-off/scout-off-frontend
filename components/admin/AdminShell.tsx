@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useTranslations } from 'next-intl';
 import ErrorBoundary from '@/components/ui/ErrorBoundary';
 import AdminNav from './AdminNav';
+import AdminAuditOutboxBanner from './AdminAuditOutboxBanner';
 
 const ADMIN_ADDRESS = process.env.NEXT_PUBLIC_ADMIN_ADDRESS;
 
@@ -41,6 +42,7 @@ export default function AdminShell({
     <div className="max-w-5xl mx-auto flex flex-col md:flex-row gap-6">
       <AdminNav />
       <div className="flex-1 min-w-0">
+        <AdminAuditOutboxBanner />
         <ErrorBoundary>{children}</ErrorBoundary>
       </div>
     </div>

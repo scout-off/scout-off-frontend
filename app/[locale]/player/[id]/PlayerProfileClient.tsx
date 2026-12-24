@@ -11,6 +11,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useWatchlist } from '@/hooks/useWatchlist';
 import { useRecentlyViewed } from '@/hooks/useRecentlyViewed';
 import { PLATFORM_CONTACT_FEE_XLM, getContactFee } from '@/lib/contract';
+import { formatXlm } from '@/lib/formatXlm';
 import XlmFiatDisplay from '@/components/ui/XlmFiatDisplay';
 import ProgressBar from '@/components/ProgressBar';
 import AchievementBadges from '@/components/player/AchievementBadges';
@@ -120,16 +121,27 @@ export default function PlayerProfileClient({
 
   const confirmMessage = (() => {
     if (!player) return '';
+    const name = player.vitals.name;
     if (feeCheckStatus === 'checking') {
-      return `Unlock contact details for ${player.vitals.name}? Confirming the current fee before you sign…`;
+      return t('confirm_checking', { name });
     }
     if (feeMismatch) {
-      return `Unlock contact details for ${player.vitals.name}? The live contact fee is now ${liveFee} XLM — different from the ${PLATFORM_CONTACT_FEE_XLM} XLM shown initially. Confirming will charge ${liveFee} XLM.`;
+      return t('confirm_fee_mismatch', {
+        name,
+        liveFee: formatXlm(liveFee ?? 0, locale),
+        initialFee: formatXlm(PLATFORM_CONTACT_FEE_XLM, locale),
+      });
     }
     if (feeCheckStatus === 'error') {
-      return `Unlock contact details for ${player.vitals.name}? Fee: ~${PLATFORM_CONTACT_FEE_XLM} XLM (estimate — could not confirm the live rate) will be deducted from your wallet.`;
+      return t('confirm_fee_error', {
+        name,
+        fee: formatXlm(PLATFORM_CONTACT_FEE_XLM, locale),
+      });
     }
-    return `Unlock contact details for ${player.vitals.name}? Fee: ${displayFee} XLM will be deducted from your wallet.`;
+    return t('confirm_fee', {
+      name,
+      fee: formatXlm(displayFee, locale),
+    });
   })();
 
   async function handleConfirm() {
@@ -177,7 +189,9 @@ export default function PlayerProfileClient({
         player.milestones.length > CV_EXPORT_LARGE_MILESTONE_WARNING_THRESHOLD
       ) {
         showToast({
-          message: `Your CV includes ${player.milestones.length} milestones and may take a moment to generate.`,
+          message: t('cv_export_large_warning', {
+            count: player.milestones.length,
+          }),
           variant: 'info',
         });
       }
@@ -212,269 +226,189 @@ export default function PlayerProfileClient({
     );
   }
   if (!player)
-    return <p className="text-center text-gray-400 mt-20">Player not found.</p>;
+    return (
+      <p className="text-center text-gray-400 mt-20">
+        {t('not_found')}
+      </p>
+    );
 
   const isArchived = player.archived ?? false;
 
   return (
-    <div className="print-area max-w-2xl mx-auto flex flex-col gap-8">
-      {/* Back to Scout Dashboard */}
-      <Link
-        href="/scout"
-        className="print-hidden self-start text-sm text-gray-400 hover:text-white transition flex items-center gap-1"
-      >
-        {t('back_to_scout_dashboard')}
-      </Link>
-
-      {/* Blocked State Message */}
-      <BlockedStateMessage
-        targetId={id ?? ''}
-        targetType="player"
-        action="contact"
-      />
-
-      {/* Archived Profile Banner */}
+    <div className="print-area max-w-2xl mx-auto flex flex-col gap-6 px-4 py-8">
       {isArchived && (
-        <div className="rounded-xl border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300">
-          <p className="font-semibold">This profile is currently private</p>
-          <p className="text-xs text-yellow-300/80 mt-1">
-            The player has archived their profile and it&apos;s not visible in
-            search results.
-          </p>
+        <div
+          role="status"
+          className="rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200"
+        >
+          {t('archived_notice')}
         </div>
       )}
 
-      {/* Header */}
-      <div className="relative bg-brand-card border border-gray-800 rounded-xl p-6 flex gap-6 items-start">
-        {publicKey && publicKey !== player.wallet && (
-          <button
-            type="button"
-            onClick={() => {
-              const existing = watchlist.entries.find(
-                (e) => e.playerId === player.id,
-              );
-              if (existing) {
-                watchlist.remove(existing);
-              } else {
-                watchlist.add(player.id);
-              }
-            }}
-            aria-pressed={watchlist.isWatched(player.id)}
-            aria-label={
-              watchlist.isWatched(player.id)
-                ? 'Remove from watchlist'
-                : 'Add to watchlist'
-            }
-            className="absolute top-4 right-4 inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition hover:text-yellow-400 focus:outline-none focus:ring-2 focus:ring-brand-green"
-          >
-            <Star
-              className={
-                watchlist.isWatched(player.id) ? 'text-yellow-400' : ''
-              }
-              fill={watchlist.isWatched(player.id) ? 'currentColor' : 'none'}
-              size={20}
-              aria-hidden="true"
-            />
-          </button>
-        )}
-        <div className="w-20 h-20 rounded-full bg-gray-700 overflow-hidden shrink-0">
-          <IPFSMediaGallery
-            cids={player.ipfsHash ? [player.ipfsHash] : []}
-            playerId={player.id}
-          />
+      {player.isPrivate && (
+        <div
+          role="status"
+          className="rounded-lg border border-gray-600 bg-gray-800/60 px-4 py-3 text-sm text-gray-200"
+        >
+          <p className="font-semibold">{t('private_title')}</p>
+          <p className="mt-1 text-gray-400">{t('private_description')}</p>
         </div>
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-white">
-              {player.vitals.name}
-            </h1>
-            {/*
-              Discovery lists come from the indexer (issue #1298); this
-              profile page still reads through getPlayer's on-chain
-              simulation, so surface that authority explicitly.
-            */}
-            <span
-              data-testid="verified-on-chain"
-              className="inline-flex items-center gap-1 rounded-full border border-brand-green bg-brand-green/10 px-2 py-0.5 text-xs font-medium text-brand-green"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {t('verified_on_chain')}
-            </span>
-          </div>
-          <p className="text-gray-400 text-sm mt-1">
-            {player.vitals.position} · {player.vitals.region} · Age{' '}
-            {player.vitals.age}
+      )}
+
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">
+            {player.vitals.name}
+          </h1>
+          <p className="text-sm text-gray-400">
+            {player.vitals.position}
           </p>
-          <div className="mt-4">
-            <ProgressBar level={player.progressLevel} />
-          </div>
-          <div className="mt-3">
-            <AchievementBadges player={player} />
-          </div>
         </div>
-      </div>
+        <div className="flex items-center gap-2">
+          <Button
+            ref={shareButtonRef}
+            variant="secondary"
+            aria-label={t('share_aria_label')}
+            onClick={() => setQrOpen(true)}
+          >
+            {t('share')}
+          </Button>
+        </div>
+      </header>
 
-      {/* Stats */}
-      <PlayerStatsCard stats={player.stats} position={player.vitals.position} />
+      <PlayerStatsCard player={player} />
 
-      {/* Milestones */}
-      <div className="bg-brand-card border border-gray-800 rounded-xl p-6">
-        <h2 className="font-semibold text-white mb-4">On-Chain Milestones</h2>
-        {player.milestones.length === 0 ? (
-          <p className="text-gray-400 text-sm">No milestones recorded yet.</p>
+      {player.media && player.media.length > 0 && (
+        <IPFSMediaGallery media={player.media} />
+      )}
+
+      <section aria-label={t('milestones_aria_label')}>
+        <h2 className="mb-2 text-lg font-semibold text-white">
+          {t('milestones_title')}
+        </h2>
+        <ProgressBar value={player.progressLevel} max={3} />
+        {milestones.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-400">
+            {t('milestones_empty')}
+          </p>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {player.milestones.map((m) => (
+          <ul className="mt-3 flex flex-col gap-2">
+            {milestones.map((m) => (
               <li
                 key={m.id}
-                className="text-sm text-gray-300 border-l-2 border-brand-green pl-3"
+                className="rounded-lg border border-gray-700 bg-gray-900/60 px-3 py-2 text-sm text-gray-200"
               >
-                {m.description}
-                <span
-                  className="block text-xs text-gray-400 mt-0.5"
-                  suppressHydrationWarning
-                >
-                  Validator:{' '}
-                  <TruncatedAddress
-                    address={m.validator}
-                    className="text-gray-400"
-                  />{' '}
-                  · {new Date(m.timestamp * 1000).toLocaleDateString(locale)}
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span>{m.description}</span>
+                  <span className="text-xs text-gray-500">
+                    {new Date(m.timestamp).toLocaleDateString(locale)}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
         )}
-      </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={handleDownload}>
+            {t('download_milestones')}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={handleExportCv}
+            disabled={cvExportStatus === 'generating'}
+          >
+            {cvExportStatus === 'generating'
+              ? t('export_cv_generating')
+              : t('export_cv')}
+          </Button>
+        </div>
+        {cvExportStatus === 'error' && (
+          <p className="mt-2 text-sm text-red-400">
+            {t('export_cv_error')}
+          </p>
+        )}
+      </section>
 
-      {/* Download milestones */}
-      {player.milestones.length > 0 && (
-        <button
-          onClick={handleDownload}
-          className="print-hidden self-start text-sm text-brand-green underline underline-offset-2 hover:opacity-80 transition"
-        >
-          Download Milestones
-        </button>
-      )}
+      <AchievementBadges player={player} />
 
-      {/* Share via QR */}
-      <button
-        ref={shareButtonRef}
-        onClick={() => setQrOpen(true)}
-        className="print-hidden self-start text-sm text-gray-400 border border-gray-700 px-3 py-1.5 rounded-lg hover:border-gray-500 hover:text-white transition"
-      >
-        Share via QR
-      </button>
-
-      {/* Export CV */}
-      <button
-        onClick={handleExportCv}
-        disabled={cvExportStatus === 'generating'}
-        className="print-hidden self-start text-sm text-brand-green underline underline-offset-2 hover:opacity-80 transition disabled:opacity-50"
-      >
-        {cvExportStatus === 'generating' ? 'Generating CV…' : 'Export CV'}
-      </button>
-      {cvExportStatus === 'error' && (
-        <p className="print-hidden text-xs text-red-400">
-          Failed to generate CV. Please try again.
-        </p>
-      )}
-      <QRModal
-        isOpen={qrOpen}
-        onClose={() => {
-          setQrOpen(false);
-          shareButtonRef.current?.focus();
-        }}
-        url={profileUrl}
-      />
-
-      {/* Pay to contact */}
-      {publicKey && !isArchived && (
-        <div className="print-hidden contents">
-          <button
+      <section className="flex flex-col gap-3">
+        {player.isPrivate ? (
+          <p className="text-sm text-gray-400">{t('private_contact_hint')}</p>
+        ) : (
+          <Button
             onClick={() => setConfirmOpen(true)}
             disabled={contacting}
-            aria-label={`Pay to Contact ${player.vitals.name} (${displayFee} XLM)`}
-            className="bg-brand-green text-black font-semibold py-3 rounded-xl hover:opacity-90 transition disabled:opacity-50"
+            aria-label={t('pay_to_contact_aria_label')}
           >
-            {contacting ? (
-              'Processing…'
-            ) : (
-              <span className="flex flex-col items-center gap-0.5">
-                <span>Pay to Contact</span>
-                <XlmFiatDisplay
-                  xlmAmount={displayFee}
-                  className="items-center"
-                />
-              </span>
-            )}
-          </button>
-          {contactTxStatus && (
-            <TransactionStatus
-              status={contactTxStatus}
-              feePaid={
-                contactTxStatus === 'success' ? String(displayFee) : undefined
-              }
-              onHide={() => setContactTxStatus(null)}
-            />
-          )}
-          <ConfirmDialog
-            isOpen={confirmOpen}
-            onConfirm={handleConfirm}
-            onCancel={() => setConfirmOpen(false)}
-            title="Contact Player"
-            message={confirmMessage}
-            confirmLabel={`Pay ${displayFee} XLM to contact`}
-            cancelLabel="Cancel"
-            loading={feeCheckStatus === 'checking' || contacting}
-          />
-          <button
-            type="button"
-            onClick={() => setContactModalOpen(true)}
-            disabled={contacting}
-            className="text-sm text-gray-400 underline hover:text-white disabled:opacity-50"
-          >
-            Pay with USDC instead
-          </button>
-          <ContactModal
-            isOpen={contactModalOpen}
-            onClose={() => setContactModalOpen(false)}
-            playerId={id ?? ''}
-            feeXlm={displayFee}
-          />
+            {t('pay_to_contact')}
+          </Button>
+        )}
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <span>{t('contact_fee_label')}</span>
+          <XlmFiatDisplay amount={displayFee} />
         </div>
+      </section>
+
+      {canLogTrialOffer && (
+        <section aria-label={t('trial_offer_aria_label')}>
+          <h2 className="mb-2 text-lg font-semibold text-white">
+            {t('log_trial_offer')}
+          </h2>
+          <TrialOfferForm playerId={player.id} />
+        </section>
       )}
 
-      {/* Trial offer */}
-      {publicKey && id && !isArchived && (
-        <div className="print-hidden contents">
-          {canLogTrialOffer ? (
-            <div className="bg-brand-card border border-gray-800 rounded-xl p-6">
-              <h2 className="font-semibold text-white mb-4">Log Trial Offer</h2>
-              <TrialOfferForm playerId={id} onSuccess={refetch} />
-            </div>
-          ) : player.progressLevel === 3 ? (
-            <div className="bg-brand-card border border-brand-green rounded-xl p-6">
-              <p className="text-sm text-brand-green">
-                ✓ This player is already at Elite Tier (Level 3).
-              </p>
-            </div>
-          ) : !subscriptionLoading && !subscription ? (
-            <div className="bg-brand-card border border-gray-700 rounded-xl p-6">
-              <p className="text-sm text-gray-400">
-                Subscribe to log trial offers and advance players to Elite Tier.
-              </p>
-            </div>
-          ) : !subscriptionLoading && isExpired ? (
-            <div className="bg-brand-card border border-gray-700 rounded-xl p-6">
-              <p className="text-sm text-gray-400">
-                Your subscription has expired. Renew your subscription to log
-                trial offers.
-              </p>
-            </div>
-          ) : null}
-        </div>
+      {!isScoutWithActiveSubscription && !subscriptionLoading && (
+        <p className="text-sm text-gray-400">
+          {t('trial_offer_subscription_required')}
+        </p>
       )}
+
+      <BlockedStateMessage playerId={player.id} />
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t('confirm_title')}
+        message={confirmMessage}
+        confirmLabel={t('confirm_action')}
+        cancelLabel={t('cancel')}
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      <ContactModal
+        open={contactModalOpen}
+        onClose={() => setContactModalOpen(false)}
+        title={t('contact_modal_title')}
+        player={player}
+      />
+
+      <QRModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        url={profileUrl}
+        title={t('share_modal_title')}
+      />
+
+      {contactTxStatus && (
+        <TransactionStatus
+          status={contactTxStatus}
+          onDismiss={() => setContactTxStatus(null)}
+        />
+      )}
+
+      <div className="flex items-center gap-2 text-xs text-gray-500">
+        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        <span>{t('verified_badge')}</span>
+        <Star className="h-4 w-4" aria-hidden="true" />
+        <span>{t('featured_badge')}</span>
+      </div>
+
+      <TruncatedAddress address={player.wallet} />
+
+      <Link href={`/${locale}/players`} className="text-sm text-blue-400">
+        {t('back_to_players')}
+      </Link>
     </div>
   );
 }

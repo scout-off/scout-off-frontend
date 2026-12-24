@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getSessionWallet } from '@/lib/session';
+import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import { ContactVaultStore } from '@/lib/contactVaultStore';
 import { sealContactDetails } from '@/lib/contactVaultCrypto';
 import { isValidStellarAddress, normalizeStellarAddress } from '@/lib/stellar';
@@ -104,6 +105,9 @@ export async function GET(req: NextRequest) {
  * or a verified session of it) may write their own row.
  */
 export async function POST(req: NextRequest) {
+  const limited = await applyRateLimit(req, POLICIES.contactVaultUpload);
+  if (limited) return limited;
+
   const wallet = getSessionWallet(req);
   if (!wallet) {
     return privateJson({ error: 'Unauthorized' }, { status: 401 });

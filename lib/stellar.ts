@@ -8,6 +8,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { getNetworkPassphrase } from '@/lib/network';
 import { withTimeoutSignal } from './fetchTimeout';
+import { currentTraceHeaders } from './tracePropagation';
 
 const DEFAULT_SOROBAN_RPC_URL = 'https://soroban-testnet.stellar.org';
 
@@ -19,6 +20,17 @@ const NETWORK = getNetworkPassphrase();
 // http://mock-rpc:8000) — production and testnet configs are unaffected.
 export const rpc = new SorobanRpc.Server(RPC_URL, {
   allowHttp: RPC_URL.startsWith('http://'),
+});
+
+// A self-hosted RPC node listed in TRACE_PROPAGATION_ORIGINS gets the current
+// request's id and trace headers. For any other node this adds nothing.
+// Optional chaining: jest's stellar-sdk mocks have no AxiosClient.
+SorobanRpc.AxiosClient?.interceptors?.request.use((config) => {
+  config.headers = {
+    ...config.headers,
+    ...currentTraceHeaders(config.url ?? ''),
+  };
+  return config;
 });
 
 export function isValidStellarAddress(key: string): boolean {
@@ -133,7 +145,10 @@ const HORIZON_REQUEST_TIMEOUT_MS = 8_000;
  */
 export async function getXLMBalance(address: string): Promise<number> {
   return withTimeoutSignal(HORIZON_REQUEST_TIMEOUT_MS, async (signal) => {
-    const res = await fetch(`${HORIZON_URL}/accounts/${address}`, { signal });
+    const res = await fetch(`${HORIZON_URL}/accounts/${address}`, {
+      signal,
+      headers: currentTraceHeaders(HORIZON_URL),
+    });
     if (res.status === 404) return 0;
     if (!res.ok) throw new Error(`Horizon error: ${res.status}`);
     const { balances } = (await res.json()) as {

@@ -6,12 +6,20 @@ import { useToast } from '@/components/ui/Toast';
 import TransactionStatus from '@/components/ui/TransactionStatus';
 import type { TxStatus } from '@/components/ui/TransactionStatus';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildAddValidator, buildRemoveValidator } from '@/lib/contract';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminConfirm } from '@/components/admin/useAdminConfirm';
 import { useAdminContractState } from '@/hooks/useAdminContractState';
 import { useTranslations } from 'next-intl';
+import TransactionPreview from '@/components/admin/TransactionPreview';
+import type { TransactionPreviewDetails } from '@/lib/transactionSimulation';
+
+interface PendingValidatorPreview {
+  xdr: string;
+  action: 'add' | 'remove';
+  address: string;
+}
 
 const AdminDashboardSkeleton = dynamic(
   () => import('@/components/admin/AdminDashboardSkeleton'),
@@ -28,6 +36,8 @@ export default function AdminValidatorsPage() {
   const { confirm, dialog } = useAdminConfirm();
 
   const [validatorInput, setValidatorInput] = useState('');
+  const [pendingPreview, setPendingPreview] =
+    useState<PendingValidatorPreview | null>(null);
 
   const [addTxStatus, setAddTxStatus] = useState<TxStatus | null>(null);
   const [addTxHash, setAddTxHash] = useState<string | null>(null);
@@ -47,23 +57,11 @@ export default function AdminValidatorsPage() {
         setAddTxStatus('pending');
         setAddTxHash(null);
         setAddTxError(null);
-        const txHash = await signAndSubmit(
-          await buildAddValidator(publicKey, address),
-        );
-        recordAuditEntry({
-          actionType: 'validator_add',
-          target: address,
-          txHash,
-          status: 'submitted',
-        }).catch(() => {});
-        setAddTxHash(txHash);
-        setAddTxStatus('success');
-        setValidators((v) => [
-          ...v,
-          { address, addedAt: Date.now() / 1000, addedBy: publicKey },
-        ]);
-        setValidatorInput('');
-        show({ message: t('validators_page.added'), variant: 'success' });
+        setPendingPreview({
+          xdr: await buildAddValidator(publicKey, address),
+          action: 'add',
+          address,
+        });
       },
       onError: (message) => {
         setAddTxStatus('error');
@@ -83,25 +81,46 @@ export default function AdminValidatorsPage() {
         setRemoveTxStatus('pending');
         setRemoveTxHash(null);
         setRemoveTxError(null);
-        const txHash = await signAndSubmit(
-          await buildRemoveValidator(publicKey, address),
-        );
-        recordAuditEntry({
-          actionType: 'validator_remove',
-          target: address,
-          txHash,
-          status: 'submitted',
-        }).catch(() => {});
-        setRemoveTxHash(txHash);
-        setRemoveTxStatus('success');
-        setValidators((v) => v.filter((val) => val.address !== address));
-        show({ message: t('validators_page.removed'), variant: 'success' });
+        setPendingPreview({
+          xdr: await buildRemoveValidator(publicKey, address),
+          action: 'remove',
+          address,
+        });
       },
       onError: (message) => {
         setRemoveTxStatus('error');
         setRemoveTxError(message);
       },
     });
+  }
+
+  async function submitPreview(preview: TransactionPreviewDetails) {
+    if (!pendingPreview || !publicKey) return;
+    const { action, address, xdr } = pendingPreview;
+    const txHash = await runAuditedAdminAction(
+      {
+        actionType: action === 'add' ? 'validator_add' : 'validator_remove',
+        target: address,
+        data: { preview },
+      },
+      () => signAndSubmit(xdr),
+    );
+    if (action === 'add') {
+      setAddTxHash(txHash);
+      setAddTxStatus('success');
+      setValidators((v) => [
+        ...v,
+        { address, addedAt: Date.now() / 1000, addedBy: publicKey },
+      ]);
+      setValidatorInput('');
+      show({ message: t('validators_page.added'), variant: 'success' });
+    } else {
+      setRemoveTxHash(txHash);
+      setRemoveTxStatus('success');
+      setValidators((v) => v.filter((val) => val.address !== address));
+      show({ message: t('validators_page.removed'), variant: 'success' });
+    }
+    setPendingPreview(null);
   }
 
   if (loading) return <AdminDashboardSkeleton />;
@@ -192,6 +211,33 @@ export default function AdminValidatorsPage() {
         />
       </section>
 
+      {pendingPreview && (
+        <TransactionPreview
+          transactionXdr={pendingPreview.xdr}
+          description={t(
+            pendingPreview.action === 'add'
+              ? 'transaction_preview.add_validator_description'
+              : 'transaction_preview.remove_validator_description',
+            { address: pendingPreview.address },
+          )}
+          affectedState={[
+            t(
+              pendingPreview.action === 'add'
+                ? 'transaction_preview.validator_added_state'
+                : 'transaction_preview.validator_removed_state',
+              { address: pendingPreview.address },
+            ),
+          ]}
+          warnings={
+            pendingPreview.action === 'remove'
+              ? [t('transaction_preview.remove_validator_warning')]
+              : []
+          }
+          highRisk={pendingPreview.action === 'remove'}
+          onApprove={submitPreview}
+          onCancel={() => setPendingPreview(null)}
+        />
+      )}
       {dialog}
     </div>
   );

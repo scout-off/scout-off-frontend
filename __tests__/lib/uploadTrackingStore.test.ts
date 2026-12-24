@@ -120,4 +120,16 @@ describe('UploadTrackingStore', () => {
 
     expect(store.getOrphanCandidates(5_000, 11_000)).toEqual([]);
   });
+
+  it('tracks which providers hold a CID, and survives pruning', () => {
+    store.recordPinLocation('bafyA', 'pinata', 1_000);
+    store.recordPinLocation('bafyA', 'pinata', 2_000);
+    store.recordPinLocation('bafyA', 'kubo', 3_000);
+    store.pruneOlderThan(Date.now());
+    expect(store.getPinProviders('bafyA')).toEqual(['pinata', 'kubo']);
+    expect(store.getPinProviders('bafyB')).toEqual([]);
+
+    store.removePinLocation('bafyA', 'pinata');
+    expect(store.getPinProviders('bafyA')).toEqual(['kubo']);
+  });
 });

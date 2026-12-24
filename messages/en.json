@@ -71,7 +71,8 @@
     "select_language": "Select Language",
     "english": "English",
     "french": "Français",
-    "swahili": "Kiswahili"
+    "swahili": "Kiswahili",
+    "hausa": "Hausa"
   },
   "scout_dashboard": {
     "title": "Scout Dashboard",
@@ -288,7 +289,57 @@
     "progress": "Progress",
     "stats": "Statistics",
     "download_data": "Download my data",
-    "download_data_success": "Your data has been downloaded."
+    "download_data_success": "Your data has been downloaded.",
+    "download_data_error": "Your data export could not be created. Please try again.",
+    "verified_credentials": {
+      "title": "Verified milestone credentials",
+      "consent": "I agree to export my approved milestones as digitally signed credentials.",
+      "export": "Download Verifiable Credentials",
+      "exporting": "Preparing credentials…",
+      "error": "Credential export failed. Please try again."
+    },
+    "contact_access": {
+      "title": "Who has my contact details",
+      "description": "Scouts who paid on-chain to unlock your contact information, newest first.",
+      "loading": "Loading contact access log…",
+      "load_failed": "Could not load contact access log.",
+      "retry": "Retry",
+      "empty_title": "No contact unlocks yet",
+      "empty_description": "When a scout pays to unlock your contact details, they will appear here.",
+      "wallet_label": "Scout wallet {wallet}",
+      "unlocked_on": "Unlocked {date}",
+      "view_tx": "View transaction",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blocked_badge": "Blocked",
+      "blocked_success": "Scout blocked. They can no longer message you or unlock your contact details.",
+      "unblocked_success": "Scout unblocked.",
+      "block_error": "Could not block this scout. Please try again.",
+      "unblock_error": "Could not unblock this scout. Please try again.",
+      "report": "Report",
+      "report_reason_label": "Reason for report",
+      "report_placeholder": "Describe the issue with this scout…",
+      "submit_report": "Submit report",
+      "cancel": "Cancel",
+      "report_success": "Report submitted. Our moderation team will review it.",
+      "report_error": "Could not submit report. Please try again.",
+      "load_more": "Load more",
+      "loading_more": "Loading…"
+    }
+  },
+  "vc_verify": {
+    "title": "Verify a milestone credential",
+    "paste_label": "Paste one credential or the downloaded credential list",
+    "paste_help": "Verification checks the issuer signature and the current on-chain milestone status.",
+    "verify": "Verify credential",
+    "checking": "Verifying…",
+    "error": "The credential could not be parsed or checked.",
+    "status": {
+      "active": "Authentic credential — milestone is active on-chain.",
+      "revoked": "Authentic signature — milestone is revoked or no longer active on-chain.",
+      "unavailable": "Authentic signature — on-chain status could not be checked.",
+      "invalid": "Credential signature or format is invalid."
+    }
   },
   "subscription_status_banner": {
     "expired": "Subscription expired",
@@ -467,6 +518,7 @@
     "roster_retry": "Retry",
     "roster_count_one": "1 player",
     "roster_count_other": "{count} players",
+    "roster_truncated": "Data truncated (showing latest 2,000 events)",
     "chip": {
       "loading": "Checking validator…",
       "active": "Active validator",
@@ -494,6 +546,50 @@
     "accumulated": "Accumulated",
     "withdraw_fees": "Withdraw Fees",
     "withdraw_confirm": "Withdraw {amount} XLM to your wallet?",
+    "transaction_preview": {
+      "title": "Review transaction simulation",
+      "arguments": "Contract arguments",
+      "method": "Contract method",
+      "no_arguments": "No contract arguments.",
+      "empty_argument": "No value",
+      "affected_state": "Expected affected state",
+      "before": "Before",
+      "after": "After",
+      "simulated_changes": "{count, plural, one {# ledger state change simulated} other {# ledger state changes simulated}}",
+      "changes": {
+        "created": "{resource} created",
+        "updated": "{resource} updated",
+        "removed": "{resource} removed"
+      },
+      "fees": "Estimated network fees",
+      "resource_fee": "Soroban resource fee",
+      "inclusion_fee": "Network inclusion fee",
+      "total_fee": "Estimated total",
+      "simulating": "Simulating transaction…",
+      "simulation_failed": "Simulation failed. This transaction cannot be signed.",
+      "submission_failed": "Signing or submission failed. Review the error and try again.",
+      "review_confirmation": "I reviewed the simulated changes and fees and want to continue.",
+      "cancel": "Cancel",
+      "sign": "Review and sign",
+      "signing": "Submitting…",
+      "withdraw_description": "Withdraw {amount} XLM from the platform treasury.",
+      "withdraw_state": "Treasury balance decreases and the admin wallet receives the available fees.",
+      "withdraw_warning": "This transfers the full available treasury balance. Confirm the amount and destination wallet before signing.",
+      "add_validator_description": "Authorize {address} as a contract validator.",
+      "remove_validator_description": "Remove {address} from the authorized validators.",
+      "validator_added_state": "The validator authorization set includes {address}.",
+      "validator_removed_state": "The validator authorization set no longer includes {address}.",
+      "remove_validator_warning": "Removing a validator immediately removes their ability to approve milestones.",
+      "pause_description": "Pause contract write operations.",
+      "unpause_description": "Resume contract write operations.",
+      "pause_state": "Contract writes are disabled until an administrator unpauses the contract.",
+      "unpause_state": "Contract writes are enabled again.",
+      "pause_warning": "Pausing blocks new contract writes, including player uploads and milestone actions that are in progress.",
+      "fee_change_warning": "A fee change affects future player and scout payments. Review the before and after amounts carefully.",
+      "revoke_description": "Revoke milestone {milestoneId} for player {playerId}.",
+      "revoke_state": "The player's milestone history and progress level may change.",
+      "revoke_warning": "Revocation is an on-chain action and cannot be undone."
+    },
     "add_validator": "Add Validator",
     "validator_placeholder": "Stellar public key (G...)",
     "add": "Add",
@@ -617,6 +713,11 @@
       "running": "Running",
       "stopped": "Stopped",
       "last_error": "Last error",
+      "rate_limiting": "Rate Limiting",
+      "redis_configured": "Shared Redis rate-limit store is configured.",
+      "redis_not_configured": "Shared Redis rate-limit store is not configured.",
+      "rate_limit_circuit_open": "The Redis circuit breaker is open; affected policies are using their configured outage behavior.",
+      "rate_limit_failures": "Consecutive Redis failures: {count}",
       "backend": "Backend API",
       "proxy_note": "Note: the indexer and backend checks above are proxied through <code>/api/admin/health</code>, which last failed with: {error}",
       "refresh": "Refresh"
@@ -652,6 +753,8 @@
       "yes": "Yes",
       "no": "No",
       "mismatched": "Mismatched (site key / secret)",
+      "redis_missing_in_prod": "Missing Redis in production (fail-closed active)",
+      "redis_partial": "Incomplete Redis configuration (URL / token)",
       "configured": "Configured",
       "unconfigured": "Unconfigured",
       "present": "Present",
@@ -678,7 +781,9 @@
       "total": "Total",
       "xlm_amount": "{amount} XLM",
       "table_caption": "Daily fee revenue (XLM)",
-      "date": "Date"
+      "date": "Date",
+      "utc_buckets_note": "All daily buckets are computed in UTC.",
+      "data_truncated": "Data truncated (showing latest 2,000 events)"
     },
     "analytics": {
       "title": "Platform Analytics",
@@ -692,6 +797,7 @@
       "players_cumulative": "Cumulative Players Registered",
       "scouts_cumulative": "Cumulative Scouts Registered",
       "milestones_per_week": "Milestones Approved Per Week",
+      "utc_buckets_note": "All daily and weekly buckets are computed in UTC.",
       "date": "Date",
       "total": "Total",
       "week_starting": "Week starting",
@@ -775,7 +881,8 @@
       "statuses": {
         "submitted": "submitted",
         "confirmed": "confirmed",
-        "failed": "failed"
+        "failed": "failed",
+        "pending": "pending"
       },
       "actions": {
         "validator_add": "Validator Added",
@@ -852,6 +959,7 @@
       "add_note": "+ Add admin note / evidence",
       "save_note": "Save note",
       "wallet_not_connected": "Wallet not connected",
+      "decision_failed": "The on-chain decision succeeded, but the dispute record could not be updated.",
       "admin_decision": "Admin decision",
       "note_placeholder": "Optional resolution note…",
       "uphold_decision": "Uphold decision",
@@ -933,7 +1041,8 @@
       "remove_member_confirm": "Remove {wallet} from this academy?",
       "add_signer": "Add Signer",
       "remove_signer": "Remove Signer"
-    }
+    },
+    "audit_outbox_pending": "{count, plural, one {# audit log confirmation is still pending — retrying automatically. Keep this tab open.} other {# audit log confirmations are still pending — retrying automatically. Keep this tab open.}}"
   },
   "recovery": {
     "title": "Account Recovery",
@@ -1118,7 +1227,11 @@
       "stored_at": "Contact details saved (last updated {date}).",
       "telegram_label": "Telegram",
       "too_long": "Each contact method must be 320 characters or fewer."
-    }
+    },
+    "data_saver_title": "Data Saver",
+    "data_saver_desc": "Reduces data usage on slow or metered connections by pausing video autoplay and reducing polling frequency.",
+    "data_saver_label": "Enable Data Saver",
+    "data_saver_hint": "Auto-detected from your network. You can override this setting at any time."
   },
   "dataDeletion": {
     "modal_title": "Request Data Deletion",
@@ -1181,6 +1294,7 @@
   },
   "apiErrors": {
     "RATE_LIMITED": "Too many requests. Please slow down and try again shortly.",
+    "RATE_LIMIT_UNAVAILABLE": "Rate limiting service is temporarily unavailable. Please try again shortly.",
     "INVALID_REQUEST": "The request was invalid. Please check your input and try again.",
     "QUERY_TOO_LONG": "Search text must be at most {max} characters.",
     "UPSTREAM_FAILED": "The service is temporarily unavailable. Please try again.",
@@ -1606,5 +1720,16 @@
     "save_error": "Could not save. Check the limits and try again.",
     "filter_label": "Filter by tag",
     "filter_all": "All tags"
+  },
+  "captions": {
+    "add_label": "Add captions (.vtt)",
+    "language_label": "Caption language",
+    "track_label": "Track label",
+    "uploading": "Uploading captions…",
+    "error_type": "Captions must be a WebVTT (.vtt) file.",
+    "error_too_large": "Caption file is too large (max 512 KB).",
+    "error_invalid": "This caption file is not valid WebVTT.",
+    "error_markup": "Captions can't contain HTML or scripts.",
+    "error_upload": "Couldn't upload captions. Please try again."
   }
 }
