@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import EmptyState from '@/components/ui/EmptyState';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildPauseContract, buildUnpauseContract } from '@/lib/contract';
 import {
   fetchActivityEvents,
@@ -141,13 +141,10 @@ export default function AdminOverviewPage() {
   async function submitContractAction(preview: TransactionPreviewDetails) {
     if (!pendingContractAction) return;
     const { xdr, action } = pendingContractAction;
-    const txHash = await signAndSubmit(xdr);
-    recordAuditEntry({
-      actionType: action,
-      txHash,
-      status: 'submitted',
-      data: { preview },
-    }).catch(() => {});
+    const txHash = await runAuditedAdminAction(
+      { actionType: action, data: { preview } },
+      () => signAndSubmit(xdr),
+    );
     setPaused(action === 'pause');
     show({
       message:

@@ -5,7 +5,7 @@ import { useWallet } from '@/hooks/useWallet';
 import TransactionStatus from '@/components/ui/TransactionStatus';
 import type { TxStatus } from '@/components/ui/TransactionStatus';
 import XlmFiatDisplay from '@/components/ui/XlmFiatDisplay';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildWithdrawFees, getPlatformFees } from '@/lib/contract';
 import { formatXlm, fromStroops } from '@/lib/formatXlm';
 import type { Locale } from '@/lib/locales';
@@ -66,19 +66,19 @@ export default function AdminFeesPage() {
   async function submitWithdrawal(preview: TransactionPreviewDetails) {
     if (!pendingXdr || !publicKey) return;
     try {
-        setWithdrawTxStatus('pending');
-        const txHash = await signAndSubmit(pendingXdr);
-        recordAuditEntry({
+      setWithdrawTxStatus('pending');
+      const txHash = await runAuditedAdminAction(
+        {
           actionType: 'fee_withdrawal',
           amountStroops: pendingAmount ?? undefined,
-          txHash,
-          status: 'submitted',
           data: { preview },
-        }).catch(() => {});
-        setWithdrawTxHash(txHash);
-        setWithdrawTxStatus('success');
-        setPendingXdr(null);
-        setFees((await getPlatformFees()) as number);
+        },
+        () => signAndSubmit(pendingXdr),
+      );
+      setWithdrawTxHash(txHash);
+      setWithdrawTxStatus('success');
+      setPendingXdr(null);
+      setFees((await getPlatformFees()) as number);
     } catch (error) {
       setWithdrawTxStatus('error');
       throw error;

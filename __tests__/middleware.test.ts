@@ -43,22 +43,25 @@ describe('middleware.ts locale configuration', () => {
       expect(locales).toContain(defaultLocale);
     });
 
-    it('supported locales include en, fr, sw', () => {
-      expect(locales).toContain('en');
-      expect(locales).toContain('fr');
-      expect(locales).toContain('sw');
+    it('supported locales include en, fr, sw, ha', () => {
+      for (const l of ['en', 'fr', 'sw', 'ha']) expect(locales).toContain(l);
     });
 
     it('default locale is English', () => {
       expect(defaultLocale).toBe('en');
     });
 
-    it('locale configuration has exactly 3 supported locales', () => {
-      // ScoutOff supports en, fr, sw — this ensures no accidental additions/removals
-      expect(locales.length).toBe(3);
-      expect(locales).toContain('en');
-      expect(locales).toContain('fr');
-      expect(locales).toContain('sw');
+    it('every configured locale has a messages file and routing entry', () => {
+      // Derived from config (issue #1812) instead of hard-coding a count, so
+      // adding a locale is a checklist, not a test rewrite.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { routing } = require('@/i18n/routing');
+      expect([...routing.locales].sort()).toEqual([...locales].sort());
+      expect(new Set(locales).size).toBe(locales.length);
+      for (const l of locales) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        expect(() => require(`../messages/${l}.json`)).not.toThrow();
+      }
     });
   });
 

@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import TransactionStatus from '@/components/ui/TransactionStatus';
 import type { TxStatus } from '@/components/ui/TransactionStatus';
 import TruncatedAddress from '@/components/ui/TruncatedAddress';
-import { recordAuditEntry } from '@/lib/adminAuditClient';
+import { runAuditedAdminAction } from '@/lib/adminAuditOutbox';
 import { buildAddValidator, buildRemoveValidator } from '@/lib/contract';
 import AdminLoadError from '@/components/admin/AdminLoadError';
 import { useAdminConfirm } from '@/components/admin/useAdminConfirm';
@@ -97,14 +97,14 @@ export default function AdminValidatorsPage() {
   async function submitPreview(preview: TransactionPreviewDetails) {
     if (!pendingPreview || !publicKey) return;
     const { action, address, xdr } = pendingPreview;
-    const txHash = await signAndSubmit(xdr);
-    recordAuditEntry({
-      actionType: action === 'add' ? 'validator_add' : 'validator_remove',
-      target: address,
-      txHash,
-      status: 'submitted',
-      data: { preview },
-    }).catch(() => {});
+    const txHash = await runAuditedAdminAction(
+      {
+        actionType: action === 'add' ? 'validator_add' : 'validator_remove',
+        target: address,
+        data: { preview },
+      },
+      () => signAndSubmit(xdr),
+    );
     if (action === 'add') {
       setAddTxHash(txHash);
       setAddTxStatus('success');

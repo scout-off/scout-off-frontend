@@ -23,6 +23,7 @@ import {
   sha256HexOfStream,
   UploadVerificationError,
 } from '@/lib/uploadVerification';
+import { CAPTION_MIME, MAX_CAPTION_BYTES, validateWebVtt } from '@/lib/webvtt';
 
 /**
  * POST /api/ipfs/upload
@@ -120,10 +121,38 @@ async function postIpfsUpload(req: NextRequest) {
 
   // ── 3. MIME type check (issue #119) ────────────────────────────────────────
   const mimeType = file.type.toLowerCase();
+
+  // ── 3a. WebVTT caption tracks (issue #1811) ────────────────────────────────
+  // Captions are text, so the magic-byte check below can't apply. Instead the
+  // whole (small) file is run through the strict WebVTT validator, which
+  // rejects HTML/script in cue text, before anything is pinned.
+  const isCaption =
+    mimeType === CAPTION_MIME || (mimeType === '' && /\.vtt$/i.test(file.name));
+  if (isCaption) {
+    if (file.size > MAX_CAPTION_BYTES) {
+      return privateJson(
+        { error: 'Caption file is too large', code: 'too_large' },
+        { status: 400 },
+      );
+    }
+    const result = validateWebVtt(await file.text());
+    if (!result.ok) {
+      log.warn('Rejected invalid WebVTT caption file', {
+        code: result.code,
+        line: result.line,
+        ip,
+      });
+      return privateJson(
+        { error: 'Invalid WebVTT caption file', code: result.code },
+        { status: 400 },
+      );
+    }
+  }
+
   const mimeAllowed = ALLOWED_MIME_PREFIXES.some((prefix) =>
     mimeType.startsWith(prefix),
   );
-  if (!mimeAllowed) {
+  if (!mimeAllowed && !isCaption) {
     log.warn('Rejected disallowed MIME type', {
       type: file.type,
       size: file.size,
@@ -143,8 +172,17 @@ async function postIpfsUpload(req: NextRequest) {
   const headerBuffer = new Uint8Array(await headerSlice.arrayBuffer());
 
   // Detected family must match the declared prefix (issue #1329).
-  const detected = detectFileType(headerBuffer);
-  if (!detected || !isDeclaredTypeCompatible(mimeType, detected)) {
+  const detected = isCaption
+    ? { mime: CAPTION_MIME }
+    : detectFileType(headerBuffer);
+  if (
+    !detected ||
+    (!isCaption &&
+      !isDeclaredTypeCompatible(
+        mimeType,
+        detected as NonNullable<ReturnType<typeof detectFileType>>,
+      ))
+  ) {
     log.warn('Rejected spoofed MIME type', {
       type: file.type,
       detected: detected?.mime ?? null,

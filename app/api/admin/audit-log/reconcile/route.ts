@@ -9,6 +9,7 @@ import {
   mismatchKey,
 } from '@/lib/reconciliationHistoryStore';
 import { notifyNewMismatches } from '@/lib/reconciliationNotify';
+import { reconcileStalePending } from '@/lib/adminAuditPending';
 import type {
   AdminAuditEntry,
   ReconciliationMismatch,
@@ -254,6 +255,7 @@ async function handleGet(req: NextRequest) {
     );
 
     mismatches.push(
+      ...reconcileStalePending(store),
       ...validatorMismatches,
       ...pauseMismatches,
       ...feeResult.mismatches,
