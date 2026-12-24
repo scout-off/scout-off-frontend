@@ -3,6 +3,7 @@ import { runFraudFlagEvaluation } from '@/lib/fraudFlagsRunner';
 import { FraudFlagsStore } from '@/lib/fraudFlagsStore';
 import { privateJson } from '@/lib/httpResponses';
 import { verifyCronRequest } from '@/lib/cronAuth';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 /**
  * Scheduled trigger for fraud-flag evaluation (issue #1007). This
@@ -15,7 +16,7 @@ import { verifyCronRequest } from '@/lib/cronAuth';
  * Authorization: see lib/cronAuth.ts — uses CRON_SECRET (fail-closed) with
  * a constant-time comparison (#1490).
  */
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const authError = verifyCronRequest(req);
   if (authError) return authError;
 
@@ -54,3 +55,5 @@ export async function GET(req: NextRequest) {
     warnings: result.warnings,
   });
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/cron/fraud-flags');

@@ -3,6 +3,7 @@ import { requireAdminWallet } from '@/lib/adminAuth';
 import { getSessionWallet } from '@/lib/session';
 import { privateJson } from '@/lib/httpResponses';
 import { ENV_MANIFEST, isRequiredInProduction } from '@/lib/envManifest';
+import { runPinningProviderChecks } from '@/lib/healthChecks';
 
 // Driven by lib/envManifest.ts (issue #1327). Only reports presence — never
 // return secret values.
@@ -35,7 +36,28 @@ export async function GET(req: NextRequest) {
     mismatched: siteKeySet !== secretSet,
   };
 
-  // Appended as an extra row so the existing array response shape is unchanged.
+  const pinning = Object.entries(await runPinningProviderChecks()).map(
+    ([provider, check]) => ({
+      name: `PINNING: ${provider}`,
+      required: false,
+      secret: false,
+      present: check.status === 'ok',
+      pinning: { status: check.status, error: check.error },
+    }),
+  );
+  const redisUrlSet = Boolean(process.env.UPSTASH_REDIS_REST_URL?.trim());
+  const redisTokenSet = Boolean(process.env.UPSTASH_REDIS_REST_TOKEN?.trim());
+  const redisConfigured = redisUrlSet && redisTokenSet;
+  const isProd = process.env.NODE_ENV === 'production';
+  // Production without Redis leaves security-critical routes failing closed
+  // (503) and other routes degraded to per-instance memory (#1831).
+  const rateLimitRedis = {
+    configured: redisConfigured,
+    partial: redisUrlSet !== redisTokenSet,
+    productionWithoutRedis: isProd && !redisConfigured,
+  };
+
+  // Appended as extra rows so the existing array response shape is unchanged.
   return privateJson([
     ...result,
     {
@@ -44,6 +66,14 @@ export async function GET(req: NextRequest) {
       secret: false,
       present: !turnstile.mismatched,
       turnstile,
+    },
+    ...pinning,
+    {
+      name: 'RATE_LIMIT_REDIS',
+      required: isProd,
+      secret: false,
+      present: redisConfigured || (!isProd && !rateLimitRedis.partial),
+      rateLimitRedis,
     },
   ]);
 }

@@ -12,12 +12,14 @@ import {
   LogOut,
   Laptop,
   Mail,
+  Gauge,
 } from 'lucide-react';
 import DataDeletionModal from '@/components/player/DataDeletionModal';
 import ContactDetailsPanel from '@/components/player/ContactDetailsPanel';
 import NotificationPreferencesPanel from '@/components/NotificationPreferencesPanel';
 import ActiveSessions from '@/components/ActiveSessions';
 import PushNotificationToggle from '@/components/PushNotificationToggle';
+import { useDataSaver } from '@/hooks/useDataSaver';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/components/ui/Toast';
 import { downloadBlob } from '@/lib/download';
@@ -30,6 +32,7 @@ export default function SettingsPage(props: {
   const t = useTranslations('settings');
   const { isAuthenticated, disconnect, publicKey } = useWallet();
   const { show } = useToast();
+  const { dataSaver, setDataSaver } = useDataSaver();
   const [showDeletionModal, setShowDeletionModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
@@ -145,6 +148,38 @@ export default function SettingsPage(props: {
               <div className="mt-6 border-t border-gray-800 pt-4">
                 <PushNotificationToggle />
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Data saver section */}
+      <section className="px-1 sm:px-0">
+        <div className="rounded-2xl border border-gray-800 bg-brand-card/70 p-6 sm:p-8">
+          <div className="flex items-start gap-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-green/10 text-brand-green">
+              <Gauge size={18} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-semibold text-white">
+                {t('data_saver_title')}
+              </h2>
+              <p className="mt-1 max-w-lg text-sm leading-relaxed text-gray-400">
+                {t('data_saver_desc')}
+              </p>
+              <label className="mt-4 flex w-fit cursor-pointer items-center gap-3 text-sm font-medium text-white">
+                <input
+                  type="checkbox"
+                  checked={dataSaver}
+                  onChange={(e) => setDataSaver(e.target.checked)}
+                  aria-describedby="data-saver-hint"
+                  className="h-4 w-4 accent-brand-green"
+                />
+                {t('data_saver_label')}
+              </label>
+              <p id="data-saver-hint" className="mt-2 text-xs text-gray-500">
+                {t('data_saver_hint')}
+              </p>
             </div>
           </div>
         </div>

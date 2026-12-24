@@ -5,11 +5,13 @@ import { DEFAULT_PLAYER } from './mock-contract';
  * Stubs the indexer as the browser sees it (the `/api/indexer/*` proxy, see
  * lib/indexerClient.ts): GET /players returns `players` as a single page,
  * filtered like the real endpoint (case-insensitive region/position, minLevel);
- * event and health endpoints return empty/healthy so pages don't error.
+ * the event endpoints return `events` (none by default), filtered by type, and
+ * health returns healthy so pages don't error.
  */
 export function mockIndexer(
   page: Page,
   players: Array<Record<string, unknown>> = [DEFAULT_PLAYER],
+  events: Array<Record<string, unknown>> = [],
 ): void {
   void page.route('**/api/indexer/**', async (route) => {
     const url = new URL(route.request().url());
@@ -51,7 +53,11 @@ export function mockIndexer(
       });
     }
     if (path.endsWith('/events') || path === '/events') {
-      return json({ events: [], nextCursor: null });
+      const type = url.searchParams.get('type');
+      return json({
+        events: events.filter((e) => !type || e.type === type),
+        nextCursor: null,
+      });
     }
     if (path === '/stream') return route.abort();
     return json({});

@@ -32,7 +32,9 @@
  * `start-*`/`end-*`, `text-start`/`text-end`, `rounded-s-*`/`rounded-e-*`)
  * so `dir="rtl"` renders correctly without per-component overrides.
  */
-const SUPPORTED_LOCALES = ['en', 'fr', 'sw'] as const;
+// `ha` (Hausa) added in issue #1812 — see docs/development/adding-a-locale.md
+// for the checklist every new locale goes through.
+const SUPPORTED_LOCALES = ['en', 'fr', 'sw', 'ha'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 

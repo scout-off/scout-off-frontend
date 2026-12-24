@@ -1,4 +1,6 @@
-'use client';
+import React, { Component, ReactNode } from 'react';
+import * as Sentry from '@sentry/nextjs';
+import { logger } from '@/lib/clientLogger';
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -52,8 +54,24 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    logger.error('ErrorBoundary caught an error', {
+      error: String(error),
+      componentStack: errorInfo.componentStack,
+    });
+
+    // Forward to Sentry via the npm package's exported API (issue #1495).
+    // The previous code checked `window.Sentry`, but @sentry/nextjs (v10)
+    // does not install a `window.Sentry` global (only the CDN loader script
+    // does), so every error caught by this boundary was logged to the
+    // console and never reached Sentry. Importing captureException and
+    // withScope directly from '@sentry/nextjs' works regardless of how
+    // Sentry was loaded and is the documented way to report errors from
+    // a React class component.
+    Sentry.withScope((scope) => {
+      scope.setContext('react', { componentStack: errorInfo.componentStack });
+      Sentry.captureException(error);
+    });
   }
 
   handleRetry = () => {

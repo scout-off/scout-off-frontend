@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requireAdminWallet } from '@/lib/adminAuth';
 import { UploadTrackingStore } from '@/lib/uploadTrackingStore';
-import { unpinFromPinata } from '@/lib/pinataUnpin';
+import { unpinCid } from '@/lib/pinning';
 import { privateJson } from '@/lib/httpResponses';
 import { apiError, ApiErrorCode } from '@/lib/apiErrors';
 
@@ -40,7 +40,8 @@ export async function GET(req: NextRequest) {
  * POST /api/admin/orphaned-uploads
  *
  * Admin-triggered cleanup: attempts to unpin every current orphan
- * candidate from Pinata (best-effort — lib/pinataUnpin.ts never throws)
+ * candidate from the provider that holds it (best-effort — `unpinCid` in
+ * lib/pinning never throws)
  * and marks each attempted record `cleaned` regardless of whether the
  * unpin call itself succeeded, so a repeated run doesn't keep re-surfacing
  * the same already-handled rows (a CID already unpinned, or unpinned by
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
   let unpinned = 0;
   let unpinFailed = 0;
   for (const candidate of candidates) {
-    const result = await unpinFromPinata(candidate.cid);
+    const result = await unpinCid(candidate.cid);
     if (result.ok) unpinned++;
     else unpinFailed++;
     store.markCleaned(candidate.id);

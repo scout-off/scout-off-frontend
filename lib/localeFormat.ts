@@ -24,6 +24,7 @@ const INTL_LOCALE_TAG: Record<Locale, string> & { ar?: string } = {
   en: 'en-US',
   fr: 'fr-FR',
   sw: 'sw-KE',
+  ha: 'ha-NG',
   ar: 'ar-MA',
 };
 

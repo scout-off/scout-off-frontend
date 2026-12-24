@@ -64,6 +64,7 @@ function PlayerCard({
   milestonesLoading: milestonesLoadingProp,
 }: PlayerCardProps) {
   const t = useTranslations('progress_levels');
+  const tCommon = useTranslations('common');
   const { id, vitals, progressLevel, ipfsHash } = player;
   const usesExternalMilestones =
     milestonesProp !== undefined || milestonesLoadingProp !== undefined;
@@ -222,63 +223,35 @@ function PlayerCard({
           />
         )}
       </div>
-
-      <div>
-        <h3 className="font-semibold text-white">{vitals.name}</h3>
-        <p className="text-sm text-gray-400">
-          <Tooltip content={POSITION_LABEL[vitals.position] ?? vitals.position}>
-            <span>{vitals.position}</span>
-          </Tooltip>
-          {' · '}
-          {vitals.region}
+      {/* Info */}
+      <div className="flex-1 min-w-0">
+        <h3 className="text-white font-semibold truncate">{vitals.name}</h3>
+        <p className="text-gray-400 text-sm">
+          {POSITION_LABEL[vitals.position] ?? vitals.position}
         </p>
-
-        <Badge
-          variant={LEVEL_VARIANT[progressLevel]}
-          label={t(LEVEL_VARIANT[progressLevel])}
-          aria-label={`Level ${progressLevel}: ${levelLabel}`}
-          size="sm"
-          className="mt-1"
-        />
-        {/* Milestone count badge */}
-        {milestonesLoading ? (
-          <span className="inline-block h-4 w-12 bg-gray-600 rounded animate-pulse mt-1" />
-        ) : (
-          <Badge
-            role="none"
-            variant="region"
-            label={`${milestoneCount} milestones`}
-            size="sm"
-            className="mt-1"
-          />
-        )}
       </div>
-
-      <ProgressBar level={progressLevel} />
-
-      {/* Decorative link — navigation is handled by the card wrapper */}
+      {/* Progress */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Badge variant={LEVEL_VARIANT[progressLevel]}>
+            {t(progressLevel.toString())}
+          </Badge>
+          <span className="text-xs text-gray-400">
+            {milestoneCount} milestones
+          </span>
+        </div>
+        <ProgressBar value={progressLevel} max={3} />
+      </div>
+      {/* View Profile link */}
       <Link
         href={href}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="text-center text-sm text-brand-green border border-brand-green rounded-lg py-1.5 hover:bg-brand-green hover:text-black transition"
-        onClick={(e) => e.preventDefault()}
+        onClick={(e) => e.stopPropagation()}
+        className="text-brand-green text-sm font-medium hover:underline"
       >
-        View Profile
+        {tCommon('view_profile')}
       </Link>
     </div>
   );
 }
 
-export default memo(
-  PlayerCard,
-  (prev, next) =>
-    prev.player.id === next.player.id &&
-    prev.player.progressLevel === next.player.progressLevel &&
-    prev.isWatched === next.isWatched &&
-    prev.onToggleWatchlist === next.onToggleWatchlist &&
-    prev.isCompareSelected === next.isCompareSelected &&
-    prev.onToggleCompare === next.onToggleCompare &&
-    prev.milestones === next.milestones &&
-    prev.milestonesLoading === next.milestonesLoading,
-);
+export default memo(PlayerCard);

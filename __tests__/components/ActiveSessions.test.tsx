@@ -128,7 +128,7 @@ describe('ActiveSessions', () => {
   });
 
   it('confirms, then logs out, when revoking the current session', async () => {
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = jest.spyOn(window, 'confirm');
     (global.fetch as jest.Mock)
       .mockResolvedValueOnce({
         ok: true,
@@ -142,8 +142,11 @@ describe('ActiveSessions', () => {
     await screen.findByText('Chrome on macOS');
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
 
+    const dialog = await screen.findByRole('dialog');
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: /confirm/i }));
+
     await waitFor(() => expect(mockDisconnect).toHaveBeenCalled());
-    expect(confirmSpy).toHaveBeenCalled();
     expect(mockShow).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Session revoked — you have been logged out',
@@ -152,7 +155,6 @@ describe('ActiveSessions', () => {
   });
 
   it('aborts revoking the current session when the confirm is dismissed', async () => {
-    jest.spyOn(window, 'confirm').mockReturnValue(false);
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -162,11 +164,19 @@ describe('ActiveSessions', () => {
 
     render(<ActiveSessions />);
     await screen.findByText('Chrome on macOS');
-    await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    const revokeButton = screen.getByRole('button', { name: 'Revoke' });
+    await userEvent.click(revokeButton);
 
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
     // Only the initial load fetch happened — no DELETE.
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(mockDisconnect).not.toHaveBeenCalled();
+    expect(revokeButton).toHaveFocus();
   });
 
   it('shows an error toast when the revoke request fails', async () => {

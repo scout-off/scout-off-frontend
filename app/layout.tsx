@@ -4,6 +4,7 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import { ToastProvider } from '@/components/ui/Toast';
 import { WalletProvider } from '@/context/WalletContext';
+import { DataSaverProvider } from '@/context/DataSaverContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import ContractIncompatibleBanner from '@/components/ContractIncompatibleBanner';
 import ContractPausedBanner from '@/components/ContractPausedBanner';
@@ -85,6 +86,8 @@ export default async function RootLayout({
 }) {
   const locale = await getLocale();
   const nonce = await getNonce();
+  // Browsers on metered connections send `Save-Data: on`.
+  const saveData = (await headers()).get('save-data') === 'on';
   const messages = await getMessages();
 
   // Runtime configuration check — fires on every request so a deployment
@@ -133,25 +136,33 @@ export default async function RootLayout({
       <body>
         <A11yDevAudit />
         <ThemeProvider>
-          <NextIntlClientProvider locale={locale as Locale} messages={messages}>
-            <SkipToContent />
-            <WalletProvider>
-              <ToastProvider>
-                <ConfigWarningBanner warnings={configWarnings} />
-                <ServiceWorkerUpdateBanner />
-                <OfflineBanner />
-                <Navbar />
-                <ContractIncompatibleBanner />
-                <ContractPausedBanner />
-                <SessionExpiryWarning />
-                <main id="main-content" className="max-w-6xl mx-auto px-4 py-8">
-                  {children}
-                </main>
-              </ToastProvider>
-            </WalletProvider>
-            {/* Inside the intl provider: the banner's labels are translated (#1342). */}
-            {!isTestEnv && <CookieConsentGate />}
-          </NextIntlClientProvider>
+          <DataSaverProvider initialSaver={saveData}>
+            <NextIntlClientProvider
+              locale={locale as Locale}
+              messages={messages}
+            >
+              <SkipToContent />
+              <WalletProvider>
+                <ToastProvider>
+                  <ConfigWarningBanner warnings={configWarnings} />
+                  <ServiceWorkerUpdateBanner />
+                  <OfflineBanner />
+                  <Navbar />
+                  <ContractIncompatibleBanner />
+                  <ContractPausedBanner />
+                  <SessionExpiryWarning />
+                  <main
+                    id="main-content"
+                    className="max-w-6xl mx-auto px-4 py-8"
+                  >
+                    {children}
+                  </main>
+                </ToastProvider>
+              </WalletProvider>
+              {/* Inside the intl provider: the banner's labels are translated (#1342). */}
+              {!isTestEnv && <CookieConsentGate />}
+            </NextIntlClientProvider>
+          </DataSaverProvider>
         </ThemeProvider>
       </body>
     </html>

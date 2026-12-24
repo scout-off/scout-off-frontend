@@ -3,8 +3,18 @@
  * failures with exponential backoff and enforces a per-request timeout via
  * AbortSignal.timeout (issue #1508).
  *
- * **Retryable**:   network errors (TypeError thrown by fetch), 5xx responses
- * **Non-retryable**: 4xx responses (client errors) are never retried
+ * **Retryable**:   network errors (TypeError thrown by fetch), 5xx responses,
+ *                  and 429 responses
+ * **Non-retryable**: other 4xx responses (client errors) are never retried
+ *
+ * **Method awareness**: safe methods (GET / HEAD / OPTIONS) are retried by
+ * default. Non-idempotent methods (POST / PATCH) are *not* retried unless the
+ * caller opts in with `retryUnsafe: true` or supplies an `idempotencyKey`
+ * (which is forwarded as the `Idempotency-Key` request header).
+ *
+ * **Retry-After**: on 429 / 503 responses carrying a `Retry-After` header
+ * (delta-seconds or HTTP-date form) the wait honours that value, capped at
+ * `maxDelayMs`.
  *
  * The backoff schedule is:
  *   initialDelay * (2^attempt), capped at `maxDelay` ms, plus jitter.
@@ -45,15 +55,48 @@ export interface RetryConfig {
    * Defaults to `SAME_ORIGIN_READ_TIMEOUT_MS` (5 s).
    */
   timeoutMs?: number;
+  /**
+   * Opt in to retrying non-idempotent methods (POST / PATCH). Ignored for
+   * safe methods. Defaults to `false`.
+   */
+  retryUnsafe?: boolean;
+  /**
+   * Idempotency key for non-idempotent requests. When supplied, the request is
+   * retried and the key is sent as the `Idempotency-Key` header.
+   */
+  idempotencyKey?: string;
 }
 
-const DEFAULT_CONFIG: Required<RetryConfig> = {
+const DEFAULT_CONFIG: Required<
+  Omit<RetryConfig, 'retryUnsafe' | 'idempotencyKey'>
+> = {
   maxRetries: 3,
   initialDelayMs: 500,
   maxDelayMs: 10_000,
   onRetry: () => {},
   timeoutMs: SAME_ORIGIN_READ_TIMEOUT_MS,
 };
+
+const UNSAFE_METHODS = new Set(['POST', 'PATCH']);
+
+function isUnsafeMethod(method: string | undefined): boolean {
+  return UNSAFE_METHODS.has((method ?? 'GET').toUpperCase());
+}
+
+/**
+ * Parses a `Retry-After` header value (delta-seconds or HTTP-date) into a
+ * delay in milliseconds. Returns `null` when absent or unparseable.
+ */
+function parseRetryAfter(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed) * 1000;
+  }
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, date - Date.now());
+}
 
 function isTransientError(error: unknown): boolean {
   // Network errors (fetch throws a TypeError on DNS / TCP failures)
@@ -65,7 +108,7 @@ function isTransientError(error: unknown): boolean {
 }
 
 function isRetryableStatus(status: number): boolean {
-  return status >= 500 && status < 600;
+  return (status >= 500 && status < 600) || status === 429;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -125,17 +168,30 @@ export async function fetchWithRetry(
     ...config,
   };
 
+  const unsafe = isUnsafeMethod(init?.method);
+  const allowUnsafeRetry = Boolean(config.retryUnsafe || config.idempotencyKey);
+  const effectiveMaxRetries = unsafe && !allowUnsafeRetry ? 0 : maxRetries;
+
+  const requestInit: RequestInit = { ...init };
+  if (config.idempotencyKey) {
+    const headers = new Headers(init?.headers);
+    headers.set('Idempotency-Key', config.idempotencyKey);
+    requestInit.headers = headers;
+  }
+
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  for (let attempt = 0; attempt <= effectiveMaxRetries; attempt++) {
     // Build a fresh per-attempt signal so the timeout clock resets on retry.
     const signal =
       timeoutMs > 0
-        ? buildSignal(timeoutMs, init?.signal)
-        : (init?.signal ?? undefined);
+        ? buildSignal(timeoutMs, requestInit.signal)
+        : (requestInit.signal ?? undefined);
+
+    let retryAfterMs: number | null = null;
 
     try {
-      const response = await fetch(url, { ...init, signal });
+      const response = await fetch(url, { ...requestInit, signal });
 
       // Non-retryable client error — return immediately for caller handling
       if (!response.ok && !isRetryableStatus(response.status)) {
@@ -143,12 +199,15 @@ export async function fetchWithRetry(
       }
 
       // Success, or last attempt: return the response regardless of status
-      if (response.ok || attempt === maxRetries) {
+      if (response.ok || attempt === effectiveMaxRetries) {
         return response;
       }
 
-      // 5xx on a non-last attempt — record and retry
+      // Retryable status on a non-last attempt — record and retry
       lastError = response;
+      if (response.status === 429 || response.status === 503) {
+        retryAfterMs = parseRetryAfter(response.headers?.get('Retry-After'));
+      }
     } catch (err: unknown) {
       lastError = err;
       // Only retry TypeError (network errors), not programmer mistakes
@@ -156,7 +215,7 @@ export async function fetchWithRetry(
         throw err;
       }
       // Network error on the last attempt — don't retry, re-throw
-      if (attempt >= maxRetries) {
+      if (attempt >= effectiveMaxRetries) {
         throw err;
       }
     }
@@ -164,8 +223,12 @@ export async function fetchWithRetry(
     // Exponential backoff before next retry
     const delay = Math.min(initialDelayMs * Math.pow(2, attempt), maxDelayMs);
     const jitter = Math.random() * 0.3 * delay; // up to 30% jitter
+    const waitMs =
+      retryAfterMs !== null
+        ? Math.min(retryAfterMs, maxDelayMs)
+        : delay + jitter;
     onRetry(attempt + 1, lastError);
-    await sleep(delay + jitter);
+    await sleep(waitMs);
   }
 
   // This line is never reached because the loop always returns or throws,

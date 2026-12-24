@@ -22,7 +22,7 @@ export default function ApprovedPlayersRoster({
   validatorAddress,
 }: ApprovedPlayersRosterProps) {
   const t = useTranslations('validator');
-  const { players, loading, error, refetch } =
+  const { players, truncated, loading, error, refetch } =
     useApprovedPlayers(validatorAddress);
   const pathname = usePathname();
   const locale = pathname?.split('/')[1] ?? 'en';
@@ -86,7 +86,17 @@ export default function ApprovedPlayersRoster({
         <h2 className="text-lg font-semibold text-white">
           {t('roster_title')}
         </h2>
-        <span className="text-sm text-gray-400">{countLabel}</span>
+        <div className="flex items-center gap-2">
+          {truncated && (
+            <span
+              role="status"
+              className="rounded-full border border-yellow-600/50 bg-yellow-950/40 px-2.5 py-0.5 text-xs font-medium text-yellow-300"
+            >
+              {t('roster_truncated')}
+            </span>
+          )}
+          <span className="text-sm text-gray-400">{countLabel}</span>
+        </div>
       </div>
       <DataFreshnessBadge className="mb-4" />
 

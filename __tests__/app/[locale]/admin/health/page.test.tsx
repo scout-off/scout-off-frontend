@@ -48,6 +48,13 @@ function mockFetchOnce(body: unknown, ok = true, status = 200) {
   });
 }
 
+const RATE_LIMITING_OK = {
+  status: 'configured',
+  configured: true,
+  circuitOpen: false,
+  consecutiveFailures: 0,
+};
+
 function healthyRemoteBody() {
   return {
     indexer: {
@@ -55,6 +62,7 @@ function healthyRemoteBody() {
       detail: { status: 'ok', lastLedger: 12345, uptime: 600 },
     },
     backend: { status: 'ok', detail: { status: 'ok' } },
+    rateLimiting: RATE_LIMITING_OK,
     checkedAt: Date.now(),
   };
 }
@@ -144,6 +152,7 @@ describe('Admin System Health page', () => {
     mockFetchOnce({
       indexer: { status: 'unreachable', error: 'Request timed out' },
       backend: { status: 'ok', detail: { status: 'ok' } },
+      rateLimiting: RATE_LIMITING_OK,
       checkedAt: Date.now(),
     });
 

@@ -4,6 +4,7 @@ import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TourStep } from '@/hooks/useOnboardingTour';
 import { findVisibleStepIndex, isTourTargetVisible } from '@/lib/tourSteps';
+import { logger } from '@/lib/clientLogger';
 
 function selectorIsVisible(selector: string): boolean {
   return isTourTargetVisible(document.querySelector(selector));
@@ -59,8 +60,7 @@ export default function OnboardingTour({
       setShownStepId(null);
       if (process.env.NODE_ENV !== 'production') {
         // Dev-only diagnostic; stripped from production by the NODE_ENV guard.
-        // eslint-disable-next-line no-console
-        console.debug(
+        logger.info(
           `[OnboardingTour] skipping step "${currentStepData.id}": target ${currentStepData.targetSelector} is missing or hidden`,
         );
       }

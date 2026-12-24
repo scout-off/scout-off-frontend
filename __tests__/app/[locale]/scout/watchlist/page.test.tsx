@@ -11,6 +11,16 @@ jest.mock('@/hooks/useWatchlist', () => ({
   useWatchlist: (...args: unknown[]) => mockUseWatchlist(...args),
 }));
 
+jest.mock('@/hooks/useOfflineWatchlist', () => ({
+  useOfflineWatchlist: () => ({
+    entries: [],
+    isOffline: false,
+    syncedAt: null,
+    loading: false,
+    error: null,
+  }),
+}));
+
 const mockGetPlayer = jest.fn();
 jest.mock('@/lib/contract', () => ({
   getPlayer: (...args: unknown[]) => mockGetPlayer(...args),

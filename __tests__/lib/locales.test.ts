@@ -4,8 +4,8 @@ describe('lib/locales', () => {
   // ── locales array ────────────────────────────────────────────────────────────
 
   describe('locales', () => {
-    test('contains exactly three entries', () => {
-      expect(locales).toHaveLength(3);
+    test('contains exactly four entries (ha added in #1812)', () => {
+      expect(locales).toHaveLength(4);
     });
 
     test('includes "en"', () => {

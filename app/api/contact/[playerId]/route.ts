@@ -2,11 +2,16 @@ import { NextRequest } from 'next/server';
 import { getSessionWallet } from '@/lib/session';
 import { ContactVaultStore } from '@/lib/contactVaultStore';
 import { unsealContactDetails } from '@/lib/contactVaultCrypto';
-import { hasPaidForContact } from '@/lib/contactAccess';
+import {
+  ContactVerificationUnavailableError,
+  hasPaidForContact,
+} from '@/lib/contactAccess';
 import { isValidStellarAddress, normalizeStellarAddress } from '@/lib/stellar';
 import { createRequestLogger } from '@/lib/logger';
 import { privateJson } from '@/lib/httpResponses';
+import { applyRateLimit, POLICIES } from '@/lib/rateLimitPolicies';
 import type { ContactDetails } from '@/types';
+import { withRouteTelemetry } from '@/lib/telemetry';
 
 export const runtime = 'nodejs';
 
@@ -29,10 +34,13 @@ export const runtime = 'nodejs';
  * cached. The client keeps it in the existing memory-only SWR cache
  * (lib/contactDetailsCache.ts).
  */
-export async function GET(
+async function handleGet(
   req: NextRequest,
   props: { params: Promise<{ playerId: string }> },
 ) {
+  const limited = await applyRateLimit(req, POLICIES.contactRelease);
+  if (limited) return limited;
+
   const params = await props.params;
   const scoutWallet = getSessionWallet(req);
   if (!scoutWallet) {
@@ -64,6 +72,24 @@ export async function GET(
     try {
       paid = await hasPaidForContact(scoutWallet, normalizedPlayerId);
     } catch (err) {
+      if (err instanceof ContactVerificationUnavailableError) {
+        log.warn('Contact release deferred: indexer history gap present', {
+          playerId: normalizedPlayerId,
+          reason: err.message,
+          gapCount: err.gaps.length,
+        });
+        return privateJson(
+          {
+            code: err.code,
+            error: 'Payment verification unavailable',
+            supportMessage:
+              'Indexer history is temporarily incomplete while missing ledgers are recovered. If you already paid, your payment is safe on-chain — please retry shortly or contact support with your transaction hash.',
+            retryable: true,
+            gaps: err.gaps,
+          },
+          { status: 503 },
+        );
+      }
       // Indexer down is not a denial — it is an unknown. Fail closed with
       // a retryable 503 rather than a 404 that the client would treat as
       // "nothing to unlock".
@@ -100,3 +126,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withRouteTelemetry(handleGet, '/api/contact/[playerId]');

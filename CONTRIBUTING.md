@@ -104,6 +104,12 @@ node scripts/validate-env.js
 - Fix it by adding the missing variable name to `.env.example` or removing the unused environment reference.
 - If the script cannot read `.env.example`, make sure the file exists in the repository root.
 
+## E2E Tests and the Server-side Soroban RPC Mock
+
+E2E tests run against a local server-side Soroban RPC mock (issue #1824) instead of the testnet. The mock starts automatically when you run `npm run test:e2e` via Playwright's `globalSetup`. It listens on port `8765` (override with `MOCK_RPC_PORT`).
+
+For per-test RPC overrides (e.g., simulating a player-not-found or RPC 503 error), see [`docs/development/mock-rpc.md`](docs/development/mock-rpc.md).
+
 ## Branch Naming Convention
 
 Use clear, descriptive branch names based on the type of work.
@@ -289,6 +295,7 @@ Do not use `--no-verify` for PRs targeting `main`.
 All user-facing text must come from the locale files in `messages/` (`en.json`, `fr.json`, `sw.json`), never hard-coded in JSX.
 
 - **Adding a string:** add the key to all three locale files, then use `useTranslations('<namespace>')` in client components or `getTranslations` in server components. This includes headings, table headers, `placeholder`, `aria-label`, `title`, `alt`, empty states, toasts and confirmation dialogs.
+- **API changes:** every `app/api/**/route.ts` handler must have a matching path and method in `openapi/scout-off-api.yaml`. Run `node scripts/check-openapi-coverage.js` (also run in the CI `lint` job) to list undocumented routes; intentional exclusions live in the `EXCLUSIONS` map at the top of that script with a short reason.
 - **Checks:** `node scripts/check-locale-keys.js` verifies key and ICU placeholder parity and warns about French/Swahili values that are identical to English. `node scripts/check-hardcoded-strings.js` lists literal JSX text and literal `placeholder`/`aria-label`/`title`/`alt` attributes in `app/` and `components/`. Both run in the CI `lint` job; the hard-coded string check is in warning mode for now and reports its count in the job summary.
 - **When to use the allowlist:** add a key to `scripts/i18n-identical-allowlist.json` (with a short reason) only when the translation is legitimately identical to English, such as brand names, proper nouns ("Telegram"), language endonyms or loanwords that are the same in that language ("Notifications" in French). Do not use it to skip translating.
 - **Legitimate literals in JSX** (technical identifiers, symbols): add an `// i18n-ignore` comment on the same line.
