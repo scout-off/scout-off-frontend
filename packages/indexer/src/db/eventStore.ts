@@ -31,6 +31,7 @@ import {
   normalizeForSearch,
   scorePlayerName,
 } from './searchRanking';
+import type { LedgerGap, LedgerGapStatus } from '../ledgerTracker';
 
 const DEFAULT_DB_PATH = path.join(__dirname, '..', '..', 'data', 'indexer.db');
 
@@ -58,6 +59,16 @@ CREATE TABLE IF NOT EXISTS checkpoint (
   network_ledger INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ledger_gaps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gap_start INTEGER NOT NULL,
+  gap_end INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  detected_at INTEGER NOT NULL,
+  resolved_at INTEGER,
+  UNIQUE(gap_start, gap_end)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_gaps_status ON ledger_gaps(status, gap_start);
 `;
 
 /**
@@ -249,6 +260,18 @@ export interface IndexerStore {
     params: AnalyticsTimeseriesParams,
   ): AnalyticsTimeseriesPoint[] | Promise<AnalyticsTimeseriesPoint[]>;
   getAnalyticsTotals(): AnalyticsTotals | Promise<AnalyticsTotals>;
+  recordGap?(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt?: number,
+  ): LedgerGap | Promise<LedgerGap>;
+  getGaps?(status?: LedgerGapStatus): LedgerGap[] | Promise<LedgerGap[]>;
+  updateGapStatus?(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt?: number | null,
+  ): void | Promise<void>;
 }
 
 export interface QueryFilter {
@@ -1232,6 +1255,105 @@ export class EventStore implements IndexerStore {
           updatedAt: row.updated_at,
         }
       : null;
+  }
+
+  /**
+   * Persists a retention-window gap `[gapStart, gapEnd]` (issue #1827).
+   * Idempotent on `(gap_start, gap_end)`.
+   */
+  recordGap(
+    gapStart: number,
+    gapEnd: number,
+    detectedAt = Date.now(),
+  ): LedgerGap {
+    this.db
+      .prepare(
+        `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+         VALUES (@gapStart, @gapEnd, 'open', @detectedAt, NULL)
+         ON CONFLICT(gap_start, gap_end) DO UPDATE SET
+           status = CASE WHEN ledger_gaps.status = 'closed' THEN 'open' ELSE ledger_gaps.status END,
+           resolved_at = CASE WHEN ledger_gaps.status = 'closed' THEN NULL ELSE ledger_gaps.resolved_at END`,
+      )
+      .run({ gapStart, gapEnd, detectedAt });
+    const row = this.db
+      .prepare(
+        `SELECT gap_start, gap_end, status, detected_at, resolved_at
+         FROM ledger_gaps
+         WHERE gap_start = @gapStart AND gap_end = @gapEnd`,
+      )
+      .get({ gapStart, gapEnd }) as {
+      gap_start: number;
+      gap_end: number;
+      status: LedgerGapStatus;
+      detected_at: number;
+      resolved_at: number | null;
+    };
+    return {
+      gap_start: row.gap_start,
+      gap_end: row.gap_end,
+      status: row.status,
+      detectedAt: row.detected_at,
+      resolvedAt: row.resolved_at,
+    };
+  }
+
+  /** Returns persisted retention-window gaps, optionally filtered by status. */
+  getGaps(status?: LedgerGapStatus): LedgerGap[] {
+    const rows = (
+      status
+        ? this.db
+            .prepare(
+              `SELECT gap_start, gap_end, status, detected_at, resolved_at
+               FROM ledger_gaps
+               WHERE status = @status
+               ORDER BY gap_start ASC, gap_end ASC`,
+            )
+            .all({ status })
+        : this.db
+            .prepare(
+              `SELECT gap_start, gap_end, status, detected_at, resolved_at
+               FROM ledger_gaps
+               ORDER BY gap_start ASC, gap_end ASC`,
+            )
+            .all()
+    ) as Array<{
+      gap_start: number;
+      gap_end: number;
+      status: LedgerGapStatus;
+      detected_at: number;
+      resolved_at: number | null;
+    }>;
+    return rows.map((row) => ({
+      gap_start: row.gap_start,
+      gap_end: row.gap_end,
+      status: row.status,
+      detectedAt: row.detected_at,
+      resolvedAt: row.resolved_at,
+    }));
+  }
+
+  /** Transitions a persisted retention-window gap's status (`open` -> `backfilling` -> `closed`). */
+  updateGapStatus(
+    gapStart: number,
+    gapEnd: number,
+    status: LedgerGapStatus,
+    resolvedAt: number | null = status === 'closed' ? Date.now() : null,
+  ): void {
+    this.db
+      .prepare(
+        `INSERT INTO ledger_gaps (gap_start, gap_end, status, detected_at, resolved_at)
+         VALUES (@gapStart, @gapEnd, @status, @now, @resolvedAt)
+         ON CONFLICT(gap_start, gap_end) DO UPDATE SET
+           status = excluded.status,
+           resolved_at = excluded.resolved_at`,
+      )
+      .run({
+        gapStart,
+        gapEnd,
+        status,
+        now: Date.now(),
+        resolvedAt,
+      });
   }
 
   /** General event query, optionally filtered by type and/or player. */

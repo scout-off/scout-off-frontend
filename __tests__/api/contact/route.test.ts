@@ -6,13 +6,15 @@ import { ContactVaultStore } from '@/lib/contactVaultStore';
 import { sealContactDetails } from '@/lib/contactVaultCrypto';
 import { createSessionToken } from '@/lib/session';
 import { SessionStore } from '@/lib/sessionStore';
-import { fetchPlayerEvents } from '@/lib/indexerClient';
+import { fetchIndexerHealth, fetchPlayerEvents } from '@/lib/indexerClient';
 
 jest.mock('@/lib/indexerClient', () => ({
   fetchPlayerEvents: jest.fn(),
+  fetchIndexerHealth: jest.fn(),
 }));
 
 const mockedFetchPlayerEvents = fetchPlayerEvents as jest.Mock;
+const mockedFetchIndexerHealth = fetchIndexerHealth as jest.Mock;
 
 // Real, checksum-valid Ed25519 public keys — routes gate playerIds on
 // isValidStellarAddress(), so fixtures must be genuine keys.
@@ -57,6 +59,17 @@ beforeEach(() => {
   ContactVaultStore.resetInstance();
   SessionStore.resetInstance();
   mockedFetchPlayerEvents.mockReset();
+  mockedFetchIndexerHealth.mockReset();
+  mockedFetchIndexerHealth.mockResolvedValue({
+    status: 'ok',
+    lastLedger: 1000,
+    ledgerLag: 0,
+    pollerRunning: true,
+    gaps: [],
+    ledgerGapSize: 0,
+    historyIncomplete: false,
+    uptime: 60,
+  });
 });
 
 afterEach(() => {
@@ -206,6 +219,44 @@ describe('GET /api/contact/[playerId] — unpaid scout cannot retrieve details',
       { params: { playerId: PLAYER } },
     );
     expect(res.status).toBe(503);
+  });
+
+  it('returns distinct 503 VERIFICATION_UNAVAILABLE with support message (not 403/404) during an indexer retention gap (issue #1827)', async () => {
+    seedVault();
+    mockedFetchPlayerEvents.mockResolvedValue({
+      events: [],
+      nextCursor: null,
+    });
+    mockedFetchIndexerHealth.mockResolvedValue({
+      status: 'unhealthy',
+      reason:
+        'Indexer has 1 unrecovered retention-window gap(s) spanning 4800 ledger(s); backfill via ARCHIVE_RPC_URL required',
+      lastLedger: 5000,
+      ledgerLag: 0,
+      pollerRunning: true,
+      gaps: [{ gap_start: 200, gap_end: 5000, status: 'open' }],
+      ledgerGapSize: 4800,
+      historyIncomplete: true,
+      uptime: 120,
+    });
+
+    const res = await GET(
+      makeRequest(`http://localhost/api/contact/${PLAYER}`, {
+        wallet: SCOUT,
+      }),
+      { params: { playerId: PLAYER } },
+    );
+    expect(res.status).toBe(503);
+    expect(res.status).not.toBe(403);
+    expect(res.status).not.toBe(404);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      code: 'VERIFICATION_UNAVAILABLE',
+      error: 'Payment verification unavailable',
+      retryable: true,
+      gaps: [{ gap_start: 200, gap_end: 5000, status: 'open' }],
+    });
+    expect(body.supportMessage).toContain('contact support');
   });
 });
 

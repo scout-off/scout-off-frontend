@@ -22,9 +22,13 @@ const FETCH_TIMEOUT_MS = 5000;
 // server-side.
 const DETAIL_FIELDS = [
   'status',
+  'reason',
   'lastLedger',
   'ledgerLag',
   'pollerRunning',
+  'gaps',
+  'ledgerGapSize',
+  'historyIncomplete',
   'uptime',
 ] as const;
 

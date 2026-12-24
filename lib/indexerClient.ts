@@ -124,20 +124,43 @@ export const listPlayers = (
 ): Promise<ListPlayersResponse> =>
   indexerApi.get('/players', { params }).then((r) => r.data);
 
+export interface IndexerLedgerGap {
+  gap_start: number;
+  gap_end: number;
+  status: 'open' | 'backfilling' | 'closed';
+}
+
 /** GET /health — indexer liveness/ledger-lag snapshot (via the proxy). */
 export interface IndexerHealth {
   status: 'starting' | 'ok' | 'degraded' | 'unhealthy';
+  reason?: string | null;
   /** Last ledger sequence the indexer has ingested. */
   lastLedger: number;
   /** Network head minus lastLedger — drives the "up to N ledgers behind" hint. */
   ledgerLag: number;
   pollerRunning: boolean;
   lastError?: string | null;
+  gaps?: IndexerLedgerGap[];
+  ledgerGapSize?: number;
+  historyIncomplete?: boolean;
   uptime: number;
 }
 
 export const fetchIndexerHealth = (): Promise<IndexerHealth> =>
-  indexerApi.get('/health').then((r) => r.data);
+  indexerApi
+    .get('/health')
+    .then((r) => r.data)
+    .catch((err: unknown) => {
+      // Indexer /health returns HTTP 503 with structured JSON when status ===
+      // 'unhealthy' (e.g. during an unrecovered retention-window gap, #1827).
+      const resp = (
+        err as { response?: { status?: number; data?: IndexerHealth } }
+      )?.response;
+      if (resp?.status === 503 && resp.data?.status === 'unhealthy') {
+        return resp.data;
+      }
+      throw err;
+    });
 
 const MAX_PAGES = 10; // caps at 10 * 200 = 2000 events per player before giving up
 
