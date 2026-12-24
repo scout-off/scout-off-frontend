@@ -73,6 +73,17 @@ CREATE TABLE IF NOT EXISTS checkpoint (
 );
 `;
 
+/**
+ * Postgres trigram search index DDL for the replica players projection
+ * (issue #1832), mirroring SQLite's `players_fts` trigram index.
+ */
+export const PG_PLAYERS_SEARCH_DDL = `
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+ALTER TABLE IF EXISTS players ADD COLUMN IF NOT EXISTS name_normalized TEXT;
+CREATE INDEX IF NOT EXISTS idx_players_name_normalized_trgm
+  ON players USING gin (name_normalized gin_trgm_ops);
+`;
+
 const INSERT_EVENT_SQL = `INSERT INTO events (event_type, player_id, scout, validator, ledger, contract_version, timestamp, data, event_id, inserted_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (event_id) DO NOTHING`;

@@ -89,6 +89,8 @@ export const fetchValidatorEvents = (
 
 /** Query params for GET /players — the paginated, filterable discovery list. */
 export interface ListPlayersParams {
+  /** Free-text player name query (diacritic-insensitive, ranked server-side; issue #1832). */
+  q?: string;
   /** Exact-match region; omit/empty = all regions. */
   region?: string;
   /** Exact-match position; omit/empty = all positions. */
