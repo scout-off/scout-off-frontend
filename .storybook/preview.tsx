@@ -1,5 +1,6 @@
 import type { Preview, Decorator } from '@storybook/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { SWRConfig } from 'swr';
 import en from '../messages/en.json';
 import fr from '../messages/fr.json';
 import sw from '../messages/sw.json';
@@ -51,8 +52,34 @@ const withTheme: Decorator = (Story, context) => {
   );
 };
 
+// Shared SWR mock decorator for data-heavy admin stories (#1873).
+// Stories can supply mocked responses via `parameters.swrFallback`, a map of
+// SWR keys to resolved data, so components render without a running backend.
+// Example:
+//   parameters: { swrFallback: { '/api/admin/config': { ok: true } } }
+// A fresh SWRConfig per story prevents cache bleed between stories.
+const withSwrMock: Decorator = (Story, context) => {
+  const fallback = (context.parameters.swrFallback ?? {}) as Record<
+    string,
+    unknown
+  >;
+  return (
+    <SWRConfig
+      value={{
+        fallback,
+        revalidateOnMount: false,
+        revalidateOnFocus: false,
+        revalidateIfStale: false,
+        shouldRetryOnError: false,
+      }}
+    >
+      <Story />
+    </SWRConfig>
+  );
+};
+
 const preview: Preview = {
-  decorators: [withTheme, withIntl],
+  decorators: [withTheme, withIntl, withSwrMock],
   globalTypes: {
     locale: {
       description: 'Translation locale',

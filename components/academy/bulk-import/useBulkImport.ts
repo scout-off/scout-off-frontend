@@ -23,6 +23,7 @@ import {
   deleteSession,
   cleanupExpiredSessions,
 } from '@/lib/bulkImportStore';
+import { clientLogger } from '@/lib/clientLogger';
 import type { PlayerVitals } from '@/types';
 import {
   bulkImportReducer,
