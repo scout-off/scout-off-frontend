@@ -45,6 +45,14 @@ export default function QRScannerModal({
   const frameRef = useRef<number | null>(null);
   const handledRef = useRef(false);
 
+  // Keep the latest callbacks in refs so the camera effect below does not
+  // restart whenever the parent passes a new `onClose` identity or translations
+  // reload (which would tear down and re-request the camera stream).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const [state, setState] = useState<ScanState>('starting');
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +81,7 @@ export default function QRScannerModal({
       const Detector = getBarcodeDetector();
       if (!Detector || !navigator.mediaDevices?.getUserMedia) {
         setState('error');
-        setError(t('qr_scan_unsupported'));
+        setError(tRef.current('qr_scan_unsupported'));
         return;
       }
 
@@ -86,7 +94,7 @@ export default function QRScannerModal({
       } catch {
         if (cancelled) return;
         setState('error');
-        setError(t('qr_scan_permission_denied'));
+        setError(tRef.current('qr_scan_permission_denied'));
         return;
       }
 
@@ -124,11 +132,11 @@ export default function QRScannerModal({
               if (parsed) {
                 handledRef.current = true;
                 stopCamera();
-                onClose();
+                onCloseRef.current();
                 router.push(parsed.path);
                 return;
               }
-              setError(t('qr_scan_invalid'));
+              setError(tRef.current('qr_scan_invalid'));
             }
           } catch {
             /* transient decode failure — keep scanning */
@@ -150,7 +158,7 @@ export default function QRScannerModal({
       cancelled = true;
       stopCamera();
     };
-  }, [isOpen, onClose, router, stopCamera, t]);
+  }, [isOpen, router, stopCamera]);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={t('scan_qr')}>
