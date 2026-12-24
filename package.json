@@ -48,7 +48,7 @@
     "@sentry/nextjs": "^10.59.0",
     "@serwist/next": "9.5.13",
     "@stellar/freighter-api": "6.0.1",
-    "@stellar/stellar-sdk": "13.3.0",
+    "@stellar/stellar-sdk": "12.3.0",
     "@upstash/redis": "^1.38.0",
     "@vercel/analytics": "^2.0.0",
     "@walletconnect/universal-provider": "^2.26.1",
