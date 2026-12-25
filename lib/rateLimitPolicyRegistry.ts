@@ -383,6 +383,19 @@ export const POLICIES = {
     identity: 'ip+wallet',
   },
 
+  // ── Region waitlist ─────────────────────────────────────────────────────────
+
+  /**
+   * "Coming soon" waitlist signup (issue #640). Unauthenticated by design, so
+   * it is keyed on IP alone — keep it tight to blunt email-harvesting spam.
+   */
+  regionWaitlist: {
+    slug: 'region-waitlist',
+    limit: 5,
+    windowMs: 60_000,
+    message: 'Too many waitlist signups. Please wait a moment and try again.',
+  },
+
   // ── Milestones ──────────────────────────────────────────────────────────────
 
   /** Endorsements are signed and persisted — degrade to a stricter per-instance
