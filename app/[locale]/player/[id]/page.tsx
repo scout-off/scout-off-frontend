@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { getPlayer } from '@/lib/contract';
 import type { Player } from '@/types';
 import PlayerProfileClient from './PlayerProfileClient';
+import PwaDeepLinkHint from '@/components/PwaDeepLinkHint';
 
 // Tag-based caching: the profile is revalidated on-demand by the indexer
 // webhook (POST /api/revalidate/player) which calls revalidateTag for
@@ -40,5 +41,12 @@ export default async function PlayerProfilePage(props: {
     }
   }
 
-  return <PlayerProfileClient initialPlayer={player} />;
+  return (
+    <>
+      {/* Shared-link deep-link hint (issue #631): renders only when the app is
+          installed but the link opened in a plain browser tab. */}
+      <PwaDeepLinkHint />
+      <PlayerProfileClient initialPlayer={player} />
+    </>
+  );
 }
