@@ -199,6 +199,17 @@ The repository exposes the following test-related commands:
 - `npm run test-storybook` — run Storybook interaction tests (play functions and axe a11y checks) against a running Storybook (`npm run storybook`)
 - `npm run test-storybook:ci` — the same against the static build (`npm run build-storybook` first); this is what CI runs
 
+### Coverage Thresholds (Codecov)
+
+Coverage is enforced twice, from the same numbers:
+
+- **Locally / in CI** — `jest.config.js` sets `coverageThreshold` (branches 70, functions 80, lines 80, statements 80). `npm run test:coverage` fails when the repo-wide numbers drop below those values.
+- **On the PR** — [`codecov.yml`](codecov.yml) turns the same baseline into Codecov status checks: the `project` check fails when overall coverage drops more than 1% below `main`, and the `patch` check requires 80% coverage of the lines a PR changes.
+
+The Codecov checks (`codecov/project` and `codecov/patch`) are expected to be **required** status checks on `main`. Branch protection can't be changed from a pull request, so a maintainer has to enable them once in **Settings → Branches → Branch protection rules → `main` → Require status checks to pass**. Until that is done the checks still run and report on every PR, but they don't block a merge.
+
+If a PR legitimately lowers coverage, say so in the PR description rather than editing the thresholds. Raise the numbers as real coverage improves.
+
 ### Storybook Interaction Tests
 
 jsdom doesn't do real layout or focus, so behaviour like focus traps, keyboard navigation, stacking and gestures is tested in a real browser. You write it as a Storybook `play` function, and `@storybook/test-runner` runs it in Chromium in the `build-storybook` CI job. A failing assertion fails the job.
