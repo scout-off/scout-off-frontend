@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { fn } from '@storybook/test';
 import EmptyState from './EmptyState';
+import {
+  EmptyTrayIllustration,
+  NoPlayersIllustration,
+  WalletNotFoundIllustration,
+} from './EmptyStateIllustrations';
 
 const meta: Meta<typeof EmptyState> = {
   title: 'UI/EmptyState',
@@ -29,6 +34,31 @@ export const WithAction: Story = {
     description:
       'Subscribe to a plan to unlock player contact details and advanced search filters.',
     action: { label: 'Subscribe Now', onClick: fn() },
+  },
+};
+
+export const WithNoPlayersIllustration: Story = {
+  args: {
+    title: 'No players found',
+    description: 'Try adjusting your filters.',
+    illustration: <NoPlayersIllustration />,
+    action: { label: 'Reset Filters', onClick: fn() },
+  },
+};
+
+export const WithWalletNotFoundIllustration: Story = {
+  args: {
+    title: 'No players found',
+    description: 'No player is registered with that wallet address.',
+    illustration: <WalletNotFoundIllustration />,
+  },
+};
+
+export const WithGenericIllustration: Story = {
+  args: {
+    title: 'Nothing here yet',
+    description: 'Check back later.',
+    illustration: <EmptyTrayIllustration />,
   },
 };
 

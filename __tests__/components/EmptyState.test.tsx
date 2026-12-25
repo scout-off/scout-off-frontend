@@ -2,6 +2,10 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import EmptyState from '@/components/ui/EmptyState';
+import {
+  NoPlayersIllustration,
+  WalletNotFoundIllustration,
+} from '@/components/ui/EmptyStateIllustrations';
 
 describe('EmptyState', () => {
   it('renders with a required title prop', () => {
@@ -43,6 +47,51 @@ describe('EmptyState', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Add Player' }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders an illustration slot when an illustration is provided', () => {
+    render(
+      <EmptyState
+        title="No players found"
+        illustration={<NoPlayersIllustration />}
+      />,
+    );
+    expect(
+      screen.getByTestId('empty-state-illustration-slot'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('empty-state-illustration')).toBeInTheDocument();
+  });
+
+  it('replaces the default icon with the illustration', () => {
+    const { container } = render(
+      <EmptyState
+        title="No players found"
+        illustration={<NoPlayersIllustration />}
+      />,
+    );
+    // Only the illustration SVG is rendered — no extra icon SVG.
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+  });
+
+  it('keeps the icon when no illustration is provided', () => {
+    const { container } = render(<EmptyState title="Empty" />);
+    expect(
+      screen.queryByTestId('empty-state-illustration-slot'),
+    ).not.toBeInTheDocument();
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+  });
+
+  it('marks illustrations as decorative for assistive tech', () => {
+    render(
+      <EmptyState
+        title="No players found"
+        illustration={<WalletNotFoundIllustration />}
+      />,
+    );
+    expect(screen.getByTestId('empty-state-illustration')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
   });
 
   it('matches snapshot', () => {
